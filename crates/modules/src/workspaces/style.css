@@ -1,0 +1,23 @@
+/* Workspaces: a vertical pill on the left edge, like niri's vertical list.
+   32 px wide, so niri's blur corner radius (16) still fits. */
+.wing.workspaces {
+  min-width: 32px;
+  min-height: 0;
+  padding: 10px 0;
+}
+.wing button.ws {
+  min-width: 8px;
+  min-height: 8px;
+  padding: 0;
+  margin: 3px 0;
+  border-radius: 99px;
+  background: alpha(currentColor, 0.3);
+  transition: min-height 200ms ease-out, background 200ms;
+}
+.wing button.ws.active {
+  min-height: 26px;
+  background: alpha(currentColor, 0.9);
+}
+.wing button.ws.urgent {
+  background: var(--error-bg-color);
+}

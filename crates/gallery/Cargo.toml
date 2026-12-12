@@ -6,8 +6,6 @@ edition.workspace = true
 [dependencies]
 gtk.workspace = true
 adw.workspace = true
-niri-ipc.workspace = true
-niri-shell-config.workspace = true
-niri-shell-services.workspace = true
-niri-gtk-shell.workspace = true
+niri-shell-core.workspace = true
+niri-shell-modules.workspace = true
 niri-gtk-shell-settings.workspace = true

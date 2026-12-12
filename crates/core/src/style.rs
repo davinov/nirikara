@@ -1,0 +1,66 @@
+//! CSS: the core sheet, one sheet per module, and a small generated one
+//! for the opacity setting.
+
+use crate::module::Css;
+use gtk::prelude::*;
+use gtk::{gdk, gio};
+use std::cell::RefCell;
+
+pub struct Style {
+    /// Each sheet with its source file, for the gallery's live reload.
+    sheets: RefCell<Vec<(gtk::CssProvider, &'static str)>>,
+    dynamic: gtk::CssProvider,
+}
+
+fn display() -> gdk::Display {
+    gdk::Display::default().expect("a display")
+}
+
+impl Style {
+    pub fn load() -> Self {
+        let dynamic = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(&display(), &dynamic, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+        let this = Self { sheets: RefCell::default(), dynamic };
+        this.add(&crate::css!("style.css"));
+        this
+    }
+
+    pub fn add(&self, css: &Css) {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(css.text);
+        gtk::style_context_add_provider_for_display(&display(), &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        self.sheets.borrow_mut().push((provider, css.path));
+    }
+
+    /// Gallery: reads each sheet from the source tree and reloads it on each save.
+    pub fn watch_source(&self) {
+        for (provider, path) in self.sheets.borrow().iter() {
+            let file = gio::File::for_path(path);
+            let provider = provider.clone();
+            let load = move |f: &gio::File| match f.load_contents(gio::Cancellable::NONE) {
+                Ok((bytes, _)) => provider.load_from_string(&String::from_utf8_lossy(&bytes)),
+                Err(e) => eprintln!("style: {e}"),
+            };
+            load(&file);
+            match file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
+                Ok(monitor) => {
+                    monitor.connect_changed(move |_, f, _, event| {
+                        if matches!(event, gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Created) {
+                            load(f);
+                        }
+                    });
+                    std::mem::forget(monitor); // lives as long as the app
+                }
+                Err(e) => eprintln!("style: cannot watch {path}: {e}"),
+            }
+        }
+    }
+
+    pub fn set_opacity(&self, opacity: f64) {
+        let pct = (opacity.clamp(0.0, 1.0) * 100.0).round();
+        self.dynamic.load_from_string(&format!(
+            ":root {{ --pill-bg-color: color-mix(in srgb, var(--window-bg-color) {pct}%, transparent); }}
+             .pill {{ background-color: var(--pill-bg-color); }}"
+        ));
+    }
+}

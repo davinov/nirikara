@@ -7,3 +7,5 @@ edition.workspace = true
 gtk.workspace = true
 adw.workspace = true
 niri-shell-config.workspace = true
+niri-shell-core.workspace = true
+niri-shell-modules.workspace = true

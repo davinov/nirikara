@@ -3,8 +3,6 @@
 //! The real components run in a normal window, on fake services:
 //! nothing touches the system. `style.css` reloads on each save.
 
-mod fake;
-mod hardware;
 mod knobs;
 mod settings;
 mod stage;
@@ -12,12 +10,11 @@ mod stories;
 
 use adw::prelude::*;
 use gtk::glib;
-use niri_gtk_shell::shell::Shell;
+use niri_shell_core::Shell;
 
 fn build(app: &adw::Application) {
-    let shell = Shell::headless(app);
+    let shell = Shell::headless(app, &niri_shell_modules::all());
     shell.style().watch_source();
-    fake::fill(&shell);
 
     let css = gtk::CssProvider::new();
     css.load_from_string(".gallery-window { border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); }");
@@ -51,7 +48,7 @@ fn build(app: &adw::Application) {
 
 fn main() -> glib::ExitCode {
     // Before anything starts a service.
-    niri_shell_services::enable_fake();
+    niri_shell_core::enable_fake();
     let app = adw::Application::new(Some("dev.nirigtk.Gallery"), Default::default());
     app.connect_activate(|app| match app.active_window() {
         Some(w) => w.present(),

@@ -1,0 +1,80 @@
+.notif-dot {
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 99px;
+  background: var(--accent-bg-color);
+}
+
+/* Notifications */
+.notification {
+  border-radius: 12px;
+  padding: 10px;
+  background: alpha(currentColor, 0.06);
+}
+.notification .summary {
+  font-weight: 600;
+}
+.notification .meta {
+  font-size: smaller;
+  opacity: 0.7;
+}
+
+/* Calendar: GTK's widget, restyled to look like GNOME's */
+.today-button {
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+.today-button .day-label {
+  font-weight: bold;
+  opacity: 0.8;
+}
+.today-button .date-label {
+  font-size: 1.4em;
+  font-weight: 800;
+}
+.island-page calendar {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.island-page calendar > header {
+  background: none;
+  border: none;
+}
+.island-page calendar > header > button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 99px;
+}
+.island-page calendar > header > stack > label.month,
+.island-page calendar > header > label.year {
+  font-weight: bold;
+}
+.island-page calendar > grid > label.day-name {
+  font-size: 0.8em;
+  font-weight: bold;
+  opacity: 0.6;
+}
+.island-page calendar > grid > label.day-number {
+  min-width: 32px;
+  min-height: 32px;
+  margin: 1px;
+  padding: 0;
+  border-radius: 99px;
+}
+.island-page calendar > grid > label.day-number:hover {
+  background: alpha(currentColor, 0.1);
+}
+.island-page calendar > grid > label.day-number.other-month {
+  opacity: 0.35;
+}
+.island-page calendar > grid > label.day-number:selected {
+  background: alpha(currentColor, 0.15);
+  color: inherit;
+}
+.island-page calendar > grid > label.day-number.today {
+  background: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  font-weight: bold;
+}

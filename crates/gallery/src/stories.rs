@@ -1,45 +1,40 @@
 //! The stories: each one shows a state of a component.
+//! The modules add theirs; the gallery adds the core ones and the settings window.
 
-use crate::fake;
 use crate::stage::Stage;
 use gtk::prelude::*;
-use niri_gtk_shell::island::Page;
+use niri_shell_core::island;
 use std::rc::Rc;
 
-type Show = fn(&Stage);
-
-// The island never lets an OSD or a popup cover an open panel, so these
-// stories close the panel first (the sidebar resets the stage before each story).
-const STORIES: &[(&str, Show)] = &[
-    ("Island: idle", |_| {}),
-    ("Island: volume OSD", |s| s.island.flash_osd("audio-volume-medium-symbolic", 0.6)),
-    ("Island: notification", |s| {
-        s.shell.services.notifications.add(fake::notification("New message", "Hello from the gallery!", false), false)
-    }),
-    ("Island: critical notification", |s| {
-        s.shell
-            .services
-            .notifications
-            .add(fake::notification("Battery low", "10 % left. Plug in the charger.", true), false)
-    }),
-    ("Quick settings", |s| s.island.show(Page::QuickSettings)),
-    ("Calendar", |s| s.island.show(Page::Calendar)),
-    ("Launcher", |s| s.island.show(Page::Launcher)),
-    ("Power menu", |s| s.island.show(Page::Power)),
-    ("Settings window", crate::settings::open),
-];
+enum Story {
+    Own(fn(&Stage)),
+    /// An index in the registry's gallery stories.
+    Module(usize),
+}
 
 pub fn sidebar(stage: &Rc<Stage>) -> gtk::Widget {
+    let mut stories: Vec<(&str, Story)> = vec![
+        ("Island: idle", Story::Own(|_| {})),
+        ("Quick settings", Story::Own(|s| s.island.show(island::QUICK_SETTINGS))),
+    ];
+    let module_stories = &stage.shell.registry().gallery.stories;
+    stories.extend(module_stories.iter().enumerate().map(|(i, (name, _))| (*name, Story::Module(i))));
+    stories.push(("Settings window", Story::Own(crate::settings::open)));
+
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).width_request(220).build();
-    for (title, _) in STORIES {
+    for (title, _) in &stories {
         list.append(&gtk::Label::builder().label(*title).xalign(0.0).build());
     }
+    let stories: Vec<Story> = stories.into_iter().map(|(_, s)| s).collect();
     let stage = stage.clone();
     // Activate, not select: clicking the same story again replays it.
+    // The island never lets an OSD or a popup cover an open panel, so the stage resets first.
     list.connect_row_activated(move |_, row| {
-        if let Some((_, show)) = STORIES.get(row.index() as usize) {
-            stage.reset();
-            show(&stage);
+        stage.reset();
+        match stories.get(row.index() as usize) {
+            Some(Story::Own(show)) => show(&stage),
+            Some(Story::Module(i)) => (stage.shell.registry().gallery.stories[*i].1)(&stage.island),
+            None => {}
         }
     });
     gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build().upcast()

@@ -1,12 +1,10 @@
 //! The fake screen: a wallpaper with the island and the wings on top,
 //! and room for one floating window (the settings app).
 
-use crate::fake;
 use gtk::prelude::*;
-use niri_gtk_shell::island::Island;
-use niri_gtk_shell::layer::{self, Side};
-use niri_gtk_shell::shell::Shell;
-use niri_gtk_shell::wings;
+use niri_shell_core::island::Island;
+use niri_shell_core::layer::{self, Side};
+use niri_shell_core::{Ctx, Shell};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -17,54 +15,61 @@ pub struct Stage {
     window: RefCell<Option<gtk::Widget>>,
 }
 
+/// Same places as on a real output.
+fn align(side: Side) -> (gtk::Align, gtk::Align) {
+    match side {
+        Side::Top => (gtk::Align::Center, gtk::Align::Start),
+        Side::Left => (gtk::Align::Start, gtk::Align::Center),
+        Side::TopRight => (gtk::Align::End, gtk::Align::Start),
+    }
+}
+
+/// Like the real shell: an attached pill loses its margin on the edges it touches.
+fn set_margins(pill: &gtk::Widget, side: Side, attached: bool) {
+    let (top, left, right) = if attached { (0, 0, 0) } else { (6, 8, 8) };
+    match side {
+        Side::Top => pill.set_margin_top(top),
+        Side::Left => pill.set_margin_start(left),
+        Side::TopRight => {
+            pill.set_margin_top(top);
+            pill.set_margin_end(right);
+        }
+    }
+}
+
 impl Stage {
     pub fn new(shell: &Rc<Shell>) -> Rc<Self> {
-        // The shell's own background, from the gallery's config.
-        let wallpaper = shell.background.widget();
+        let reg = shell.registry();
+        // The background module's wallpaper, or a plain color.
+        let wallpaper = match &reg.gallery.stage_background {
+            Some(make) => make(),
+            None => gtk::Box::builder().css_classes(["view"]).build().upcast(),
+        };
         // Big enough for the widest panel (calendar) and the tallest (quick settings).
         wallpaper.set_size_request(660, 600);
         let overlay = gtk::Overlay::builder().child(&wallpaper).build();
 
         let island = shell.embed_island();
-        island.root.set_halign(gtk::Align::Center);
-        island.root.set_valign(gtk::Align::Start);
-        island.root.set_margin_top(6);
-        overlay.add_overlay(&island.root);
-
-        let pill = wings::workspaces_pill();
-        wings::workspaces::build(shell, &pill, Some(fake::OUTPUT.into()));
-        let left = layer::with_ears(&pill, Side::Left);
-        // Hidden with no tray icons, like on a real output.
-        let pill = wings::pill();
-        wings::tray::build(shell, &pill);
-        let right = layer::with_ears(&pill, Side::TopRight);
-        let r = right.clone();
-        shell.services.tray.items.subscribe(move |items| r.set_visible(!items.is_empty()));
-        // Same places as on a real output: workspaces centered on the left edge,
-        // tray in the top-right corner.
-        for (pill, halign, valign) in
-            [(&left, gtk::Align::Start, gtk::Align::Center), (&right, gtk::Align::End, gtk::Align::Start)]
-        {
-            pill.set_halign(halign);
-            pill.set_valign(valign);
-            pill.set_margin_top(6);
-            pill.set_margin_start(8);
-            pill.set_margin_end(8);
+        let mut pills = vec![(island.root.clone(), Side::Top)];
+        let ctx = Ctx { shell: shell.clone(), island: Rc::downgrade(&island), connector: None };
+        for (side, make) in &reg.wings {
+            let pill = make(&ctx);
+            let wrapper = layer::with_ears(&pill, *side);
+            // Like the layer window: shown while the pill is.
+            pill.bind_property("visible", &wrapper, "visible").sync_create().build();
+            pills.push((wrapper, *side));
+        }
+        for (pill, side) in &pills {
+            let (h, v) = align(*side);
+            pill.set_halign(h);
+            pill.set_valign(v);
             overlay.add_overlay(pill);
         }
-        // Like the real shell: attached pills lose their margin and corners on that edge.
-        let (i, l, r) = (island.root.clone(), left.clone(), right.clone());
-        let island_ref = island.clone();
         shell.config.subscribe(move |c| {
-            let on = c.appearance.attached;
-            let gap = if on { 0 } else { 6 };
-            i.set_margin_top(gap);
-            r.set_margin_top(gap);
-            l.set_margin_start(if on { 0 } else { 8 });
-            r.set_margin_end(if on { 0 } else { 8 });
-            island_ref.set_attached(on);
-            layer::set_attached(&r, Side::TopRight, on);
-            layer::set_attached(&l, Side::Left, on);
+            for (pill, side) in &pills {
+                set_margins(pill, *side, c.appearance.attached);
+                layer::set_attached(pill, *side, c.appearance.attached);
+            }
         });
         Rc::new(Stage { shell: shell.clone(), island, overlay, window: RefCell::new(None) })
     }

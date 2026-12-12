@@ -1,0 +1,44 @@
+//! The wings: small pills around the island, each on its own layer surface.
+//! Modules make the pills; the surface shows while its pill is visible.
+
+use crate::layer::{self, Side};
+use crate::module::Ctx;
+use gtk::gdk;
+use gtk::prelude::*;
+use gtk4_layer_shell::{Edge, LayerShell};
+
+pub fn pill() -> gtk::Box {
+    gtk::Box::builder().spacing(2).css_classes(["pill", "wing"]).build()
+}
+
+/// The screen edges a wing sits on.
+fn edges(side: Side) -> &'static [Edge] {
+    match side {
+        Side::Top => &[Edge::Top],
+        // Anchored to the left edge only: layer shell centers it vertically.
+        Side::Left => &[Edge::Left],
+        Side::TopRight => &[Edge::Top, Edge::Right],
+    }
+}
+
+pub fn window(ctx: &Ctx, monitor: &gdk::Monitor, side: Side, pill: &gtk::Widget) -> gtk::Window {
+    let attached = ctx.shell.config.get().appearance.attached;
+    let window = layer::window(&ctx.shell.app, monitor, edges(side), attached);
+    if side == Side::Left {
+        // Windows stay clear of the pill.
+        window.auto_exclusive_zone_enable();
+    }
+    let wrapper = layer::with_ears(pill, side);
+    layer::set_attached(&wrapper, side, attached);
+    window.set_child(Some(&wrapper));
+    // Weak: a strong ref would show the window again after a rebuild destroyed it.
+    let w = window.downgrade();
+    pill.connect_visible_notify(move |p| {
+        if let Some(w) = w.upgrade() {
+            w.set_visible(p.get_visible());
+        }
+    });
+    // get_visible, not is_visible: is_visible is false while the window is hidden.
+    window.set_visible(pill.get_visible());
+    window
+}

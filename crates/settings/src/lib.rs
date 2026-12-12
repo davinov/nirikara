@@ -2,16 +2,15 @@
 //! settings; the gallery passes fake storage through [`Backend`].
 
 mod accent;
-mod background;
 mod fonts;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 use niri_shell_config::Config;
+use niri_shell_core::prefs::{Prefs, entry_row, group, set, spin_row, switch_row};
 use std::rc::Rc;
 
-/// Saves one change to the config.
-pub type Edit = Rc<dyn Fn(&mut dyn FnMut(&mut Config))>;
+pub use niri_shell_core::prefs::Edit;
 
 /// Where the settings window reads and writes.
 pub struct Backend {
@@ -49,41 +48,6 @@ impl Backend {
     }
 }
 
-/// A setter for one config field, for the row callbacks.
-fn set<T: Clone + 'static>(edit: &Edit, f: impl Fn(&mut Config, T) + 'static) -> impl Fn(T) + 'static {
-    let edit = edit.clone();
-    move |v: T| edit(&mut |c| f(c, v.clone()))
-}
-
-fn switch_row(title: &str, active: bool, on_change: impl Fn(bool) + 'static) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder().title(title).active(active).build();
-    row.connect_active_notify(move |r| on_change(r.is_active()));
-    row
-}
-
-fn spin_row(title: &str, min: f64, max: f64, step: f64, value: f64, on_change: impl Fn(f64) + 'static) -> adw::SpinRow {
-    let row = adw::SpinRow::with_range(min, max, step);
-    row.set_title(title);
-    row.set_value(value);
-    row.connect_value_notify(move |r| on_change(r.value()));
-    row
-}
-
-fn entry_row(title: &str, text: &str, on_apply: impl Fn(String) + 'static) -> adw::EntryRow {
-    let row = adw::EntryRow::builder().title(title).text(text).show_apply_button(true).build();
-    row.connect_apply(move |r| on_apply(r.text().to_string()));
-    row
-}
-
-fn group(title: &str, description: Option<&str>, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
-    let g = adw::PreferencesGroup::builder().title(title).build();
-    g.set_description(description);
-    for r in rows {
-        g.add(*r);
-    }
-    g
-}
-
 pub fn window(app: &adw::Application, backend: Backend) -> adw::ApplicationWindow {
     adw::ApplicationWindow::builder()
         .application(app)
@@ -101,7 +65,6 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
     let e = &backend.edit;
     let page = adw::PreferencesPage::new();
     let shell = adw::PreferencesPage::new();
-    let notifications = adw::PreferencesPage::new();
 
     // Dark style and accent color are system settings, shared with every app.
     let gnome = backend.gnome.clone();
@@ -137,31 +100,24 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
     let clock = entry_row("Clock Format", &c.clock.format, set(e, |c, t: String| c.clock.format = t));
     shell.add(&group("Clock", Some("strftime syntax, for example %H:%M or %a %e %b  %H:%M"), &[clock.upcast_ref()]));
 
-    let ws = switch_row("Workspaces", c.wings.workspaces, set(e, |c, on: bool| c.wings.workspaces = on));
-    let tray = switch_row("System Tray", c.wings.tray, set(e, |c, on: bool| c.wings.tray = on));
-    shell.add(&group(
-        "Wings",
-        Some("The small pills beside the island: workspaces on the left edge, tray at the top right"),
-        &[ws.upcast_ref(), tray.upcast_ref()],
-    ));
-
-    let timeout = spin_row(
-        "Popup Duration (seconds)",
-        1.0,
-        60.0,
-        1.0,
-        c.notifications.timeout_secs.into(),
-        set(e, |c, v: f64| c.notifications.timeout_secs = v as u32),
-    );
-    let dnd = switch_row(
-        "Do Not Disturb",
-        c.notifications.do_not_disturb,
-        set(e, |c, on: bool| c.notifications.do_not_disturb = on),
-    );
-    notifications.add(&group("Notifications", None, &[timeout.upcast_ref(), dnd.upcast_ref()]));
-
-    let lock = entry_row("Lock Command", &c.commands.lock, set(e, |c, t: String| c.commands.lock = t));
-    shell.add(&group("Commands", None, &[lock.upcast_ref()]));
+    // The modules' options: rows in the tabs above, or tabs of their own.
+    let mut prefs = Prefs::new(c.clone(), e.clone());
+    for m in niri_shell_modules::all() {
+        (m.prefs)(&mut prefs);
+    }
+    let mut groups: Vec<(&str, &str, adw::PreferencesGroup)> = Vec::new();
+    for (tab, title, row) in &prefs.rows {
+        let g = match groups.iter().find(|(t, n, _)| t == tab && n == title) {
+            Some((_, _, g)) => g.clone(),
+            None => {
+                let g = adw::PreferencesGroup::builder().title(*title).build();
+                (if *tab == "appearance" { &page } else { &shell }).add(&g);
+                groups.push((tab, title, g.clone()));
+                g
+            }
+        };
+        g.add(row);
+    }
 
     let path = adw::ActionRow::builder()
         .title("Config File")
@@ -173,19 +129,10 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
     // GNOME-style tabs: the switcher sits in the header bar.
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(&page, Some("appearance"), "Appearance", "applications-graphics-symbolic");
-    stack.add_titled_with_icon(
-        &background::page(c, e),
-        Some("background"),
-        "Background",
-        "preferences-desktop-wallpaper-symbolic",
-    );
+    for (name, title, icon, p) in &prefs.pages {
+        stack.add_titled_with_icon(p, Some(name), title, icon);
+    }
     stack.add_titled_with_icon(&shell, Some("shell"), "Shell", "view-grid-symbolic");
-    stack.add_titled_with_icon(
-        &notifications,
-        Some("notifications"),
-        "Notifications",
-        "preferences-system-notifications-symbolic",
-    );
     let header =
         adw::HeaderBar::builder().show_start_title_buttons(in_window).show_end_title_buttons(in_window).build();
     header.set_title_widget(Some(

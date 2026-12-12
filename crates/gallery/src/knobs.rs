@@ -1,46 +1,22 @@
 //! Knobs: controls that change the fake data while a story runs.
+//! The modules add theirs; the gallery adds the appearance ones.
 
-use crate::fake;
 use adw::prelude::*;
-use niri_gtk_shell::shell::Shell;
+use niri_shell_core::Shell;
+use niri_shell_core::knobs::{spin, switch};
 use std::rc::Rc;
 
-fn switch(title: &str, active: bool, f: impl Fn(bool) + 'static) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder().title(title).active(active).build();
-    row.connect_active_notify(move |r| f(r.is_active()));
-    row
-}
-
-fn spin(title: &str, min: f64, max: f64, step: f64, value: f64, f: impl Fn(f64) + 'static) -> adw::SpinRow {
-    let row = adw::SpinRow::with_range(min, max, step);
-    row.set_title(title);
-    row.set_value(value);
-    row.connect_value_notify(move |r| f(r.value()));
-    row
-}
-
-fn group(title: &str, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
-    let g = adw::PreferencesGroup::builder().title(title).build();
-    rows.iter().for_each(|r| g.add(*r));
-    g
-}
-
-pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
-    let s = &shell.services;
-    let hardware = adw::PreferencesPage::new();
-    hardware.add(&crate::hardware::group(shell));
-    let page = adw::PreferencesPage::new();
-
+fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {
     // Light/dark for this window only: the fake service drives the app's style manager.
     let style = adw::StyleManager::default();
-    s.appearance.dark.subscribe(move |dark| {
+    shell.appearance.dark.subscribe(move |dark| {
         style.set_color_scheme(if *dark { adw::ColorScheme::ForceDark } else { adw::ColorScheme::ForceLight });
     });
-    let appearance = s.appearance.clone();
-    let dark = switch("Dark Style", s.appearance.dark.get(), move |on| appearance.set_dark(on));
+    let a = shell.appearance.clone();
+    let dark = switch("Dark Style", a.dark.get(), move |on| a.set_dark(on));
     // Follow the tile in quick settings too. Setting the same value again does nothing.
     let row = dark.clone();
-    s.appearance.dark.subscribe(move |on| row.set_active(*on));
+    shell.appearance.dark.subscribe(move |on| row.set_active(*on));
     let config = shell.config.clone();
     let opacity = spin("Pill Opacity", 0.0, 1.0, 0.05, config.get().appearance.opacity, move |v| {
         let mut c = config.get();
@@ -57,27 +33,35 @@ pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
     // Follow the settings window too.
     let row = attached.clone();
     shell.config.subscribe(move |c| row.set_active(c.appearance.attached));
-    page.add(&group("Appearance", &[dark.upcast_ref(), opacity.upcast_ref(), attached.upcast_ref()]));
+    let g = adw::PreferencesGroup::builder().title("Appearance").build();
+    g.add(&dark);
+    g.add(&opacity);
+    g.add(&attached);
+    g
+}
 
-    let niri = s.niri.state.clone();
-    let workspaces = spin("Workspaces", 0.0, 9.0, 1.0, 4.0, move |v| niri.update(fake::workspaces(v as u8)));
-    let tray = s.tray.items.clone();
-    let icons = spin("Tray Icons", 0.0, 5.0, 1.0, 3.0, move |v| tray.set(fake::tray_items(v as usize)));
-    icons.set_subtitle("The first one opens a menu");
-    page.add(&group("Wings", &[workspaces.upcast_ref(), icons.upcast_ref()]));
+pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
+    let hardware = adw::PreferencesPage::new();
+    let parts = adw::PreferencesGroup::builder().description("Switch a part off to see a machine without it").build();
+    hardware.add(&parts);
+    let page = adw::PreferencesPage::new();
+    page.add(&appearance(shell));
 
-    let config = shell.config.clone();
-    let dnd = switch("Do Not Disturb", false, move |on| {
-        let mut c = config.get();
-        c.notifications.do_not_disturb = on;
-        config.update(c);
-    });
-    let row = dnd.clone();
-    shell.config.subscribe(move |c| row.set_active(c.notifications.do_not_disturb));
-    let n = s.notifications.clone();
-    let clear = adw::ButtonRow::builder().title("Clear All").build();
-    clear.connect_activated(move |_| n.clear());
-    page.add(&group("Notifications", &[dnd.upcast_ref(), clear.upcast_ref()]));
+    // The modules' rows, grouped by title in order of appearance.
+    let mut groups: Vec<(&str, adw::PreferencesGroup)> = Vec::new();
+    for (tab, title, row) in &shell.registry().gallery.rows {
+        let g = if *tab == "hardware" {
+            parts.clone()
+        } else if let Some((_, g)) = groups.iter().find(|(t, _)| t == title) {
+            g.clone()
+        } else {
+            let g = adw::PreferencesGroup::builder().title(*title).build();
+            page.add(&g);
+            groups.push((title, g.clone()));
+            g
+        };
+        g.add(row);
+    }
 
     // Two tabs, so each list stays short.
     let stack = adw::ViewStack::builder().vexpand(true).build();

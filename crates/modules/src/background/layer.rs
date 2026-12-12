@@ -1,0 +1,138 @@
+//! The wallpaper: an image and a color from the `[background]` config,
+//! drawn on niri's background layer.
+
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use niri_shell_config::{Config, Fit};
+use niri_shell_core::Observable;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+const NAMESPACE: &str = "niri-gtk-shell-background";
+/// Matched by the niri `layer-rule` that puts it behind the workspaces in the overview.
+const BACKDROP_NAMESPACE: &str = "niri-gtk-shell-backdrop";
+
+#[derive(Clone, PartialEq)]
+pub struct Look {
+    /// `None`: the color only.
+    pub texture: Option<gdk::Texture>,
+    pub fit: gtk::ContentFit,
+}
+
+pub struct Background {
+    pub look: Rc<Observable<Look>>,
+    /// The color, as a display-wide rule for `.niri-background`.
+    css: gtk::CssProvider,
+    /// The last image asked for, and its texture (`None` if it failed to load).
+    loaded: RefCell<Option<(String, Option<gdk::Texture>)>>,
+}
+
+impl Background {
+    pub fn new(config: &Rc<Observable<Config>>) -> Rc<Self> {
+        let css = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(
+            &gdk::Display::default().expect("a display"),
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        let this = Rc::new(Self {
+            look: Observable::new(Look { texture: None, fit: gtk::ContentFit::Cover }),
+            css,
+            loaded: RefCell::new(None),
+        });
+        let (weak, c) = (Rc::downgrade(&this), config.clone());
+        config.subscribe(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.reload(&c);
+            }
+        });
+        this
+    }
+
+    fn reload(self: &Rc<Self>, config: &Rc<Observable<Config>>) {
+        let bg = config.get().background;
+        // Parsed, not pasted: the value goes into CSS.
+        let color = gdk::RGBA::parse(bg.color.as_str()).unwrap_or(gdk::RGBA::BLACK);
+        self.css.load_from_string(&format!(".niri-background {{ background-color: {color}; }}"));
+
+        let fit = match bg.fit {
+            Fit::Zoom => gtk::ContentFit::Cover,
+            Fit::Fit => gtk::ContentFit::Contain,
+            Fit::Stretch => gtk::ContentFit::Fill,
+            Fit::Center => gtk::ContentFit::ScaleDown,
+        };
+        if bg.image.is_empty() {
+            self.look.update(Look { texture: None, fit });
+            return;
+        }
+        if let Some((done, texture)) = &*self.loaded.borrow()
+            && *done == bg.image
+        {
+            self.look.update(Look { texture: texture.clone(), fit });
+            return;
+        }
+        // Big images take a moment to decode: load them off the main thread.
+        let (this, config) = (self.clone(), config.clone());
+        glib::spawn_future_local(async move {
+            let file = gio::File::for_path(&bg.image);
+            let texture = match gio::spawn_blocking(move || gdk::Texture::from_file(&file)).await {
+                Ok(Ok(t)) => Some(t),
+                Ok(Err(e)) => {
+                    eprintln!("background: cannot load {}: {e}", bg.image);
+                    None
+                }
+                Err(_) => None,
+            };
+            this.loaded.replace(Some((bg.image, texture)));
+            // Shows it, unless the config moved on in the meantime: then this loads the new image.
+            this.reload(&config);
+        });
+    }
+
+    /// The wallpaper as a widget: the color, and the image on top.
+    pub fn widget(&self) -> gtk::Widget {
+        let picture = gtk::Picture::builder().css_classes(["niri-background"]).hexpand(true).vexpand(true).build();
+        let weak = picture.downgrade();
+        self.look.subscribe(move |look| {
+            if let Some(p) = weak.upgrade() {
+                p.set_paintable(look.texture.as_ref());
+                p.set_content_fit(look.fit);
+            }
+        });
+        picture.upcast()
+    }
+
+    /// A full-screen window on niri's background layer. niri draws it inside each
+    /// workspace; with `backdrop`, the niri rule moves it behind them, for the overview.
+    pub fn window(&self, app: &adw::Application, monitor: &gdk::Monitor, backdrop: bool) -> gtk::Window {
+        // Resizable, so it takes the full output size niri gives it.
+        let picture = self.widget();
+        if backdrop {
+            // Blurred, like GNOME's overview. niri cannot blur it: nothing is behind it.
+            picture.add_css_class("backdrop");
+        }
+        let w = gtk::Window::builder().application(app).resizable(true).child(&picture).build();
+        w.init_layer_shell();
+        w.set_namespace(Some(if backdrop { BACKDROP_NAMESPACE } else { NAMESPACE }));
+        w.set_layer(Layer::Background);
+        w.set_monitor(Some(monitor));
+        w.set_keyboard_mode(KeyboardMode::None);
+        for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+            w.set_anchor(edge, true);
+        }
+        w.set_exclusive_zone(-1);
+        w
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gtk::gdk;
+
+    #[test]
+    fn colors_are_parsed_not_pasted() {
+        assert!(gdk::RGBA::parse("red; } * { color: red").is_err());
+        assert_eq!(gdk::RGBA::parse("#ff7800").unwrap().to_string(), "rgb(255,120,0)");
+    }
+}

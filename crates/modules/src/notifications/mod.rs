@@ -1,0 +1,88 @@
+//! Notifications: the freedesktop notification server, popups in the
+//! island, a dot next to the clock, the calendar page with the list,
+//! and Do Not Disturb.
+
+mod calendar;
+mod card;
+mod fake;
+mod service;
+
+pub use service::*;
+
+use adw::prelude::*;
+use niri_shell_core::module::Page;
+use niri_shell_core::prefs::{group, spin_row, switch_row};
+use niri_shell_core::widgets::tile::Tile;
+use niri_shell_core::{Module, Registry, Shell, css};
+use std::rc::Rc;
+
+pub const MODULE: Module = Module { id: "notifications", title: "Notifications", start, prefs };
+
+fn start(shell: &Rc<Shell>, reg: &mut Registry) {
+    let svc = Notifications::new();
+    reg.css(css!("notifications/style.css"));
+    if niri_shell_core::is_fake() {
+        fake::gallery(shell, &svc, reg);
+    }
+    route_popups(shell, &svc);
+
+    let s = svc.clone();
+    reg.clock_badge(move |_| {
+        let dot = gtk::Box::builder().css_classes(["notif-dot"]).valign(gtk::Align::Center).build();
+        let d = dot.clone();
+        s.list.subscribe(move |list| d.set_visible(!list.is_empty()));
+        dot.upcast()
+    });
+
+    let sh = shell.clone();
+    reg.quick_tile(move |_| {
+        let dnd = Tile::new("notifications-disabled-symbolic", "Do Not Disturb", false);
+        let s = sh.clone();
+        dnd.on_toggle(move |on| s.edit_config(|c| c.notifications.do_not_disturb = on));
+        let d = dnd.clone();
+        sh.config.subscribe(move |c| d.set(c.notifications.do_not_disturb, ""));
+        dnd.root.upcast()
+    });
+
+    let sh = shell.clone();
+    reg.page("calendar", true, move |_| Page { widget: calendar::build(&sh, &svc), on_show: None });
+}
+
+/// A new notification shows on the focused island, unless Do Not Disturb is on.
+fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
+    let weak = Rc::downgrade(shell);
+    let s = svc.clone();
+    svc.popup.subscribe(move |n| {
+        let Some(shell) = weak.upgrade() else { return };
+        let cfg = shell.config.get().notifications;
+        match n {
+            Some(n) if n.critical || !cfg.do_not_disturb => {
+                let timeout = match n.timeout {
+                    _ if n.critical => 0,
+                    Some(ms) => ms,
+                    None => cfg.timeout_secs * 1000,
+                };
+                if let Some(i) = shell.focused_island() {
+                    i.show_popup(&card::card(n, &s), timeout);
+                }
+            }
+            _ => shell.islands().iter().for_each(|i| i.hide_popup()),
+        }
+    });
+}
+
+fn prefs(p: &mut niri_shell_core::prefs::Prefs) {
+    let c = &p.config.notifications;
+    let timeout = spin_row(
+        "Popup Duration (seconds)",
+        1.0,
+        60.0,
+        1.0,
+        c.timeout_secs.into(),
+        p.set(|c, v: f64| c.notifications.timeout_secs = v as u32),
+    );
+    let dnd = switch_row("Do Not Disturb", c.do_not_disturb, p.set(|c, on: bool| c.notifications.do_not_disturb = on));
+    let page = adw::PreferencesPage::new();
+    page.add(&group("Notifications", None, &[timeout.upcast_ref(), dnd.upcast_ref()]));
+    p.page("notifications", "Notifications", "preferences-system-notifications-symbolic", page);
+}

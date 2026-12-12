@@ -28,10 +28,16 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 | Crate | What it holds |
 |---|---|
 | `crates/config` | The TOML config, shared by the shell and the settings app |
-| `crates/services` | System state: battery, audio, brightness, network, Bluetooth, power profiles, dark mode, niri, notification daemon, tray |
-| `crates/shell` | The UI: `island/`, `wings/`, `panels/` (island pages), `widgets/` (shared pieces) |
+| `crates/core` | The framework: the island, quick settings and wings hosts, the module API, niri and dark style, shared widgets |
+| `crates/modules` | The features, one folder each: `network/`, `bluetooth/`, `sound/`, `battery/`, `brightness/`, `power_profiles/`, `dark_style/`, `notifications/`, `launcher/`, `power/`, `workspaces/`, `tray/`, `background/` |
+| `crates/shell` | The shell binary: starts the modules |
 | `crates/settings` | The settings app |
 | `crates/gallery` | The gallery: each component on fake data, for design work |
+
+A module holds everything about one feature: its service, its status icon,
+tile, island page or wing, its CSS, its settings rows, and its gallery knobs
+and stories. It registers these pieces in a `Registry`; the hosts in `core`
+place them. The order is the list in `crates/modules/src/lib.rs`.
 
 Services expose their state as an `Observable`. UI code subscribes to it.
 
@@ -80,7 +86,7 @@ cargo run -p niri-gtk-shell-gallery
 - Right: knobs that change the fake data. "Hardware" has one section per part (battery,
   Wi-Fi, Bluetooth, sound, backlight, power profiles). Its switch removes the part, to see a
   machine without it. Its rows set the part's state, and follow the tiles and sliders.
-- `crates/shell/src/style.css` reloads on each save. `GTK_DEBUG=interactive` opens the GTK Inspector.
+- The style sheets (`crates/core/src/style.css` and each module's `style.css`) reload on each save. `GTK_DEBUG=interactive` opens the GTK Inspector.
 - The services run in fake mode: nothing touches your system, so it is safe in your real session.
   The tiles and sliders change the fake data only.
 - No blur: only the compositor can blur. Tray icons are fake: their clicks reach no app.

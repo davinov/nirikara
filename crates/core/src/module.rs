@@ -1,0 +1,190 @@
+//! The module API. A module is one feature (network, sound, the launcher…):
+//! it starts its service and registers the pieces it adds to the shell.
+//! Pieces shown on every screen are factories: each island calls them once.
+
+use crate::island::Island;
+use crate::layer::Side;
+use crate::prefs::Prefs;
+use crate::shell::Shell;
+use gtk::gdk;
+use gtk::prelude::*;
+use std::rc::{Rc, Weak};
+
+/// One feature of the shell.
+pub struct Module {
+    /// Stable name, used in `[modules] disabled`.
+    pub id: &'static str,
+    pub title: &'static str,
+    /// Shell and gallery: starts the service and registers the UI pieces.
+    pub start: fn(&Rc<Shell>, &mut Registry),
+    /// Settings app: the module's options. No service runs there.
+    pub prefs: fn(&mut Prefs),
+}
+
+/// Given to each factory: the screen the piece is built for.
+#[derive(Clone)]
+pub struct Ctx {
+    pub shell: Rc<Shell>,
+    pub island: Weak<Island>,
+    /// The screen's connector name. `None` in the gallery.
+    pub connector: Option<String>,
+}
+
+impl Ctx {
+    /// A callback that opens a quick-settings sub-page (`"main"` goes back).
+    pub fn quick_page_opener(&self, name: &'static str) -> impl Fn() + 'static {
+        let island = self.island.clone();
+        move || {
+            if let Some(i) = island.upgrade() {
+                i.open_quick(name);
+            }
+        }
+    }
+
+    pub fn collapse(&self) {
+        if let Some(i) = self.island.upgrade() {
+            i.collapse();
+        }
+    }
+
+    pub fn show(&self, page: &str) {
+        if let Some(i) = self.island.upgrade() {
+            i.show(page);
+        }
+    }
+}
+
+pub type Make = Box<dyn Fn(&Ctx) -> gtk::Widget>;
+pub type Story = Box<dyn Fn(&Island)>;
+type ScreenWindows = Box<dyn Fn(&gdk::Monitor) -> Vec<gtk::Window>>;
+
+/// An island page, like the launcher or the calendar.
+pub struct Page {
+    pub widget: gtk::Widget,
+    /// Called each time the page opens, to reset it.
+    pub on_show: Option<Box<dyn Fn()>>,
+}
+
+pub(crate) struct PageDef {
+    pub name: &'static str,
+    /// Interactive pages take the keyboard and stay open; the others
+    /// (a notification popup) close by themselves and never cover them.
+    pub interactive: bool,
+    pub make: Box<dyn Fn(&Ctx) -> Page>,
+}
+
+/// A module's style sheet. Make it with [`css!`](crate::css).
+pub struct Css {
+    pub text: &'static str,
+    /// The source file, for the gallery's live reload.
+    pub path: &'static str,
+}
+
+/// `css!("network/style.css")`: a style sheet next to the module's code.
+#[macro_export]
+macro_rules! css {
+    ($file:literal) => {
+        $crate::module::Css {
+            text: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/", $file)),
+            path: concat!(env!("CARGO_MANIFEST_DIR"), "/src/", $file),
+        }
+    };
+}
+
+/// Gallery-only pieces: knobs and stories.
+#[derive(Default)]
+pub struct Gallery {
+    /// (tab, group, row): a knob in the gallery's side panel.
+    /// Group "" is the hardware group.
+    pub rows: Vec<(&'static str, &'static str, gtk::Widget)>,
+    pub stories: Vec<(&'static str, Story)>,
+    pub stage_background: Option<Box<dyn Fn() -> gtk::Widget>>,
+}
+
+/// Every piece the modules add, in the order they register them.
+#[derive(Default)]
+pub struct Registry {
+    pub(crate) css: Vec<Css>,
+    pub(crate) status_icons: Vec<Make>,
+    pub(crate) clock_badges: Vec<Make>,
+    pub(crate) quick_header: Vec<Make>,
+    pub(crate) quick_buttons: Vec<Make>,
+    pub(crate) quick_sliders: Vec<Make>,
+    pub(crate) quick_tiles: Vec<Make>,
+    pub(crate) quick_pages: Vec<(&'static str, Make)>,
+    pub(crate) pages: Vec<PageDef>,
+    pub wings: Vec<(Side, Make)>,
+    pub(crate) screen_windows: Vec<ScreenWindows>,
+    pub gallery: Gallery,
+}
+
+impl Registry {
+    pub fn css(&mut self, css: Css) {
+        self.css.push(css);
+    }
+
+    /// An icon in the collapsed island, right of the clock. A click opens quick settings.
+    pub fn status_icon(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.status_icons.push(Box::new(make));
+    }
+
+    /// A small mark next to the clock. A click opens the calendar.
+    pub fn clock_badge(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.clock_badges.push(Box::new(make));
+    }
+
+    /// Quick settings header, left side (the battery).
+    pub fn quick_header(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.quick_header.push(Box::new(make));
+    }
+
+    /// A round button in the quick settings header, right side.
+    pub fn quick_button(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.quick_buttons.push(Box::new(make));
+    }
+
+    pub fn quick_slider(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.quick_sliders.push(Box::new(make));
+    }
+
+    /// A tile in the grid, two per row. Hidden tiles leave no gap.
+    pub fn quick_tile(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.quick_tiles.push(Box::new(make));
+    }
+
+    /// A quick settings sub-page, opened with [`Ctx::quick_page_opener`].
+    pub fn quick_page(&mut self, name: &'static str, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.quick_pages.push((name, Box::new(make)));
+    }
+
+    /// An island page. Interactive pages also get a D-Bus action of the same
+    /// name, for keybinds: `gapplication action dev.nirigtk.Shell <name>`.
+    pub fn page(&mut self, name: &'static str, interactive: bool, make: impl Fn(&Ctx) -> Page + 'static) {
+        self.pages.push(PageDef { name, interactive, make: Box::new(make) });
+    }
+
+    /// A wing: a pill on its own layer surface. The surface shows while the pill is visible.
+    pub fn wing(&mut self, side: Side, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.wings.push((side, Box::new(make)));
+    }
+
+    /// Extra layer windows on each screen (the background).
+    pub fn screen_windows(&mut self, make: impl Fn(&gdk::Monitor) -> Vec<gtk::Window> + 'static) {
+        self.screen_windows.push(Box::new(make));
+    }
+
+    /// Gallery: a knob in `tab` ("hardware" or "shell"), under `group`.
+    pub fn gallery_row(&mut self, tab: &'static str, group: &'static str, row: &impl IsA<gtk::Widget>) {
+        self.gallery.rows.push((tab, group, row.clone().upcast()));
+    }
+
+    /// Gallery: a story in the sidebar.
+    pub fn gallery_story(&mut self, name: &'static str, show: impl Fn(&Island) + 'static) {
+        self.gallery.stories.push((name, Box::new(show)));
+    }
+
+    /// Gallery: the stage's wallpaper.
+    pub fn stage_background(&mut self, make: impl Fn() -> gtk::Widget + 'static) {
+        self.gallery.stage_background = Some(Box::new(make));
+    }
+}

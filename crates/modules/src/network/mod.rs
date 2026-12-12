@@ -1,0 +1,86 @@
+//! Network: Wi-Fi, wired and VPN, through NetworkManager.
+//! Status icon, Wi-Fi and VPN tiles, and their sub-pages.
+
+mod fake;
+mod icons;
+mod service;
+mod vpn_page;
+mod wifi_page;
+
+pub use icons::wifi_signal;
+pub use service::*;
+
+use gtk::prelude::*;
+use niri_shell_core::widgets::tile::Tile;
+use niri_shell_core::{Module, Registry, Shell};
+use std::rc::Rc;
+
+pub const MODULE: Module = Module { id: "network", title: "Network", start, prefs: |_| {} };
+
+fn start(_: &Rc<Shell>, reg: &mut Registry) {
+    let net = Network::new();
+    if niri_shell_core::is_fake() {
+        fake::gallery(&net, reg);
+    }
+
+    let n = net.clone();
+    reg.status_icon(move |_| {
+        let icon = gtk::Image::new();
+        let i = icon.clone();
+        n.state.subscribe(move |s| i.set_icon_name(Some(icons::network(s))));
+        icon.upcast()
+    });
+
+    let n = net.clone();
+    reg.quick_tile(move |ctx| {
+        let wifi = Tile::new("network-wireless-symbolic", "Wi-Fi", true);
+        let net = n.clone();
+        wifi.on_toggle(move |on| net.set_wifi_enabled(on));
+        let (net, open) = (n.clone(), ctx.quick_page_opener("wifi"));
+        wifi.on_arrow(move || {
+            net.scan();
+            open();
+        });
+        let w = wifi.clone();
+        n.state.subscribe(move |s| {
+            w.root.set_visible(s.wifi_device);
+            let connected = s.access_points.iter().find(|a| a.active);
+            w.set(s.wifi_enabled, connected.map_or("", |a| a.ssid.as_str()));
+            w.set_icon(match connected {
+                Some(a) => icons::wifi_signal(a.signal),
+                None if s.wifi_enabled => "network-wireless-offline-symbolic",
+                None => "network-wireless-disabled-symbolic",
+            });
+        });
+        wifi.root.upcast()
+    });
+
+    let n = net.clone();
+    reg.quick_tile(move |ctx| {
+        let vpn = Tile::new("network-vpn-symbolic", "VPN", true);
+        let net = n.clone();
+        vpn.on_toggle(move |on| {
+            // The tile turns the first VPN on, or every active one off.
+            let vpns = net.state.get().vpns;
+            if on {
+                if let Some(v) = vpns.first() {
+                    net.set_connection(&v.name, true);
+                }
+            } else {
+                vpns.iter().filter(|v| v.active).for_each(|v| net.set_connection(&v.name, false));
+            }
+        });
+        vpn.on_arrow(ctx.quick_page_opener("vpn"));
+        let v = vpn.clone();
+        n.state.subscribe(move |s| {
+            v.root.set_visible(!s.vpns.is_empty());
+            let active = s.vpns.iter().find(|v| v.active);
+            v.set(active.is_some(), active.map_or("", |v| v.name.as_str()));
+        });
+        vpn.root.upcast()
+    });
+
+    let n = net.clone();
+    reg.quick_page("wifi", move |ctx| wifi_page::page(&n, ctx.quick_page_opener("main")).upcast());
+    reg.quick_page("vpn", move |ctx| vpn_page::page(&net, ctx.quick_page_opener("main")).upcast());
+}

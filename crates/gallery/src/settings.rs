@@ -5,8 +5,8 @@
 use crate::stage::Stage;
 use gtk::gio;
 use gtk::prelude::*;
-use niri_gtk_shell::shell::Shell;
 use niri_gtk_shell_settings::{Backend, GNOME_SCHEMA, content};
+use niri_shell_core::Shell;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -20,12 +20,12 @@ fn gnome(shell: &Shell) -> Option<gio::Settings> {
         cell.get_or_init(|| {
             gio::SettingsSchemaSource::default().and_then(|s| s.lookup(GNOME_SCHEMA, true))?;
             let gs = gio::Settings::with_backend(GNOME_SCHEMA, &gio::memory_settings_backend_new());
-            let appearance = shell.services.appearance.clone();
+            let appearance = shell.appearance.clone();
             gs.connect_changed(Some("color-scheme"), move |gs, _| {
                 appearance.set_dark(gs.string("color-scheme") == "prefer-dark");
             });
             let g = gs.clone();
-            shell.services.appearance.dark.subscribe(move |dark| {
+            shell.appearance.dark.subscribe(move |dark| {
                 let _ = g.set_string("color-scheme", if *dark { "prefer-dark" } else { "default" });
             });
             Some(gs)

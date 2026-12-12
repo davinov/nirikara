@@ -1,0 +1,38 @@
+//! The shell's features, one folder each. A module starts its service and
+//! registers its pieces: status icon, quick settings tile, island page,
+//! wing, settings rows, gallery knobs and stories.
+
+pub mod background;
+pub mod battery;
+pub mod bluetooth;
+pub mod brightness;
+pub mod dark_style;
+pub mod launcher;
+pub mod network;
+pub mod notifications;
+pub mod power;
+pub mod power_profiles;
+pub mod sound;
+pub mod tray;
+pub mod workspaces;
+
+use niri_shell_core::Module;
+
+/// Every module, in the order their pieces appear.
+pub fn all() -> Vec<Module> {
+    vec![
+        network::MODULE,
+        bluetooth::MODULE,
+        sound::MODULE,
+        battery::MODULE,
+        brightness::MODULE,
+        power_profiles::MODULE,
+        dark_style::MODULE,
+        notifications::MODULE,
+        launcher::MODULE,
+        power::MODULE,
+        workspaces::MODULE,
+        tray::MODULE,
+        background::MODULE,
+    ]
+}
