@@ -27,6 +27,28 @@ GTK 4.20+, libadwaita 1.8+, gtk4-layer-shell, niri 26.04+ (for layer blur),
 and at runtime: NetworkManager (`nmcli`), PipeWire (`wpctl`, `pactl`), UPower,
 BlueZ, power-profiles-daemon, logind.
 
+## Try it in a nested session
+
+```sh
+./scripts/nested.sh
+```
+
+This builds the shell and opens it in a niri window, with its own D-Bus
+session, so it does not touch your real session or fight noctalia for
+notifications and the tray. In that window, Mod is Alt:
+
+| Keys | Action |
+|---|---|
+| Alt+Space | Launcher |
+| Alt+S | Quick settings |
+| Alt+N | Calendar and notifications |
+| Alt+Escape | Power menu |
+| Alt+Return | Terminal (`$TERMINAL`, or ghostty) |
+| Alt+Shift+E | Quit |
+
+Some things are still real: volume, brightness, Wi-Fi, Bluetooth, dark style and the
+power buttons act on your machine.
+
 ## Install
 
 ```sh
