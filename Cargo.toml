@@ -20,3 +20,4 @@ async-channel = "2"
 niri-shell-config = { path = "crates/config" }
 niri-shell-services = { path = "crates/services" }
 niri-gtk-shell = { path = "crates/shell" }
+niri-gtk-shell-settings = { path = "crates/settings" }

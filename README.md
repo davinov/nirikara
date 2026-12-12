@@ -64,8 +64,10 @@ A "storybook" for the shell: the real components, in a normal window, on fake da
 cargo run -p niri-gtk-shell-gallery
 ```
 
-- Left: the stories (island idle, OSD, notifications, quick settings, calendar, launcher, power menu).
-  Click one again to replay it.
+- Left: the stories (island idle, OSD, notifications, quick settings, calendar, launcher, power menu,
+  settings window). Click one again to replay it.
+- The settings window shows inside the preview, on fake storage: config changes apply live to the island,
+  and GNOME settings (accent, fonts) go to a memory backend, not to your system.
 - Right: knobs that change the fake data. "Hardware" has one section per part (battery,
   Wi-Fi, Bluetooth, sound, backlight, power profiles). Its switch removes the part, to see a
   machine without it. Its rows set the part's state, and follow the tiles and sliders.

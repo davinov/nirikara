@@ -10,3 +10,4 @@ niri-ipc.workspace = true
 niri-shell-config.workspace = true
 niri-shell-services.workspace = true
 niri-gtk-shell.workspace = true
+niri-gtk-shell-settings.workspace = true
