@@ -72,7 +72,15 @@ impl Island {
         let surface = Surface { window: window.clone(), catcher: catcher.clone() };
         let this = Self::build(shell, Some(surface), connector);
         window.set_child(Some(&this.root));
-        this.set_attached(attached);
+        // Attached or floating: the margins move, and CSS animates the corners.
+        let mover = layer::margin_mover(&window, &[Edge::Top]);
+        let weak = this.me.clone();
+        shell.config.subscribe(move |c| {
+            mover(c.appearance.attached);
+            if let Some(this) = weak.upgrade() {
+                this.set_attached(c.appearance.attached);
+            }
+        });
 
         // Capture phase: the launcher's search entry would eat Escape otherwise.
         let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();

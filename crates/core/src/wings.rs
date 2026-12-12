@@ -29,8 +29,16 @@ pub fn window(ctx: &Ctx, monitor: &gdk::Monitor, side: Side, pill: &gtk::Widget)
         window.auto_exclusive_zone_enable();
     }
     let wrapper = layer::with_ears(pill, side);
-    layer::set_attached(&wrapper, side, attached);
     window.set_child(Some(&wrapper));
+    // Attached or floating: the margins move, and CSS animates the corners.
+    let mover = layer::margin_mover(&window, edges(side));
+    let w = wrapper.downgrade();
+    ctx.shell.config.subscribe(move |c| {
+        mover(c.appearance.attached);
+        if let Some(w) = w.upgrade() {
+            layer::set_attached(&w, side, c.appearance.attached);
+        }
+    });
     // Weak: a strong ref would show the window again after a rebuild destroyed it.
     let w = window.downgrade();
     pill.connect_visible_notify(move |p| {

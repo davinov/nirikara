@@ -3,39 +3,12 @@
 // the rule only matches our surfaces.
 
 // Blur behind the island and the wings. The radius matches the CSS (16px).
+// Attached pills (Settings > Attached to Screen Edges) use this rule too, so the
+// switch can animate: their corners on the screen edge are blurred round, and a
+// light haze shows there and in the curves. Use `blur false` for no haze.
 layer-rule {
     match namespace="^niri-gtk-shell$"
     geometry-corner-radius 16
-    background-effect {
-        blur true
-        xray false
-    }
-}
-
-// Attached pills (Settings > Attached to Screen Edges): square corners on the edge.
-// Corners are top-left, top-right, bottom-right, bottom-left.
-// The pills curve into the edge; the blur covers those curves too (a light haze).
-// Use `blur false` here for clean curves without blur.
-layer-rule {
-    match namespace="^niri-gtk-shell-top$"
-    geometry-corner-radius 0 0 16 16
-    background-effect {
-        blur true
-        xray false
-    }
-}
-layer-rule {
-    match namespace="^niri-gtk-shell-left$"
-    geometry-corner-radius 0 16 16 0
-    background-effect {
-        blur true
-        xray false
-    }
-}
-// The tray, in the top-right corner.
-layer-rule {
-    match namespace="^niri-gtk-shell-top-right$"
-    geometry-corner-radius 0 0 0 16
     background-effect {
         blur true
         xray false

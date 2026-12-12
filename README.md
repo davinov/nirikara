@@ -12,10 +12,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
 - **Floating or attached**: the pills float near the screen edges, or touch them
   ("Attached to Screen Edges" in the settings); the tray then sits in the top-right
-  corner. Attached pills need the niri rules for `niri-gtk-shell-top`, `-left` and
-  `-top-right` from `contrib/niri.kdl`, or their blur keeps round corners.
-  Attached pills curve into the edge. niri blurs the whole surface, so a light blur
-  haze shows in those curves. Set `blur false` in those three rules for clean curves.
+  corner. The switch animates. Attached pills curve into the edge. niri blurs the
+  whole surface with round corners, so a light haze shows in the curves and in the
+  corners on the edge. Set `blur false` in the niri rule for no haze.
 - **Background**: an image and a color, from the shell's config ("Background" tab in
   the settings). It also shows, blurred, behind the workspaces in the overview, with the
   `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.

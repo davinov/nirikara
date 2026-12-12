@@ -10,7 +10,7 @@ use crate::{Observable, widgets, wings};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use niri_shell_config::Config;
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 /// Runs this binary again, in the same process.
@@ -49,9 +49,6 @@ impl Shell {
         std::mem::forget(app.hold()); // keep running even with no monitor
         let this = Self::create(app, Config::load(), modules);
         this.watch_config_file();
-        // Namespace and margins are set when a layer window is created, so recreate them.
-        let weak = Rc::downgrade(&this);
-        let attached = Cell::new(this.config.get().appearance.attached);
         let disabled = RefCell::new(this.config.get().modules.disabled);
         let app = app.clone();
         this.config.subscribe(move |c| {
@@ -59,14 +56,6 @@ impl Shell {
             if *disabled.borrow() != c.modules.disabled {
                 disabled.replace(c.modules.disabled.clone());
                 restart(&app);
-            }
-            if attached.replace(c.appearance.attached) != c.appearance.attached {
-                let weak = weak.clone();
-                glib::idle_add_local_once(move || {
-                    if let Some(this) = weak.upgrade() {
-                        this.rebuild_outputs();
-                    }
-                });
             }
         });
 

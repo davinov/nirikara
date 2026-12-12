@@ -1,13 +1,13 @@
 //! Layer-shell window setup shared by the island and the wings.
 
-use gtk::gdk;
 use gtk::prelude::*;
+use gtk::{gdk, glib};
 pub use gtk4_layer_shell::Edge;
 use gtk4_layer_shell::{KeyboardMode, Layer, LayerShell};
+use std::cell::{Cell, RefCell};
 
-/// Namespace matched by the niri `layer-rule` that adds blur.
-/// Attached pills add `-top`, `-left` or `-top-right`: their rules square the
-/// corners on those edges.
+/// Namespace matched by the niri `layer-rule` that adds blur. Attached pills
+/// keep it too, so the switch can animate (a new namespace means a new window).
 pub const NAMESPACE: &str = "niri-gtk-shell";
 /// Not blurred: the click catcher must stay invisible.
 pub const CATCHER_NAMESPACE: &str = "niri-gtk-shell-catcher";
@@ -15,36 +15,71 @@ pub const CATCHER_NAMESPACE: &str = "niri-gtk-shell-catcher";
 pub const MARGIN: i32 = 6;
 /// Height of a collapsed pill. Keep in sync with `.pill` in style.css.
 pub const PILL_HEIGHT: i32 = 34;
+/// Length of the attached/floating move. Keep in sync with the transitions in style.css.
+const MOVE_US: f64 = 150_000.0;
+
+/// The gap to `edge`: none when attached.
+fn margin(edge: Edge, attached: bool) -> i32 {
+    match (attached, edge) {
+        (true, _) => 0,
+        (false, Edge::Top) => MARGIN,
+        (false, _) => MARGIN + 2,
+    }
+}
 
 /// A transparent top-layer window on `monitor`, anchored to `edges`.
 /// With `attached`, it touches those edges: no margin there.
 pub fn window(app: &adw::Application, monitor: &gdk::Monitor, edges: &[Edge], attached: bool) -> gtk::Window {
     let w = gtk::Window::builder().application(app).resizable(false).css_classes(["shell"]).build();
     w.init_layer_shell();
-    let side = match edges {
-        [Edge::Top] => Some(Side::Top),
-        [Edge::Left] => Some(Side::Left),
-        [Edge::Top, Edge::Right] => Some(Side::TopRight),
-        _ => None,
-    };
-    let namespace = match side.filter(|_| attached) {
-        Some(side) => format!("{NAMESPACE}-{}", side.name()),
-        None => NAMESPACE.to_string(),
-    };
-    w.set_namespace(Some(&namespace));
+    w.set_namespace(Some(NAMESPACE));
     w.set_layer(Layer::Top);
     w.set_monitor(Some(monitor));
     w.set_keyboard_mode(KeyboardMode::None);
     for edge in edges {
         w.set_anchor(*edge, true);
-        w.set_margin(*edge, if *edge == Edge::Top { MARGIN } else { MARGIN + 2 });
-    }
-    if attached {
-        edges.iter().for_each(|e| w.set_margin(*e, 0));
+        w.set_margin(*edge, margin(*edge, attached));
     }
     // Corner windows must not be pushed down by the island's exclusive zone.
     w.set_exclusive_zone(-1);
     w
+}
+
+/// Returns a function that moves `window` to its attached or floating
+/// margins, one step per frame. A new call replaces a move in progress.
+pub fn margin_mover(window: &gtk::Window, edges: &'static [Edge]) -> impl Fn(bool) + 'static {
+    let window = window.downgrade();
+    let target: Cell<Option<bool>> = Cell::new(None);
+    let tick: RefCell<Option<gtk::TickCallbackId>> = RefCell::new(None);
+    move |attached| {
+        let Some(w) = window.upgrade() else { return };
+        if target.replace(Some(attached)) == Some(attached) {
+            return;
+        }
+        if let Some(t) = tick.take() {
+            t.remove();
+        }
+        let from: Vec<i32> = edges.iter().map(|e| w.margin(*e)).collect();
+        if !w.is_mapped() {
+            // No frames while hidden: jump.
+            edges.iter().for_each(|e| w.set_margin(*e, margin(*e, attached)));
+            return;
+        }
+        let start = Cell::new(None);
+        let id = w.add_tick_callback(move |w, clock| {
+            let now = clock.frame_time();
+            let first = start.get().unwrap_or(now);
+            start.set(Some(first));
+            let t = ((now - first) as f64 / MOVE_US).min(1.0);
+            let ease = 1.0 - (1.0 - t).powi(3);
+            for (edge, from) in edges.iter().zip(&from) {
+                let to = margin(*edge, attached);
+                w.set_margin(*edge, from + ((to - from) as f64 * ease).round() as i32);
+            }
+            if t < 1.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
+        tick.replace(Some(id));
+    }
 }
 
 /// Where an attached pill touches the screen.
@@ -69,7 +104,7 @@ impl Side {
 /// `pill` with two small "ears". When attached, they curve the pill into the
 /// screen edges of `side` (concave corners); otherwise they take no space.
 pub fn with_ears(pill: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
-    let grid = gtk::Grid::builder().css_classes(["ears"]).build();
+    let grid = gtk::Grid::builder().css_classes(["ears", &format!("ears-{}", side.name())]).build();
     let start = gtk::Box::builder().css_classes(["ear", "ear-start"]).build();
     let end = gtk::Box::builder().css_classes(["ear", "ear-end"]).build();
     // (column, row) of the pill and the ear after it.
