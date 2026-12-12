@@ -22,6 +22,7 @@ impl Brightness {
     pub fn new() -> Rc<Self> {
         let dir = std::fs::read_dir("/sys/class/backlight")
             .ok()
+            .filter(|_| !crate::is_fake())
             .and_then(|mut d| d.next())
             .and_then(|e| e.ok())
             .map(|e| e.path());
@@ -50,6 +51,9 @@ impl Brightness {
     }
 
     pub fn set(&self, fraction: f64) {
+        if crate::is_fake() {
+            return self.level.update(Some(fraction.clamp(0.01, 1.0)));
+        }
         let (Some(dir), Some(max)) = (&self.dir, self.max()) else { return };
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
         // Never go fully black: the user could not see the screen to fix it.

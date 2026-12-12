@@ -6,6 +6,9 @@ use gtk::glib;
 use gtk::prelude::*;
 
 fn logind(method: &'static str) {
+    if crate::is_fake() {
+        return eprintln!("fake mode: {method} skipped");
+    }
     glib::spawn_future_local(async move {
         let res = async {
             let bus = gio::bus_get_future(gio::BusType::System).await?;

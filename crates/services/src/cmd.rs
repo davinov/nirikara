@@ -5,6 +5,9 @@ use gtk::prelude::*;
 
 /// Runs a command and returns its stdout. Fails on a non-zero exit.
 pub async fn run(args: &[&str]) -> Result<String, String> {
+    if crate::is_fake() {
+        return Err("fake mode".into());
+    }
     let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
     let proc = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE)
         .map_err(|e| format!("{}: {e}", args[0]))?;
@@ -18,6 +21,9 @@ pub async fn run(args: &[&str]) -> Result<String, String> {
 
 /// Fire and forget: runs the command and logs a failure.
 pub fn spawn(args: &[&str]) {
+    if crate::is_fake() {
+        return;
+    }
     let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
     gtk::glib::spawn_future_local(async move {
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -29,6 +35,9 @@ pub fn spawn(args: &[&str]) {
 
 /// Calls `on_line` for each line the command prints, until it exits.
 pub fn watch_lines(args: &[&str], on_line: impl Fn(&str) + 'static) {
+    if crate::is_fake() {
+        return;
+    }
     let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
     let proc = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE) {
         Ok(p) => p,

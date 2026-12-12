@@ -31,6 +31,9 @@ impl Tray {
     pub fn new() -> Rc<Self> {
         let (items_tx, items_rx) = async_channel::unbounded::<Vec<TrayItem>>();
         let (req_tx, req_rx) = async_channel::unbounded::<Request>();
+        if crate::is_fake() {
+            return Rc::new(Self { items: Observable::new(Vec::new()), requests: req_tx });
+        }
         std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
             rt.block_on(async move {

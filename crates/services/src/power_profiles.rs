@@ -42,6 +42,9 @@ impl PowerProfiles {
     }
 
     pub fn set(&self, profile: &str) {
+        if crate::is_fake() {
+            return self.active.update(Some(profile.to_string()));
+        }
         let Some(proxy) = self.proxy.borrow().clone() else { return };
         let value = profile.to_variant();
         glib::spawn_future_local(async move {

@@ -16,6 +16,7 @@ pub struct Appearance {
 impl Appearance {
     pub fn new() -> Rc<Self> {
         let settings = gio::SettingsSchemaSource::default()
+            .filter(|_| !crate::is_fake())
             .and_then(|s| s.lookup(SCHEMA, true))
             .map(|_| gio::Settings::new(SCHEMA));
         let dark = Observable::new(false);
@@ -26,13 +27,16 @@ impl Appearance {
             };
             read(s);
             s.connect_changed(Some("color-scheme"), move |s, _| read(s));
-        } else {
+        } else if !crate::is_fake() {
             eprintln!("appearance: schema {SCHEMA} is missing");
         }
         Rc::new(Self { dark, settings })
     }
 
     pub fn set_dark(&self, dark: bool) {
+        if crate::is_fake() {
+            return self.dark.update(dark);
+        }
         if let Some(s) = &self.settings {
             let _ = s.set_string("color-scheme", if dark { "prefer-dark" } else { "default" });
         }

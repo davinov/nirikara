@@ -20,6 +20,20 @@ pub mod tray;
 
 pub use observable::Observable;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static FAKE: AtomicBool = AtomicBool::new(false);
+
+/// Fake mode, for the gallery: services touch nothing on the system.
+/// They start empty, and setters only update their state.
+/// Call it before [`Services::start`].
+pub fn enable_fake() {
+    FAKE.store(true, Ordering::Relaxed);
+}
+
+pub fn is_fake() -> bool {
+    FAKE.load(Ordering::Relaxed)
+}
 
 /// All services, created once and shared by every output.
 pub struct Services {

@@ -5,6 +5,9 @@ use gtk::glib::{self, Variant};
 use gtk::prelude::*;
 
 pub async fn proxy(bus: gio::BusType, name: &str, path: &str, iface: &str) -> Result<gio::DBusProxy, glib::Error> {
+    if crate::is_fake() {
+        return Err(glib::Error::new(gio::IOErrorEnum::NotSupported, "fake mode"));
+    }
     gio::DBusProxy::for_bus_future(bus, gio::DBusProxyFlags::NONE, None, name, path, iface).await
 }
 

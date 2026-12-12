@@ -62,6 +62,9 @@ fn read(manager: &gio::DBusObjectManagerClient) -> BluetoothState {
 impl Bluetooth {
     pub fn new() -> Rc<Self> {
         let this = Rc::new(Self { state: Observable::new(BluetoothState::default()), manager: RefCell::new(None) });
+        if crate::is_fake() {
+            return this;
+        }
         let weak = Rc::downgrade(&this);
         glib::spawn_future_local(async move {
             let manager = match gio::DBusObjectManagerClient::new_for_bus_future(
@@ -97,6 +100,11 @@ impl Bluetooth {
     }
 
     pub fn set_powered(&self, on: bool) {
+        if crate::is_fake() {
+            let mut s = self.state.get();
+            s.powered = on;
+            return self.state.update(s);
+        }
         let Some(m) = self.manager.borrow().clone() else { return };
         for obj in m.objects() {
             if let Some(adapter) = proxy_of(&obj, "org.bluez.Adapter1") {
@@ -110,6 +118,11 @@ impl Bluetooth {
     }
 
     pub fn set_connected(&self, device_path: &str, connect: bool) {
+        if crate::is_fake() {
+            let mut s = self.state.get();
+            s.devices.iter_mut().filter(|d| d.path == device_path).for_each(|d| d.connected = connect);
+            return self.state.update(s);
+        }
         let Some(dev) = self.proxy(device_path, "org.bluez.Device1") else { return };
         glib::spawn_future_local(async move {
             dbus::call(&dev, if connect { "Connect" } else { "Disconnect" }, None).await;

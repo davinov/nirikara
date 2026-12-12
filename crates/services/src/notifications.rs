@@ -90,6 +90,9 @@ impl Notifications {
             conn: RefCell::new(None),
             next_id: Cell::new(1),
         });
+        if crate::is_fake() {
+            return this;
+        }
         let weak = Rc::downgrade(&this);
         gio::bus_own_name(
             gio::BusType::Session,
@@ -176,14 +179,20 @@ impl Notifications {
             time: glib::DateTime::now_local().ok()?,
         };
         let transient = hints.get("transient").and_then(|v| v.get::<bool>()).unwrap_or(false);
+        self.add(n, transient);
+        Some(id)
+    }
+
+    /// Shows a notification, and keeps it in the list unless `transient`.
+    /// The gallery calls it directly with fake notifications.
+    pub fn add(&self, n: Notification, transient: bool) {
         if !transient {
             let mut list = self.list.get();
-            list.retain(|old| old.id != id);
+            list.retain(|old| old.id != n.id);
             list.insert(0, n.clone());
             self.list.set(list);
         }
         self.popup.set(Some(n));
-        Some(id)
     }
 
     fn emit(&self, signal: &str, args: Variant) {

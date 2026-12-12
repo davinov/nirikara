@@ -22,6 +22,9 @@ pub struct Niri {
 impl Niri {
     pub fn new() -> Rc<Self> {
         let state = Observable::new(NiriState::default());
+        if crate::is_fake() {
+            return Rc::new(Self { state });
+        }
         let (tx, rx) = async_channel::unbounded();
         // The event stream blocks, so it gets its own thread.
         std::thread::spawn(move || {
@@ -55,6 +58,9 @@ impl Niri {
 
     /// Sends an action to niri. Runs in a thread: the socket call blocks.
     pub fn action(&self, action: Action) {
+        if crate::is_fake() {
+            return eprintln!("fake mode: niri action skipped");
+        }
         std::thread::spawn(move || {
             let res = Socket::connect().and_then(|mut s| s.send(Request::Action(action)));
             if let Err(e) = res {

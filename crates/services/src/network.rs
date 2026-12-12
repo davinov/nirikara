@@ -176,6 +176,11 @@ impl Network {
     }
 
     pub fn set_wifi_enabled(&self, on: bool) {
+        if crate::is_fake() {
+            let mut s = self.state.get();
+            s.wifi_enabled = on;
+            return self.state.update(s);
+        }
         cmd::spawn(&["nmcli", "radio", "wifi", if on { "on" } else { "off" }]);
     }
 

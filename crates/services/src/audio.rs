@@ -61,6 +61,12 @@ impl Audio {
     }
 
     pub fn toggle_mute(&self) {
+        if crate::is_fake()
+            && let Some(mut s) = self.state.get()
+        {
+            s.muted = !s.muted;
+            return self.state.update(Some(s));
+        }
         cmd::spawn(&["wpctl", "set-mute", SINK, "toggle"]);
     }
 }
