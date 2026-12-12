@@ -145,6 +145,20 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
         .subtitle(glib::markup_escape_text(&backend.file))
         .subtitle_selectable(true)
         .build();
+    // The gallery has no file on disk: only a real path opens.
+    if std::path::Path::new(&backend.file).is_absolute() {
+        path.add_suffix(&gtk::Image::from_icon_name("adw-external-link-symbolic"));
+        path.set_activatable(true);
+        let file = gio::File::for_path(&backend.file);
+        path.connect_activated(move |row| {
+            let window = row.root().and_downcast::<gtk::Window>();
+            gtk::FileLauncher::new(Some(&file)).launch(window.as_ref(), gio::Cancellable::NONE, |r| {
+                if let Err(e) = r {
+                    eprintln!("cannot open the config file: {e}");
+                }
+            });
+        });
+    }
     shell.add(&group("About", None, &[path.upcast_ref()]));
 
     // GNOME-style tabs: the switcher sits in the header bar.
