@@ -16,7 +16,7 @@ type Apply = Rc<dyn Fn()>;
 const PROFILES: [&str; 3] = ["power-saver", "balanced", "performance"];
 
 fn section(title: &str) -> adw::ExpanderRow {
-    adw::ExpanderRow::builder().title(title).show_enable_switch(true).enable_expansion(true).expanded(true).build()
+    adw::ExpanderRow::builder().title(title).show_enable_switch(true).enable_expansion(true).build()
 }
 
 fn switch_row(title: &str, active: bool) -> adw::SwitchRow {
@@ -33,11 +33,7 @@ fn spin_row(title: &str, max: f64, step: f64, value: f64) -> adw::SpinRow {
 
 fn on_enable(row: &adw::ExpanderRow, f: &Apply) {
     let f = f.clone();
-    row.connect_enable_expansion_notify(move |r| {
-        // Open again when the part comes back, so its rows are at hand.
-        r.set_expanded(r.enables_expansion());
-        f();
-    });
+    row.connect_enable_expansion_notify(move |_| f());
 }
 
 fn on_switch(row: &adw::SwitchRow, f: &Apply) {
@@ -219,10 +215,7 @@ fn power_profiles(shell: &Shell) -> adw::ExpanderRow {
 }
 
 pub fn group(shell: &Shell) -> adw::PreferencesGroup {
-    let g = adw::PreferencesGroup::builder()
-        .title("Hardware")
-        .description("Switch a part off to see a machine without it")
-        .build();
+    let g = adw::PreferencesGroup::builder().description("Switch a part off to see a machine without it").build();
     let (wifi, cable) = network(shell);
     g.add(&battery(shell));
     g.add(&wifi);

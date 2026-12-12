@@ -27,8 +27,9 @@ fn group(title: &str, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
 
 pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
     let s = &shell.services;
-    let page = adw::PreferencesPage::builder().width_request(340).build();
-    page.add(&crate::hardware::group(shell));
+    let hardware = adw::PreferencesPage::new();
+    hardware.add(&crate::hardware::group(shell));
+    let page = adw::PreferencesPage::new();
 
     // Light/dark for this window only: the fake service drives the app's style manager.
     let style = adw::StyleManager::default();
@@ -66,5 +67,14 @@ pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
     clear.connect_activated(move |_| n.clear());
     page.add(&group("Notifications", &[dnd.upcast_ref(), clear.upcast_ref()]));
 
-    page.upcast()
+    // Two tabs, so each list stays short.
+    let stack = adw::ViewStack::builder().vexpand(true).build();
+    stack.add_titled_with_icon(&hardware, Some("hardware"), "Hardware", "computer-symbolic");
+    stack.add_titled_with_icon(&page, Some("shell"), "Shell", "preferences-desktop-appearance-symbolic");
+    let switcher =
+        adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).margin_top(6).build();
+    let panel = gtk::Box::builder().orientation(gtk::Orientation::Vertical).width_request(340).build();
+    panel.append(&switcher);
+    panel.append(&stack);
+    panel.upcast()
 }
