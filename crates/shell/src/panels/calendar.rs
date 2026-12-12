@@ -64,16 +64,31 @@ pub fn build(shell: &Rc<Shell>) -> gtk::Widget {
         clear.set_sensitive(!list.is_empty());
     });
 
-    let calendar = gtk::Calendar::builder().valign(gtk::Align::Start).build();
+    // GNOME-style header: the weekday, then the full date. A click goes back to today.
+    let weekday = gtk::Label::builder().xalign(0.0).css_classes(["day-label"]).build();
+    let date = gtk::Label::builder().xalign(0.0).css_classes(["date-label"]).build();
+    let header = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    header.append(&weekday);
+    header.append(&date);
+    let today = gtk::Button::builder().child(&header).css_classes(["flat", "today-button"]).build();
+    let calendar = gtk::Calendar::new();
+    let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Start).build();
+    right.append(&today);
+    right.append(&calendar);
+
     let root = gtk::Box::builder().spacing(16).css_classes(["island-page", "panel"]).build();
     root.append(&left);
     root.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    root.append(&calendar);
+    root.append(&right);
+    let reset = move || {
+        let Ok(now) = gtk::glib::DateTime::now_local() else { return };
+        weekday.set_label(&now.format("%A").map(|s| s.to_string()).unwrap_or_default());
+        date.set_label(&now.format("%e %B %Y").map(|s| s.trim().to_string()).unwrap_or_default());
+        calendar.set_date(&now);
+    };
+    let r = reset.clone();
+    today.connect_clicked(move |_| r());
     // Back to today each time the page opens.
-    root.connect_map(move |_| {
-        if let Ok(now) = gtk::glib::DateTime::now_local() {
-            calendar.set_date(&now);
-        }
-    });
+    root.connect_map(move |_| reset());
     root.upcast()
 }
