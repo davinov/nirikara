@@ -126,3 +126,8 @@ window.shell {
   min-height: 38px;
   border-radius: 99px;
 }
+
+/* Not fully transparent: a fully transparent surface gets no clicks. */
+window.shell.catcher {
+  background: rgba(0, 0, 0, 0.01);
+}

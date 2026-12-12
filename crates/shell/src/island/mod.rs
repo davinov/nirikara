@@ -91,6 +91,9 @@ impl Island {
 
         let catcher = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right]);
         catcher.set_namespace(Some(layer::CATCHER_NAMESPACE));
+        // Resizable, so it takes the full output size niri gives it.
+        catcher.set_resizable(true);
+        catcher.add_css_class("catcher");
         for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             catcher.set_margin(edge, 0);
         }
@@ -124,7 +127,8 @@ impl Island {
         });
         stack.set_visible_child_name(Page::Idle.name());
 
-        let keys = gtk::EventControllerKey::new();
+        // Capture phase: the launcher's search entry would eat Escape otherwise.
+        let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
         let weak = this.me.clone();
         keys.connect_key_pressed(move |_, key, _, _| {
             if key == gdk::Key::Escape
@@ -144,7 +148,10 @@ impl Island {
                 this.collapse();
             }
         });
-        catcher.add_controller(click);
+        // An empty window takes no clicks; a box that fills it does.
+        let area = gtk::Box::builder().hexpand(true).vexpand(true).build();
+        area.add_controller(click);
+        catcher.set_child(Some(&area));
         this
     }
 

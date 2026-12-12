@@ -49,6 +49,8 @@ notifications and the tray. In that window, Mod is Alt:
 | Alt+Return | Terminal (`$TERMINAL`, or ghostty) |
 | Alt+Shift+E | Quit |
 
+An open panel closes with Escape, a click outside it, or the same key again.
+
 Some things are still real: volume, brightness, Wi-Fi, Bluetooth, dark style and the
 power buttons act on your machine.
 
