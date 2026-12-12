@@ -7,6 +7,26 @@
 
 .lock {
   color: white;
+  background: black;
+}
+
+/* Lock: the screen blurs and darkens, then the wallpaper and the clock fade
+   in over it. Unlock plays it backwards. 400 ms, like ANIMATION_MS. */
+.lock-shot {
+  transition: filter 400ms ease-out, transform 400ms ease-out;
+}
+.lock.shown .lock-shot {
+  filter: blur(40px) brightness(0.7);
+  transform: scale(1.1);
+}
+.lock-wallpaper,
+.lock-column {
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+.lock.shown .lock-wallpaper,
+.lock.shown .lock-column {
+  opacity: 1;
 }
 
 .lock-clock {

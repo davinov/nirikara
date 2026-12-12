@@ -885,6 +885,7 @@ dependencies = [
 name = "niri-gtk-shell-lock"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
  "gtk4",
  "gtk4-session-lock",
  "libadwaita",

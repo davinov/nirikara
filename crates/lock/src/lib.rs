@@ -7,6 +7,10 @@ use niri_shell_modules::background::Background;
 use std::rc::Rc;
 
 pub mod auth;
+pub mod shots;
+
+/// Length of the lock and unlock animations, in ms. Matches style.css.
+const ANIMATION_MS: u64 = 400;
 
 pub struct View {
     pub root: gtk::Widget,
@@ -15,7 +19,9 @@ pub struct View {
 }
 
 impl View {
-    pub fn new(background: &Background) -> Rc<Self> {
+    /// `shot` is the screen as it was before locking. The view starts as that
+    /// screen, then [`View::show`] blurs it into the lock screen.
+    pub fn new(background: &Background, shot: Option<&gdk::Texture>) -> Rc<Self> {
         load_css();
         let wallpaper = background.widget();
         wallpaper.add_css_class("lock-wallpaper");
@@ -34,6 +40,7 @@ impl View {
             .spacing(6)
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
+            .css_classes(["lock-column"])
             .build();
         column.append(&time);
         column.append(&date);
@@ -41,9 +48,19 @@ impl View {
         column.append(&entry);
         column.append(&status);
 
-        let root = gtk::Overlay::builder().child(&wallpaper).css_classes(["lock"]).build();
+        // Black under everything: without a screenshot, the lock fades in from black.
+        let root = gtk::Overlay::builder().css_classes(["lock"]).build();
         // The blur spills over the edges: clip it.
         root.set_overflow(gtk::Overflow::Hidden);
+        if let Some(shot) = shot {
+            let picture = gtk::Picture::builder()
+                .paintable(shot)
+                .content_fit(gtk::ContentFit::Cover)
+                .css_classes(["lock-shot"])
+                .build();
+            root.set_child(Some(&picture));
+        }
+        root.add_overlay(&wallpaper);
         root.add_overlay(&column);
 
         let tick = move || {
@@ -98,6 +115,19 @@ impl View {
         self.status.set_label(error.unwrap_or(""));
         self.entry.set_sensitive(true);
         self.entry.grab_focus();
+    }
+
+    /// Blurs the screen into the lock screen. Call it once the view is shown.
+    pub fn show(&self) {
+        // Waits a frame, so the start state is drawn and CSS can animate from it.
+        let root = self.root.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(30), move || root.add_css_class("shown"));
+    }
+
+    /// Plays the lock animation backwards, then calls `done`.
+    pub fn hide(&self, done: impl FnOnce() + 'static) {
+        self.root.remove_css_class("shown");
+        glib::timeout_add_local_once(std::time::Duration::from_millis(ANIMATION_MS), done);
     }
 
     pub fn hint(&self, text: &str) {

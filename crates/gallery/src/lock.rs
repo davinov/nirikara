@@ -13,7 +13,8 @@ thread_local! {
 
 pub fn open(stage: &Stage) {
     let background = BACKGROUND.with(|b| b.get_or_init(|| Background::new(&stage.shell.config)).clone());
-    let view = View::new(&background);
+    let view = View::new(&background, None);
+    view.show();
     view.hint("Gallery: nothing is checked");
     let v = Rc::downgrade(&view);
     view.connect_submit(move |_| {
