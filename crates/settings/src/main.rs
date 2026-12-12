@@ -1,0 +1,114 @@
+//! niri-gtk-shell-settings: edits the shell config file.
+//! The shell watches the file and applies changes at once.
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+use niri_shell_config::Config;
+
+/// Re-reads the file before each change, so edits made by the shell
+/// (like Do Not Disturb) are not overwritten.
+fn edit(f: impl FnOnce(&mut Config)) {
+    let mut c = Config::load();
+    f(&mut c);
+    if let Err(e) = c.save() {
+        eprintln!("cannot save {}: {e}", Config::path().display());
+    }
+}
+
+fn switch_row(title: &str, active: bool, on_change: impl Fn(bool) + 'static) -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder().title(title).active(active).build();
+    row.connect_active_notify(move |r| on_change(r.is_active()));
+    row
+}
+
+fn spin_row(title: &str, min: f64, max: f64, step: f64, value: f64, on_change: impl Fn(f64) + 'static) -> adw::SpinRow {
+    let row = adw::SpinRow::with_range(min, max, step);
+    row.set_title(title);
+    row.set_value(value);
+    row.connect_value_notify(move |r| on_change(r.value()));
+    row
+}
+
+fn entry_row(title: &str, text: &str, on_apply: impl Fn(String) + 'static) -> adw::EntryRow {
+    let row = adw::EntryRow::builder().title(title).text(text).show_apply_button(true).build();
+    row.connect_apply(move |r| on_apply(r.text().to_string()));
+    row
+}
+
+fn group(title: &str, description: Option<&str>, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder().title(title).build();
+    g.set_description(description);
+    for r in rows {
+        g.add(*r);
+    }
+    g
+}
+
+fn build(app: &adw::Application) {
+    let c = Config::load();
+    let page = adw::PreferencesPage::new();
+
+    // Dark style is a system setting, shared with every app.
+    let schema = "org.gnome.desktop.interface";
+    let mut appearance: Vec<gtk::Widget> = Vec::new();
+    if gio::SettingsSchemaSource::default().and_then(|s| s.lookup(schema, true)).is_some() {
+        let gs = gio::Settings::new(schema);
+        let dark = switch_row("Dark Style", gs.string("color-scheme") == "prefer-dark", move |on| {
+            let _ = gs.set_string("color-scheme", if on { "prefer-dark" } else { "default" });
+        });
+        appearance.push(dark.upcast());
+    }
+    let opacity =
+        spin_row("Background Opacity", 0.0, 1.0, 0.05, c.appearance.opacity, |v| edit(|c| c.appearance.opacity = v));
+    opacity.set_subtitle("Lower values show more of the blur");
+    opacity.set_digits(2);
+    appearance.push(opacity.upcast());
+    let refs: Vec<&gtk::Widget> = appearance.iter().collect();
+    page.add(&group("Appearance", None, &refs));
+
+    let clock = entry_row("Clock Format", &c.clock.format, |t| edit(|c| c.clock.format = t));
+    page.add(&group("Clock", Some("strftime syntax, for example %H:%M or %a %e %b  %H:%M"), &[clock.upcast_ref()]));
+
+    let ws = switch_row("Workspaces", c.wings.workspaces, |on| edit(|c| c.wings.workspaces = on));
+    let tray = switch_row("System Tray", c.wings.tray, |on| edit(|c| c.wings.tray = on));
+    page.add(&group("Wings", Some("The small pills in the top corners"), &[ws.upcast_ref(), tray.upcast_ref()]));
+
+    let timeout = spin_row("Popup Duration (seconds)", 1.0, 60.0, 1.0, c.notifications.timeout_secs.into(), |v| {
+        edit(|c| c.notifications.timeout_secs = v as u32)
+    });
+    let dnd = switch_row("Do Not Disturb", c.notifications.do_not_disturb, |on| {
+        edit(|c| c.notifications.do_not_disturb = on)
+    });
+    page.add(&group("Notifications", None, &[timeout.upcast_ref(), dnd.upcast_ref()]));
+
+    let lock = entry_row("Lock Command", &c.commands.lock, |t| edit(|c| c.commands.lock = t));
+    page.add(&group("Commands", None, &[lock.upcast_ref()]));
+
+    let path = adw::ActionRow::builder()
+        .title("Config File")
+        .subtitle(glib::markup_escape_text(&Config::path().display().to_string()))
+        .subtitle_selectable(true)
+        .build();
+    page.add(&group("About", None, &[path.upcast_ref()]));
+
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.set_content(Some(&page));
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Shell Settings")
+        .default_width(560)
+        .default_height(720)
+        .content(&toolbar)
+        .build();
+    window.present();
+}
+
+fn main() -> glib::ExitCode {
+    let app = adw::Application::new(Some("dev.nirigtk.Settings"), gio::ApplicationFlags::empty());
+    app.connect_activate(|app| match app.active_window() {
+        Some(w) => w.present(),
+        None => build(app),
+    });
+    app.run()
+}

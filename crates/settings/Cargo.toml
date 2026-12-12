@@ -1,0 +1,9 @@
+[package]
+name = "niri-gtk-shell-settings"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+niri-shell-config.workspace = true
