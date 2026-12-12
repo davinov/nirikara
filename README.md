@@ -11,6 +11,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **Left wing**: workspaces of this monitor.
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
+  It also sets dark style and the accent color (GNOME presets) for every libadwaita app.
 
 ## Layout
 
@@ -82,6 +83,7 @@ argument it starts the shell. With one, it talks to the running shell.
 - Bluetooth pairing (pair with `bluetoothctl` or Blueman; connecting paired devices works).
 - Lock screen: the lock button runs `commands.lock` (default `loginctl lock-session`),
   which needs a locker (swaylock, hyprlock...) listening, e.g. through swayidle.
-- Dark style: the toggle sets the GNOME `color-scheme`. Apps follow it, unless a
-  `~/.config/gtk-4.0/gtk.css` (noctalia writes one) forces fixed colors.
+- Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
+  follow them, unless a `~/.config/gtk-4.0/gtk.css` (noctalia writes one) forces fixed colors.
+- Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.
 - Audio output device choice, media controls, wallpaper.

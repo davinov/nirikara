@@ -1,6 +1,8 @@
 //! niri-gtk-shell-settings: edits the shell config file.
 //! The shell watches the file and applies changes at once.
 
+mod accent;
+
 use adw::prelude::*;
 use gtk::{gio, glib};
 use niri_shell_config::Config;
@@ -48,11 +50,12 @@ fn build(app: &adw::Application) {
     let c = Config::load();
     let page = adw::PreferencesPage::new();
 
-    // Dark style is a system setting, shared with every app.
+    // Dark style and accent color are system settings, shared with every app.
     let schema = "org.gnome.desktop.interface";
+    let gnome =
+        gio::SettingsSchemaSource::default().and_then(|s| s.lookup(schema, true)).map(|_| gio::Settings::new(schema));
     let mut appearance: Vec<gtk::Widget> = Vec::new();
-    if gio::SettingsSchemaSource::default().and_then(|s| s.lookup(schema, true)).is_some() {
-        let gs = gio::Settings::new(schema);
+    if let Some(gs) = gnome.clone() {
         let dark = switch_row("Dark Style", gs.string("color-scheme") == "prefer-dark", move |on| {
             let _ = gs.set_string("color-scheme", if on { "prefer-dark" } else { "default" });
         });
@@ -65,6 +68,9 @@ fn build(app: &adw::Application) {
     appearance.push(opacity.upcast());
     let refs: Vec<&gtk::Widget> = appearance.iter().collect();
     page.add(&group("Appearance", None, &refs));
+    if let Some(gs) = &gnome {
+        page.add(&accent::group(gs));
+    }
 
     let clock = entry_row("Clock Format", &c.clock.format, |t| edit(|c| c.clock.format = t));
     page.add(&group("Clock", Some("strftime syntax, for example %H:%M or %a %e %b  %H:%M"), &[clock.upcast_ref()]));
