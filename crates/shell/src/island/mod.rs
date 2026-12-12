@@ -48,10 +48,18 @@ impl Page {
     }
 }
 
-pub struct Island {
+/// The layer windows of an island on a real output.
+pub struct Surface {
     pub window: gtk::Window,
     /// Invisible full-screen surface under an open panel: a click on it closes the panel.
     catcher: gtk::Window,
+}
+
+pub struct Island {
+    /// The pill content. A layer window holds it, or the gallery.
+    pub root: gtk::Widget,
+    /// `None` when the island is embedded (gallery).
+    pub surface: Option<Surface>,
     me: Weak<Island>,
     stack: gtk::Stack,
     page: Cell<Page>,
@@ -65,29 +73,10 @@ pub struct Island {
 }
 
 impl Island {
+    /// An island on `monitor`, in its own layer window.
     pub fn new(shell: &Rc<Shell>, monitor: &gdk::Monitor) -> Rc<Self> {
         let window = layer::window(&shell.app, monitor, &[Edge::Top]);
         window.set_exclusive_zone(layer::PILL_HEIGHT);
-
-        let stack = gtk::Stack::builder()
-            .css_classes(["pill", "island"])
-            .hhomogeneous(false)
-            .vhomogeneous(false)
-            .interpolate_size(true)
-            .transition_type(gtk::StackTransitionType::Crossfade)
-            .transition_duration(150)
-            .build();
-        // The surface takes its new size one frame after the content asks
-        // for it. Wrapping in a scrolled window (no scrollbars) lets GTK
-        // allocate less than the minimum for that frame without warnings.
-        let frame = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::External)
-            .vscrollbar_policy(gtk::PolicyType::External)
-            .propagate_natural_width(true)
-            .propagate_natural_height(true)
-            .child(&stack)
-            .build();
-        window.set_child(Some(&frame));
 
         let catcher = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right]);
         catcher.set_namespace(Some(layer::CATCHER_NAMESPACE));
@@ -98,34 +87,8 @@ impl Island {
             catcher.set_margin(edge, 0);
         }
 
-        let this = Rc::new_cyclic(|me: &Weak<Island>| {
-            let osd = osd::Osd::new();
-            let popup = popup::Popup::new(shell.services.notifications.clone());
-            let quick_settings = QuickSettings::new(shell, me.clone());
-            let launcher = Launcher::new(me.clone());
-            let power = Power::new(shell, me.clone());
-            stack.add_named(&idle::build(shell, me.clone()), Some(Page::Idle.name()));
-            stack.add_named(&osd.root, Some(Page::Osd.name()));
-            stack.add_named(&popup.root, Some(Page::Popup.name()));
-            stack.add_named(&quick_settings.root, Some(Page::QuickSettings.name()));
-            stack.add_named(&calendar::build(shell), Some(Page::Calendar.name()));
-            stack.add_named(&launcher.root, Some(Page::Launcher.name()));
-            stack.add_named(&power.root, Some(Page::Power.name()));
-            Island {
-                window: window.clone(),
-                catcher: catcher.clone(),
-                me: me.clone(),
-                stack: stack.clone(),
-                page: Cell::new(Page::Idle),
-                generation: Cell::new(0),
-                osd,
-                popup,
-                quick_settings,
-                launcher,
-                power,
-            }
-        });
-        stack.set_visible_child_name(Page::Idle.name());
+        let this = Self::build(shell, Some(Surface { window: window.clone(), catcher: catcher.clone() }));
+        window.set_child(Some(&this.root));
 
         // Capture phase: the launcher's search entry would eat Escape otherwise.
         let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
@@ -155,6 +118,62 @@ impl Island {
         this
     }
 
+    /// An island with no window: put [`Island::root`] in any container.
+    pub fn embedded(shell: &Rc<Shell>) -> Rc<Self> {
+        Self::build(shell, None)
+    }
+
+    fn build(shell: &Rc<Shell>, surface: Option<Surface>) -> Rc<Self> {
+        let stack = gtk::Stack::builder()
+            .css_classes(["pill", "island"])
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .interpolate_size(true)
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(150)
+            .build();
+        // The surface takes its new size one frame after the content asks
+        // for it. Wrapping in a scrolled window (no scrollbars) lets GTK
+        // allocate less than the minimum for that frame without warnings.
+        let frame = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::External)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
+            .child(&stack)
+            .build();
+
+        let this = Rc::new_cyclic(|me: &Weak<Island>| {
+            let osd = osd::Osd::new();
+            let popup = popup::Popup::new(shell.services.notifications.clone());
+            let quick_settings = QuickSettings::new(shell, me.clone());
+            let launcher = Launcher::new(me.clone());
+            let power = Power::new(shell, me.clone());
+            stack.add_named(&idle::build(shell, me.clone()), Some(Page::Idle.name()));
+            stack.add_named(&osd.root, Some(Page::Osd.name()));
+            stack.add_named(&popup.root, Some(Page::Popup.name()));
+            stack.add_named(&quick_settings.root, Some(Page::QuickSettings.name()));
+            stack.add_named(&calendar::build(shell), Some(Page::Calendar.name()));
+            stack.add_named(&launcher.root, Some(Page::Launcher.name()));
+            stack.add_named(&power.root, Some(Page::Power.name()));
+            Island {
+                root: frame.upcast(),
+                surface,
+                me: me.clone(),
+                stack: stack.clone(),
+                page: Cell::new(Page::Idle),
+                generation: Cell::new(0),
+                osd,
+                popup,
+                quick_settings,
+                launcher,
+                power,
+            }
+        });
+        stack.set_visible_child_name(Page::Idle.name());
+        this
+    }
+
     pub fn show(&self, page: Page) {
         self.generation.set(self.generation.get() + 1);
         self.page.set(page);
@@ -165,18 +184,20 @@ impl Island {
             _ => {}
         }
         self.stack.set_visible_child_name(page.name());
-        if page.interactive() {
-            // Above the catcher (top layer), and owner of the keyboard.
-            self.window.set_layer(Layer::Overlay);
-            self.window.set_keyboard_mode(KeyboardMode::Exclusive);
-            self.catcher.set_visible(true);
-            if page == Page::Launcher {
-                self.launcher.focus();
+        if let Some(s) = &self.surface {
+            if page.interactive() {
+                // Above the catcher (top layer), and owner of the keyboard.
+                s.window.set_layer(Layer::Overlay);
+                s.window.set_keyboard_mode(KeyboardMode::Exclusive);
+                s.catcher.set_visible(true);
+            } else {
+                s.catcher.set_visible(false);
+                s.window.set_keyboard_mode(KeyboardMode::None);
+                s.window.set_layer(Layer::Top);
             }
-        } else {
-            self.catcher.set_visible(false);
-            self.window.set_keyboard_mode(KeyboardMode::None);
-            self.window.set_layer(Layer::Top);
+        }
+        if page == Page::Launcher {
+            self.launcher.focus();
         }
     }
 

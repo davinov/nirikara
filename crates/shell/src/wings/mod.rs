@@ -1,8 +1,8 @@
 //! The wings: small pills in the top corners.
 //! Left: workspaces. Right: system tray.
 
-mod tray;
-mod workspaces;
+pub mod tray;
+pub mod workspaces;
 
 use crate::layer;
 use crate::shell::Shell;
@@ -11,7 +11,7 @@ use gtk::prelude::*;
 use gtk4_layer_shell::Edge;
 use std::rc::Rc;
 
-fn pill() -> gtk::Box {
+pub fn pill() -> gtk::Box {
     gtk::Box::builder().spacing(2).css_classes(["pill", "wing"]).build()
 }
 

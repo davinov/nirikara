@@ -5,18 +5,9 @@
 //! exported by GApplication on D-Bus. Keybinds can call them with
 //! `busctl` (fast), or run `niri-gtk-shell <action>` (slower: a new process).
 
-mod icons;
-mod island;
-mod layer;
-mod panels;
-mod shell;
-mod style;
-mod widgets;
-mod wings;
-
 use adw::prelude::*;
 use gtk::{gio, glib};
-use island::Page;
+use niri_gtk_shell::{island::Page, shell};
 use std::rc::Rc;
 
 const PAGES: [(&str, Page); 4] = [

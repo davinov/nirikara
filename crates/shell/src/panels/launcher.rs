@@ -99,7 +99,9 @@ impl Launcher {
                     return;
                 };
                 let ctx = gdk::Display::default().map(|d| d.app_launch_context());
-                if let Err(e) = app.launch(&[], ctx.as_ref()) {
+                if niri_shell_services::is_fake() {
+                    eprintln!("fake mode: {} not launched", app.name());
+                } else if let Err(e) = app.launch(&[], ctx.as_ref()) {
                     eprintln!("launcher: {e}");
                 }
                 if let Some(i) = island.upgrade() {

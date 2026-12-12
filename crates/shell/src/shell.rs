@@ -28,21 +28,8 @@ pub struct Shell {
 impl Shell {
     pub fn new(app: &adw::Application) -> Rc<Self> {
         std::mem::forget(app.hold()); // keep running even with no monitor
-        let this = Rc::new(Self {
-            app: app.clone(),
-            services: Services::start(),
-            config: Observable::new(Config::load()),
-            style: Style::load(),
-            outputs: RefCell::new(Vec::new()),
-        });
-        let weak = Rc::downgrade(&this);
-        this.config.subscribe(move |c| {
-            if let Some(this) = weak.upgrade() {
-                this.style.set_opacity(c.appearance.opacity);
-            }
-        });
+        let this = Self::create(app, Config::load());
         this.watch_config_file();
-        this.route_events();
 
         let monitors = gdk::Display::default().expect("a display").monitors();
         let weak = Rc::downgrade(&this);
@@ -59,9 +46,42 @@ impl Shell {
         this
     }
 
+    /// A shell with no windows and an in-memory config, for the gallery.
+    /// Call `niri_shell_services::enable_fake` first.
+    pub fn headless(app: &adw::Application) -> Rc<Self> {
+        Self::create(app, Config::default())
+    }
+
+    fn create(app: &adw::Application, config: Config) -> Rc<Self> {
+        let this = Rc::new(Self {
+            app: app.clone(),
+            services: Services::start(),
+            config: Observable::new(config),
+            style: Style::load(),
+            outputs: RefCell::new(Vec::new()),
+        });
+        let weak = Rc::downgrade(&this);
+        this.config.subscribe(move |c| {
+            if let Some(this) = weak.upgrade() {
+                this.style.set_opacity(c.appearance.opacity);
+            }
+        });
+        this.route_events();
+        this
+    }
+
+    /// An island with no window. It gets OSDs and popups like a real one.
+    pub fn embed_island(self: &Rc<Self>) -> Rc<Island> {
+        let island = Island::embedded(self);
+        self.outputs.borrow_mut().push(Output { connector: None, island: island.clone(), windows: Vec::new() });
+        island
+    }
+
     fn rebuild_outputs(self: &Rc<Self>) {
         for old in self.outputs.take() {
-            old.island.window.destroy();
+            if let Some(s) = &old.island.surface {
+                s.window.destroy();
+            }
             old.windows.iter().for_each(|w| w.destroy());
         }
         let monitors = gdk::Display::default().expect("a display").monitors();
@@ -70,7 +90,9 @@ impl Shell {
             let connector = monitor.connector().map(|c| c.to_string());
             let island = Island::new(self, &monitor);
             let windows = vec![wings::left(self, &monitor, connector.clone()), wings::right(self, &monitor)];
-            island.window.present();
+            if let Some(s) = &island.surface {
+                s.window.present();
+            }
             outputs.push(Output { connector, island, windows });
         }
         self.outputs.replace(outputs);
@@ -101,7 +123,9 @@ impl Shell {
     pub fn edit_config(&self, f: impl FnOnce(&mut Config)) {
         let mut c = self.config.get();
         f(&mut c);
-        if let Err(e) = c.save() {
+        if niri_shell_services::is_fake() {
+            // Gallery: keep the change in memory only.
+        } else if let Err(e) = c.save() {
             eprintln!("config: cannot save: {e}");
         }
         self.config.update(c);
@@ -171,7 +195,14 @@ impl Shell {
         });
     }
 
+    pub fn style(&self) -> &Style {
+        &self.style
+    }
+
     pub fn lock(&self) {
+        if niri_shell_services::is_fake() {
+            return eprintln!("fake mode: lock skipped");
+        }
         let cmd = self.config.get().commands.lock;
         if let Err(e) = glib::spawn_command_line_async(&cmd) {
             eprintln!("lock: {e}");
@@ -183,6 +214,9 @@ impl Shell {
     }
 
     pub fn open_settings(&self) {
+        if niri_shell_services::is_fake() {
+            return eprintln!("fake mode: settings app not opened");
+        }
         // Prefer the settings binary built next to this one.
         let sibling = std::env::current_exe().ok().map(|p| p.with_file_name("niri-gtk-shell-settings"));
         let cmd = match sibling.filter(|p| p.exists()) {
