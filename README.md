@@ -1,0 +1,61 @@
+# niri-gtk-shell
+
+A discreet desktop shell for [niri](https://github.com/YaLTeR/niri), in Rust
+with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic island".
+
+- **Island** (top center): the clock. It grows to show volume and brightness
+  changes and new notifications. It opens into quick settings, the calendar and
+  notification list, the app launcher and the power menu.
+- **Left wing**: workspaces of this monitor.
+- **Right wing**: system tray and status icons. A click opens quick settings.
+- **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
+
+## Layout
+
+| Crate | What it holds |
+|---|---|
+| `crates/config` | The TOML config, shared by the shell and the settings app |
+| `crates/services` | System state: battery, audio, brightness, network, Bluetooth, power profiles, dark mode, niri, notification daemon, tray |
+| `crates/shell` | The UI: `island/`, `wings/`, `panels/` (island pages), `widgets/` (shared pieces) |
+| `crates/settings` | The settings app |
+
+Services expose their state as an `Observable`. UI code subscribes to it.
+
+## Requirements
+
+GTK 4.20+, libadwaita 1.8+, gtk4-layer-shell, niri 26.04+ (for layer blur),
+and at runtime: NetworkManager (`nmcli`), PipeWire (`wpctl`, `pactl`), UPower,
+BlueZ, power-profiles-daemon, logind.
+
+## Install
+
+```sh
+cargo install --path crates/shell --root ~/.local
+cargo install --path crates/settings --root ~/.local
+cp contrib/niri.kdl ~/.config/niri/niri-gtk-shell.kdl   # then include it from config.kdl
+cp contrib/niri-gtk-shell.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+```
+
+## Switching with noctalia
+
+Both services conflict, so starting one stops the other:
+
+```sh
+systemctl --user start niri-gtk-shell   # try it (stops noctalia)
+systemctl --user start noctalia         # back to noctalia
+```
+
+To make it the default at login: `systemctl --user disable noctalia && systemctl --user enable niri-gtk-shell`.
+
+## Commands
+
+`niri-gtk-shell [launcher|quick-settings|calendar|power-menu|quit]`. With no
+argument it starts the shell. With one, it talks to the running shell.
+
+## Not done yet
+
+- Bluetooth pairing (pair with `bluetoothctl` or Blueman; connecting paired devices works).
+- Lock screen: the lock button runs `commands.lock` (default `loginctl lock-session`),
+  which needs a locker (swaylock, hyprlock...) listening, e.g. through swayidle.
+- Audio output device choice, media controls, wallpaper.

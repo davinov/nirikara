@@ -1,0 +1,18 @@
+# Copy to ~/.config/systemd/user/. Same pattern as noctalia.service:
+# tied to niri, restarted on failure. Conflicts= makes the two shells
+# exclusive, so `systemctl --user start` on one stops the other.
+[Unit]
+Description=niri-gtk-shell (island, wings, notifications, tray)
+BindsTo=niri.service
+Requisite=niri.service
+After=niri.service
+Conflicts=noctalia.service
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/niri-gtk-shell
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=niri.service
