@@ -1,0 +1,54 @@
+//! Clipboard manager: an island page with the last copies (text and images).
+//! Open it with the `clipboard` action (Mod+V in contrib/niri.kdl). The history
+//! stays in memory, and copies marked secret by password managers are skipped.
+
+mod history;
+mod page;
+
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+use history::{Entry, History};
+use niri_shell_core::module::Page;
+use niri_shell_core::{Module, Registry, Shell, css};
+use std::rc::Rc;
+
+pub const MODULE: Module = Module { id: "clipboard", title: "Clipboard", start, prefs: |_| {} };
+
+fn start(_: &Rc<Shell>, reg: &mut Registry) {
+    reg.css(css!("clipboard/style.css"));
+    let history = History::new();
+    if niri_shell_core::is_fake() {
+        sample(&history);
+    }
+    reg.page("clipboard", true, move |ctx| {
+        let page = page::Page::new(&history, ctx.island.clone());
+        let p = page.clone();
+        Page { widget: page.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())) }
+    });
+    reg.gallery_story("Clipboard", |i| i.show("clipboard"));
+}
+
+/// Gallery: a few copies, and an image.
+fn sample(history: &History) {
+    let (w, h) = (160usize, 90usize);
+    let mut pixels = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        for x in 0..w {
+            pixels.extend([(x * 255 / w) as u8, 80, (y * 255 / h) as u8]);
+        }
+    }
+    let bytes = glib::Bytes::from_owned(pixels);
+    let texture = gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8, &bytes, w * 3).upcast();
+    for entry in [
+        Entry::Image { mime: "image/png".into(), bytes, texture },
+        Entry::Text("cargo run -p niri-gtk-shell-gallery".into()),
+        Entry::Text("https://github.com/YaLTeR/niri/wiki/Configuration:-Layer-Rules".into()),
+        Entry::Text("Meeting moved to 15:30. The room is the same, but bring the slides on a USB stick: the projector has no network.".into()),
+        Entry::Text("fn main() {\n    println!(\"hello\");\n}".into()),
+    ]
+    .into_iter()
+    .rev()
+    {
+        history.push(entry);
+    }
+}

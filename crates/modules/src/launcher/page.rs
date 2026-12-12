@@ -1,7 +1,7 @@
 //! App launcher: type to filter, Enter or click to start, arrows to move.
 
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, gio};
 use niri_shell_core::island::Island;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -113,25 +113,7 @@ impl Launcher {
         entry.connect_activate(move |_| la(l.selected_row().map_or(0, |r| r.index())));
         list.connect_row_activated(move |_, r| launch(r.index()));
 
-        // Up and Down move the selection while the entry keeps the focus.
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        keys.connect_key_pressed(move |_, key, _, _| {
-            let step = match key {
-                gdk::Key::Down => 1,
-                gdk::Key::Up => -1,
-                _ => return glib::Propagation::Proceed,
-            };
-            let i = list.selected_row().map_or(0, |r| r.index() + step);
-            if let Some(r) = list.row_at_index(i) {
-                list.select_row(Some(&r));
-                if let Some(b) = r.compute_bounds(&list) {
-                    scroll.vadjustment().clamp_page(b.y().into(), (b.y() + b.height()).into());
-                }
-            }
-            glib::Propagation::Stop
-        });
-        this.entry.add_controller(keys);
+        niri_shell_core::widgets::arrow_keys(&this.entry, &list, &scroll);
         this
     }
 

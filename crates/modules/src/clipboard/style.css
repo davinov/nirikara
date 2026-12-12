@@ -1,0 +1,8 @@
+.clipboard entry {
+  min-height: 38px;
+  border-radius: 99px;
+}
+
+.clipboard-image {
+  border-radius: 8px;
+}

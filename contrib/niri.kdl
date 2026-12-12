@@ -29,6 +29,7 @@ layer-rule {
 //     Mod+Space { spawn "gapplication" "action" "dev.nirigtk.Shell" "launcher"; }
 //     Mod+S { spawn "gapplication" "action" "dev.nirigtk.Shell" "quick-settings"; }
 //     Mod+N { spawn "gapplication" "action" "dev.nirigtk.Shell" "calendar"; }
+//     Mod+V { spawn "gapplication" "action" "dev.nirigtk.Shell" "clipboard"; }
 //     Mod+Escape { spawn "gapplication" "action" "dev.nirigtk.Shell" "power-menu"; }
 //     XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "-l" "1.0" "@DEFAULT_AUDIO_SINK@" "5%+"; }
 //     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }

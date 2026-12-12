@@ -44,3 +44,26 @@ pub fn round_button(icon: &str, tooltip: &str, f: impl Fn() + 'static) -> gtk::B
     b.connect_clicked(move |_| f());
     b
 }
+
+/// Up and Down move the list's selection while `entry` keeps the focus.
+pub fn arrow_keys(entry: &impl IsA<gtk::Widget>, list: &gtk::ListBox, scroll: &gtk::ScrolledWindow) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let (list, scroll) = (list.clone(), scroll.clone());
+    keys.connect_key_pressed(move |_, key, _, _| {
+        let step = match key {
+            gtk::gdk::Key::Down => 1,
+            gtk::gdk::Key::Up => -1,
+            _ => return gtk::glib::Propagation::Proceed,
+        };
+        let i = list.selected_row().map_or(0, |r| r.index() + step);
+        if let Some(r) = list.row_at_index(i) {
+            list.select_row(Some(&r));
+            if let Some(b) = r.compute_bounds(&list) {
+                scroll.vadjustment().clamp_page(b.y().into(), (b.y() + b.height()).into());
+            }
+        }
+        gtk::glib::Propagation::Stop
+    });
+    entry.add_controller(keys);
+}

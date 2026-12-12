@@ -1,7 +1,7 @@
 //! niri-gtk-shell: a discreet GNOME-like shell for niri.
 //!
 //! `niri-gtk-shell` starts the shell. Island pages open through app actions
-//! (`launcher`, `quick-settings`, `calendar`, `power-menu`, and `quit`),
+//! (`launcher`, `clipboard`, `quick-settings`, `calendar`, `power-menu`, and `quit`),
 //! exported by GApplication on D-Bus. Keybinds can call them with
 //! `gapplication action` (fast), or run `niri-gtk-shell <action>` (slower: a new process).
 

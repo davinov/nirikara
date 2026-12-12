@@ -4,7 +4,7 @@
 # noctalia for notifications or the tray. Close the window to stop.
 #
 # Inside the window, Mod is Alt:
-#   Alt+Space launcher, Alt+S quick settings, Alt+N calendar,
+#   Alt+Space launcher, Alt+V clipboard, Alt+S quick settings, Alt+N calendar,
 #   Alt+Escape power menu, Alt+L lock (demo mode: the password is "demo"),
 #   Alt+Return terminal, Alt+Shift+E quit.
 # The shell does not touch the real session's logind here, and its lock
@@ -26,6 +26,7 @@ binds {
     Mod+Space { spawn "gapplication" "action" "dev.nirigtk.Shell" "launcher"; }
     Mod+S { spawn "gapplication" "action" "dev.nirigtk.Shell" "quick-settings"; }
     Mod+N { spawn "gapplication" "action" "dev.nirigtk.Shell" "calendar"; }
+    Mod+V { spawn "gapplication" "action" "dev.nirigtk.Shell" "clipboard"; }
     Mod+Escape { spawn "gapplication" "action" "dev.nirigtk.Shell" "power-menu"; }
     Mod+L { spawn "$root/target/debug/niri-gtk-shell-lock" "--demo"; }
     Mod+Return { spawn-sh "\${TERMINAL:-ghostty}"; }

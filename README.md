@@ -7,7 +7,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   battery). A click on the clock opens the calendar, a click on the icons opens
   quick settings. It grows to show volume and brightness
   changes and new notifications. It opens into quick settings, the calendar and
-  notification list, the app launcher and the power menu.
+  notification list, the app launcher, the clipboard history and the power menu.
 - **Left wing**: workspaces of this monitor, as a vertical pill on the left edge, like niri's vertical list.
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
 - **Floating or attached**: the pills float near the screen edges, or touch them
@@ -24,6 +24,10 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
   later. Both delays are in Settings > Shell > Screen Lock.
+- **Clipboard history**: the last 50 copies, text and images, in an island page
+  (Mod+V in `contrib/niri.kdl`). Type to filter, Enter or click to copy one back.
+  It needs `wl-clipboard`. The history stays in memory only, and copies that password
+  managers mark as secret are skipped.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every
   GTK app. These are the GNOME settings, so GNOME and the shell share them.
@@ -34,7 +38,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 |---|---|
 | `crates/config` | The TOML config, shared by the shell and the settings app |
 | `crates/core` | The framework: the island, quick settings and wings hosts, the module API, niri and dark style, shared widgets |
-| `crates/modules` | The features, one folder each: `network/`, `bluetooth/`, `sound/`, `battery/`, `brightness/`, `power_profiles/`, `dark_style/`, `notifications/`, `launcher/`, `power/`, `workspaces/`, `tray/`, `background/` |
+| `crates/modules` | The features, one folder each: `network/`, `bluetooth/`, `sound/`, `battery/`, `brightness/`, `power_profiles/`, `dark_style/`, `notifications/`, `launcher/`, `clipboard/`, `power/`, `workspaces/`, `tray/`, `background/` |
 | `crates/shell` | The shell binary: starts the modules |
 | `crates/settings` | The settings app |
 | `crates/gallery` | The gallery: each component on fake data, for design work |
@@ -74,6 +78,7 @@ notifications and the tray. In that window, Mod is Alt:
 | Keys | Action |
 |---|---|
 | Alt+Space | Launcher |
+| Alt+V | Clipboard history |
 | Alt+S | Quick settings |
 | Alt+N | Calendar and notifications |
 | Alt+Escape | Power menu |
@@ -95,8 +100,8 @@ A "storybook" for the shell: the real components, in a normal window, on fake da
 cargo run -p niri-gtk-shell-gallery
 ```
 
-- Left: the stories (island idle, OSD, notifications, quick settings, calendar, launcher, power menu,
-  settings window). Click one again to replay it.
+- Left: the stories (island idle, OSD, notifications, quick settings, calendar, launcher, clipboard,
+  power menu, lock screen, settings window). Click one again to replay it.
 - The settings window shows inside the preview, on fake storage: config changes apply live to the island,
   and GNOME settings (accent, fonts) go to a memory backend, not to your system.
 - Right: knobs that change the fake data. "Hardware" has one section per part (battery,
@@ -144,7 +149,7 @@ WAYLAND_DISPLAY=wayland-1 niri-gtk-shell-lock
 ## Commands
 
 `niri-gtk-shell` starts the shell. The running shell has one action per page:
-`launcher`, `quick-settings`, `calendar`, `power-menu`, and `quit`.
+`launcher`, `clipboard`, `quick-settings`, `calendar`, `power-menu`, and `quit`.
 
 For keybinds, call them over D-Bus. It takes about 10 ms:
 
@@ -161,4 +166,5 @@ gapplication action dev.nirigtk.Shell launcher
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
   follow them, unless a `~/.config/gtk-4.0/gtk.css` (noctalia writes one) forces fixed colors.
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.
-- Audio output device choice, media controls, wallpaper.
+- Audio output device choice, media controls.
+- Clipboard: no pinned entries, no removing one entry (only Clear History).

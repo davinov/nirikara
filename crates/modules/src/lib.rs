@@ -6,6 +6,7 @@ pub mod background;
 pub mod battery;
 pub mod bluetooth;
 pub mod brightness;
+pub mod clipboard;
 pub mod dark_style;
 pub mod launcher;
 pub mod lock;
@@ -31,6 +32,7 @@ pub fn all() -> Vec<Module> {
         dark_style::MODULE,
         notifications::MODULE,
         launcher::MODULE,
+        clipboard::MODULE,
         power::MODULE,
         lock::MODULE,
         workspaces::MODULE,
