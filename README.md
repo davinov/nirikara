@@ -11,7 +11,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **Left wing**: workspaces of this monitor.
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
-  It also sets dark style and the accent color (GNOME presets) for every libadwaita app.
+  It also sets dark style, the accent color (GNOME presets), fonts and text size for every
+  GTK app. These are the GNOME settings, so GNOME and the shell share them.
 
 ## Layout
 

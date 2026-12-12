@@ -2,6 +2,7 @@
 //! The shell watches the file and applies changes at once.
 
 mod accent;
+mod fonts;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -70,6 +71,7 @@ fn build(app: &adw::Application) {
     page.add(&group("Appearance", None, &refs));
     if let Some(gs) = &gnome {
         page.add(&accent::group(gs));
+        page.add(&fonts::group(gs));
     }
 
     let clock = entry_row("Clock Format", &c.clock.format, |t| edit(|c| c.clock.format = t));
