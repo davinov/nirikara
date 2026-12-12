@@ -28,6 +28,7 @@ fn group(title: &str, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
 pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
     let s = &shell.services;
     let page = adw::PreferencesPage::builder().width_request(340).build();
+    page.add(&crate::hardware::group(shell));
 
     // Light/dark for this window only: the fake service drives the app's style manager.
     let style = adw::StyleManager::default();
@@ -48,43 +49,6 @@ pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
     opacity.set_digits(2);
     page.add(&group("Appearance", &[dark.upcast_ref(), opacity.upcast_ref()]));
 
-    let battery = s.battery.state.clone();
-    let b = battery.clone();
-    let level = spin("Battery %", 0.0, 100.0, 5.0, battery.get().percent, move |v| {
-        let mut st = b.get();
-        st.percent = v;
-        st.icon = fake::battery_icon(v, st.charging);
-        b.update(st);
-    });
-    let charging = switch("Charging", battery.get().charging, move |on| {
-        let mut st = battery.get();
-        st.charging = on;
-        st.icon = fake::battery_icon(st.percent, on);
-        battery.update(st);
-    });
-    page.add(&group("Battery", &[level.upcast_ref(), charging.upcast_ref()]));
-
-    // Changing these shows the OSD, like on the real shell.
-    let audio = s.audio.clone();
-    let volume = spin("Volume", 0.0, 1.0, 0.05, 0.6, move |v| audio.set_volume(v));
-    volume.set_digits(2);
-    let audio = s.audio.clone();
-    let mute = switch("Muted", false, move |_| audio.toggle_mute());
-    let light = s.brightness.clone();
-    let brightness = spin("Brightness", 0.0, 1.0, 0.05, 0.8, move |v| light.set(v));
-    brightness.set_digits(2);
-    page.add(&group("Sound and Screen", &[volume.upcast_ref(), mute.upcast_ref(), brightness.upcast_ref()]));
-
-    let net = s.network.clone();
-    let wifi = switch("Wi-Fi", true, move |on| net.set_wifi_enabled(on));
-    let row = wifi.clone();
-    s.network.state.subscribe(move |st| row.set_active(st.wifi_enabled));
-    let bt = s.bluetooth.clone();
-    let bluetooth = switch("Bluetooth", true, move |on| bt.set_powered(on));
-    let row = bluetooth.clone();
-    s.bluetooth.state.subscribe(move |st| row.set_active(st.powered));
-    page.add(&group("Network", &[wifi.upcast_ref(), bluetooth.upcast_ref()]));
-
     let niri = s.niri.state.clone();
     let workspaces = spin("Workspaces", 0.0, 9.0, 1.0, 4.0, move |v| niri.update(fake::workspaces(v as u8)));
     page.add(&group("Wings", &[workspaces.upcast_ref()]));
@@ -95,6 +59,8 @@ pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
         c.notifications.do_not_disturb = on;
         config.update(c);
     });
+    let row = dnd.clone();
+    shell.config.subscribe(move |c| row.set_active(c.notifications.do_not_disturb));
     let n = s.notifications.clone();
     let clear = adw::ButtonRow::builder().title("Clear All").build();
     clear.connect_activated(move |_| n.clear());

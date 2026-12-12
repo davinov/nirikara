@@ -66,7 +66,9 @@ cargo run -p niri-gtk-shell-gallery
 
 - Left: the stories (island idle, OSD, notifications, quick settings, calendar, launcher, power menu).
   Click one again to replay it.
-- Right: knobs that change the fake data (battery, volume, Wi-Fi, workspaces, dark style…).
+- Right: knobs that change the fake data. "Hardware" has one section per part (battery,
+  Wi-Fi, Bluetooth, sound, backlight, power profiles). Its switch removes the part, to see a
+  machine without it. Its rows set the part's state, and follow the tiles and sliders.
 - `crates/shell/src/style.css` reloads on each save. `GTK_DEBUG=interactive` opens the GTK Inspector.
 - The services run in fake mode: nothing touches your system, so it is safe in your real session.
   The tiles and sliders change the fake data only.

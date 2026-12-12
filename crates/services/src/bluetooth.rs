@@ -103,6 +103,10 @@ impl Bluetooth {
         if crate::is_fake() {
             let mut s = self.state.get();
             s.powered = on;
+            if !on {
+                // Like BlueZ: powering off drops every connection.
+                s.devices.iter_mut().for_each(|d| d.connected = false);
+            }
             return self.state.update(s);
         }
         let Some(m) = self.manager.borrow().clone() else { return };

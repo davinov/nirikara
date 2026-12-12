@@ -56,40 +56,52 @@ pub fn workspaces(count: u8) -> NiriState {
     NiriState { workspaces: (1..=count).map(|i| workspace(i, i == 1)).collect(), focused_output: Some(OUTPUT.into()) }
 }
 
-pub fn fill(shell: &Shell) {
-    let s = &shell.services;
-    s.battery.state.set(BatteryState {
-        present: true,
-        percent: 72.0,
-        charging: false,
-        icon: battery_icon(72.0, false),
-    });
-    s.audio.state.set(Some(AudioState { volume: 0.6, muted: false }));
-    s.brightness.level.set(Some(0.8));
-    s.power_profiles.active.set(Some("balanced".into()));
-    s.niri.state.set(workspaces(4));
+pub fn battery() -> BatteryState {
+    BatteryState { present: true, percent: 72.0, charging: false, icon: battery_icon(72.0, false) }
+}
+
+pub fn audio() -> Option<AudioState> {
+    Some(AudioState { volume: 0.6, muted: false })
+}
+
+pub fn network() -> NetworkState {
     let ap =
         |ssid: &str, signal, active| AccessPoint { ssid: ssid.into(), signal, secure: true, active, known: active };
-    s.network.state.set(NetworkState {
+    NetworkState {
+        wifi_device: true,
         wifi_enabled: true,
         primary: Primary::Wifi { ssid: "Home".into(), signal: 82 },
         access_points: vec![ap("Home", 82, true), ap("Café", 55, false), ap("Neighbour 5G", 30, false)],
         vpns: vec![Vpn { name: "Work".into(), active: false }],
-    });
+    }
+}
+
+pub fn bluetooth() -> BluetoothState {
     let dev = |path: &str, name: &str, icon: &str, connected| Device {
         path: path.into(),
         name: name.into(),
         icon: icon.into(),
         connected,
     };
-    s.bluetooth.state.set(BluetoothState {
+    BluetoothState {
         available: true,
         powered: true,
         devices: vec![
             dev("/hci0/dev_1", "Headphones", "audio-headphones", true),
             dev("/hci0/dev_2", "Keyboard", "input-keyboard", false),
         ],
-    });
+    }
+}
+
+pub fn fill(shell: &Shell) {
+    let s = &shell.services;
+    s.battery.state.set(battery());
+    s.audio.state.set(audio());
+    s.brightness.level.set(Some(0.8));
+    s.power_profiles.active.set(Some("balanced".into()));
+    s.niri.state.set(workspaces(4));
+    s.network.state.set(network());
+    s.bluetooth.state.set(bluetooth());
     // Two old notifications in the list, with no popup.
     for (summary, body) in [("Build finished", "cargo build took 12 s"), ("Meeting", "Stand-up in 10 minutes")] {
         s.notifications.add(notification(summary, body, false), false);
