@@ -82,7 +82,7 @@ Each milestone is usable on its own. We stop and test on niri after each one.
 
 Order: the gallery first, because it makes the other three easier to build.
 
-8. **Gallery** — a "storybook" for the shell's components. See below.
+8. **Gallery** — a "storybook" for the shell's components. See below. **Done.**
 9. **Background** — the wallpaper.
 10. **Clipboard manager** — history in an island page.
 11. **Lock screen** — the hardest one, because it is about security.
@@ -101,16 +101,19 @@ A separate app, `niri-gtk-shell-gallery`, like Storybook or GTK's Widget Factory
   window only, through `adw::StyleManager`, not the system setting).
 - Hot reload: in the gallery, `style.css` is read from the source tree and reloaded
   when it changes. The GTK Inspector (`GTK_DEBUG=interactive`) also works for live CSS edits.
-- Blur: a niri `window-rule` on the gallery's app ID gives the same blur as the shell.
+- No blur: the gallery window is opaque, and only the compositor can blur.
+- No tray icons: they need a real app over D-Bus.
 - Later, if useful: render every story to PNG, for screenshot comparisons.
 
 Work needed in the existing code:
 - `Services::fake()`: every service gets a fake mode. Its state is a sample value,
   and its setters only update the `Observable` (no `wpctl`, no D-Bus).
   The state already lives in `Observable`s, so this is mostly constructors.
-- Components take a small context (services, config, actions) instead of `&Rc<Shell>`,
-  which also creates the layer windows. The `Shell` keeps the per-output work.
-- New crate `crates/gallery`. Each story is one small function.
+- `Shell::headless()` makes a shell with no windows and an in-memory config.
+  `Island::embedded()` builds the island without a layer window, so the gallery puts it
+  in a normal window. (Simpler than a new context type: the components did not change.)
+- The shell crate is now a library plus the binary, and the gallery uses the library.
+- New crate `crates/gallery`. Each story is one line.
 
 ### 9. Background
 
@@ -176,7 +179,6 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
 - Clipboard history on disk, so it survives a restart? It can hold secrets that password
   managers do not mark. Default proposal: memory only.
 - Lock screen idle delay: proposal 5 minutes, then screens off after 30 more seconds.
-- Gallery: build it first (proposal), or after the three features?
 - Keybindings: only the shell's actions (proposal), or all niri binds too?
 
 ## Out of scope for now

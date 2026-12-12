@@ -22,6 +22,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 | `crates/services` | System state: battery, audio, brightness, network, Bluetooth, power profiles, dark mode, niri, notification daemon, tray |
 | `crates/shell` | The UI: `island/`, `wings/`, `panels/` (island pages), `widgets/` (shared pieces) |
 | `crates/settings` | The settings app |
+| `crates/gallery` | The gallery: each component on fake data, for design work |
 
 Services expose their state as an `Observable`. UI code subscribes to it.
 
@@ -54,6 +55,22 @@ An open panel closes with Escape, a click outside it, or the same key again.
 
 Some things are still real: volume, brightness, Wi-Fi, Bluetooth, dark style and the
 power buttons act on your machine.
+
+## Gallery
+
+A "storybook" for the shell: the real components, in a normal window, on fake data.
+
+```sh
+cargo run -p niri-gtk-shell-gallery
+```
+
+- Left: the stories (island idle, OSD, notifications, quick settings, calendar, launcher, power menu).
+  Click one again to replay it.
+- Right: knobs that change the fake data (battery, volume, Wi-Fi, workspaces, dark style…).
+- `crates/shell/src/style.css` reloads on each save. `GTK_DEBUG=interactive` opens the GTK Inspector.
+- The services run in fake mode: nothing touches your system, so it is safe in your real session.
+  The tiles and sliders change the fake data only.
+- No blur and no tray icons: blur needs the compositor, and tray icons need a real app.
 
 ## Install
 

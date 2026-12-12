@@ -1,0 +1,12 @@
+[package]
+name = "niri-gtk-shell-gallery"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+niri-ipc.workspace = true
+niri-shell-config.workspace = true
+niri-shell-services.workspace = true
+niri-gtk-shell.workspace = true

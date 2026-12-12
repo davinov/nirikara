@@ -720,6 +720,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "niri-gtk-shell-gallery"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "niri-gtk-shell",
+ "niri-ipc",
+ "niri-shell-config",
+ "niri-shell-services",
+]
+
+[[package]]
 name = "niri-gtk-shell-settings"
 version = "0.1.0"
 dependencies = [
