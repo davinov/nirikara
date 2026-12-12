@@ -4,6 +4,7 @@
 //! nothing touches the system. `style.css` reloads on each save.
 
 mod knobs;
+mod lock;
 mod settings;
 mod stage;
 mod stories;

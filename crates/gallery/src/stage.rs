@@ -82,6 +82,12 @@ impl Stage {
         }
     }
 
+    /// Shows `content` over the whole screen, pills included, like the lock screen.
+    pub fn show_cover(&self, content: &impl IsA<gtk::Widget>) {
+        self.overlay.add_overlay(content);
+        self.window.replace(Some(content.as_ref().clone()));
+    }
+
     /// Shows `content` as a window in the middle of the screen, under the island.
     pub fn show_window(&self, content: &impl IsA<gtk::Widget>) {
         let w = content.as_ref();

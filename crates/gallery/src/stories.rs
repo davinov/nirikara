@@ -20,6 +20,7 @@ pub fn sidebar(stage: &Rc<Stage>) -> gtk::Widget {
     let module_stories = &stage.shell.registry().gallery.stories;
     stories.extend(module_stories.iter().enumerate().map(|(i, (name, _))| (*name, Story::Module(i))));
     stories.push(("Settings window", Story::Own(crate::settings::open)));
+    stories.push(("Lock screen", Story::Own(crate::lock::open)));
 
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).width_request(220).build();
     for (title, _) in &stories {

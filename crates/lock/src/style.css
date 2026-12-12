@@ -1,0 +1,33 @@
+/* Blurred and darkened, like GNOME's lock screen. Scaled up so the blur does
+   not darken the screen edges. */
+.lock-wallpaper {
+  filter: blur(40px) brightness(0.7);
+  transform: scale(1.1);
+}
+
+.lock {
+  color: white;
+}
+
+.lock-clock {
+  font-size: 96px;
+  font-weight: 800;
+}
+
+.lock-date {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.lock-entry {
+  border-radius: 999px;
+  padding: 0 12px;
+  min-height: 40px;
+  background: alpha(white, 0.15);
+  color: white;
+}
+
+.lock-status {
+  min-height: 20px;
+  font-weight: 600;
+}

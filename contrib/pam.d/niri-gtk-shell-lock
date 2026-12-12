@@ -1,0 +1,4 @@
+# PAM service for niri-gtk-shell-lock. Install it with:
+#   sudo cp contrib/pam.d/niri-gtk-shell-lock /etc/pam.d/
+# Without it, the lock uses the "login" service, which does the same.
+auth include login

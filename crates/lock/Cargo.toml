@@ -1,0 +1,13 @@
+[package]
+name = "niri-gtk-shell-lock"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+gtk4-session-lock = "0.5"
+pam-client = { version = "0.5", default-features = false }
+niri-shell-config.workspace = true
+niri-shell-core.workspace = true
+niri-shell-modules.workspace = true

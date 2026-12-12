@@ -12,6 +12,8 @@ gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
 gtk4-layer-shell = { version = "0.9", features = ["v1_3"] }
 niri-ipc = "26.4"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 system-tray = "0.8"
 tokio = { version = "1", features = ["rt", "macros", "sync"] }
 serde = { version = "1", features = ["derive"] }
@@ -21,3 +23,4 @@ niri-shell-config = { path = "crates/config" }
 niri-shell-core = { path = "crates/core" }
 niri-shell-modules = { path = "crates/modules" }
 niri-gtk-shell-settings = { path = "crates/settings" }
+niri-gtk-shell-lock = { path = "crates/lock" }
