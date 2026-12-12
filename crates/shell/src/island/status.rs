@@ -1,13 +1,11 @@
-//! Status icons (network, Bluetooth, volume, battery). A click opens
-//! quick settings in the island of the same monitor.
+//! Status icons (network, Bluetooth, volume, battery) shown next to the clock.
 
 use crate::icons;
-use crate::island::{Island, Page};
 use crate::shell::Shell;
 use gtk::prelude::*;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
-pub fn build(shell: &Rc<Shell>, island: Weak<Island>) -> gtk::Button {
+pub fn build(shell: &Rc<Shell>) -> gtk::Box {
     let svc = &shell.services;
     let net = gtk::Image::new();
     let bt = gtk::Image::from_icon_name("bluetooth-active-symbolic");
@@ -30,12 +28,5 @@ pub fn build(shell: &Rc<Shell>, island: Weak<Island>) -> gtk::Button {
         bat_label.set_visible(b.present);
         bat_label.set_label(&format!("{:.0}%", b.percent));
     });
-
-    let button = gtk::Button::builder().child(&row).css_classes(["flat"]).build();
-    button.connect_clicked(move |_| {
-        if let Some(i) = island.upgrade() {
-            i.toggle(Page::QuickSettings);
-        }
-    });
-    button
+    row
 }

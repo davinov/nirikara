@@ -9,7 +9,7 @@ It replaces noctalia. The look follows GNOME. The main element is a "dynamic isl
   - Idle: clock, plus a few small status icons (battery, network, sound).
   - It grows on events: volume/brightness OSD, new notification, media.
   - Click: it expands into the **quick settings** panel.
-- Optional small "wings" on each side of the island: workspaces (left), tray (right).
+- Optional small "wings" in the top corners: workspaces (left), tray (right).
 - No full-width bar. Windows use the whole screen except the island height.
 - Blur comes from niri, not from GTK: the shell draws a semi-transparent
   background, and a niri `layer-rule` adds `background-effect { blur true }`

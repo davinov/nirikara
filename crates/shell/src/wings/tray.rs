@@ -7,19 +7,15 @@ use gtk::{gdk, gio, glib};
 use niri_shell_services::tray::{MenuItem, MenuType, ToggleState, ToggleType, Tray, TrayItem};
 use std::rc::Rc;
 
-pub fn build(shell: &Rc<Shell>) -> gtk::Box {
-    let root = gtk::Box::builder().spacing(2).build();
-    let tray = shell.services.tray.clone();
-    let r = root.clone();
-    let config = shell.config.clone();
+/// Fills `root` with one button per tray item.
+pub fn build(shell: &Rc<Shell>, root: &gtk::Box) {
+    let (tray, root) = (shell.services.tray.clone(), root.clone());
     shell.services.tray.items.subscribe(move |items| {
-        widgets::clear(&r);
+        widgets::clear(&root);
         for item in items {
-            r.append(&icon_button(&tray, item));
+            root.append(&icon_button(&tray, item));
         }
-        r.set_visible(config.get().wings.tray && !items.is_empty());
     });
-    root
 }
 
 fn icon(item: &TrayItem) -> gtk::Image {

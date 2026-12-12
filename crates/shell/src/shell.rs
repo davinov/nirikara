@@ -69,7 +69,7 @@ impl Shell {
         for monitor in monitors.iter::<gdk::Monitor>().flatten() {
             let connector = monitor.connector().map(|c| c.to_string());
             let island = Island::new(self, &monitor);
-            let windows = vec![wings::left(self, &monitor, connector.clone()), wings::right(self, &monitor, &island)];
+            let windows = vec![wings::left(self, &monitor, connector.clone()), wings::right(self, &monitor)];
             island.window.present();
             outputs.push(Output { connector, island, windows });
         }

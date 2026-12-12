@@ -5,6 +5,7 @@
 mod idle;
 mod osd;
 mod popup;
+mod status;
 
 use crate::layer;
 use crate::panels::{calendar, launcher::Launcher, power::Power, quick_settings::QuickSettings};

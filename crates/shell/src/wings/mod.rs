@@ -1,11 +1,9 @@
 //! The wings: small pills in the top corners.
-//! Left: workspaces. Right: tray and status icons.
+//! Left: workspaces. Right: system tray.
 
-mod status;
 mod tray;
 mod workspaces;
 
-use crate::island::Island;
 use crate::layer;
 use crate::shell::Shell;
 use gtk::gdk;
@@ -32,16 +30,18 @@ pub fn left(shell: &Rc<Shell>, monitor: &gdk::Monitor, connector: Option<String>
     window
 }
 
-pub fn right(shell: &Rc<Shell>, monitor: &gdk::Monitor, island: &Rc<Island>) -> gtk::Window {
+pub fn right(shell: &Rc<Shell>, monitor: &gdk::Monitor) -> gtk::Window {
     let window = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Right]);
     let root = pill();
-    let tray = tray::build(shell);
-    root.append(&tray);
-    root.append(&status::build(shell, Rc::downgrade(island)));
-    let t = tray.clone();
-    let items = shell.services.tray.items.clone();
-    shell.config.subscribe(move |c| t.set_visible(c.wings.tray && !items.get().is_empty()));
+    tray::build(shell, &root);
     window.set_child(Some(&root));
-    window.present();
+    // Hidden when disabled in the config or when no app has a tray icon.
+    let w = window.clone();
+    let items = shell.services.tray.items.clone();
+    let sync = move |enabled: bool| w.set_visible(enabled && !items.get().is_empty());
+    let config = shell.config.clone();
+    let s = sync.clone();
+    shell.config.subscribe(move |c| s(c.wings.tray));
+    shell.services.tray.items.subscribe(move |_| sync(config.get().wings.tray));
     window
 }

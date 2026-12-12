@@ -3,11 +3,13 @@
 A discreet desktop shell for [niri](https://github.com/YaLTeR/niri), in Rust
 with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic island".
 
-- **Island** (top center): the clock. It grows to show volume and brightness
+- **Island** (top center): the clock and the status icons (network, sound,
+  battery). A click on the clock opens the calendar, a click on the icons opens
+  quick settings. It grows to show volume and brightness
   changes and new notifications. It opens into quick settings, the calendar and
   notification list, the app launcher and the power menu.
 - **Left wing**: workspaces of this monitor.
-- **Right wing**: system tray and status icons. A click opens quick settings.
+- **Right wing**: the system tray. Hidden when no app has a tray icon.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
 
 ## Layout
@@ -80,4 +82,6 @@ argument it starts the shell. With one, it talks to the running shell.
 - Bluetooth pairing (pair with `bluetoothctl` or Blueman; connecting paired devices works).
 - Lock screen: the lock button runs `commands.lock` (default `loginctl lock-session`),
   which needs a locker (swaylock, hyprlock...) listening, e.g. through swayidle.
+- Dark style: the toggle sets the GNOME `color-scheme`. Apps follow it, unless a
+  `~/.config/gtk-4.0/gtk.css` (noctalia writes one) forces fixed colors.
 - Audio output device choice, media controls, wallpaper.
