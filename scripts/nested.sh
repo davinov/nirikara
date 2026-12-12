@@ -20,10 +20,10 @@ prefer-no-csd
 // GTK_A11Y=none: there is no accessibility bus in the private D-Bus session.
 spawn-sh-at-startup "GTK_A11Y=none $bin"
 binds {
-    Mod+Space { spawn "$bin" "launcher"; }
-    Mod+S { spawn "$bin" "quick-settings"; }
-    Mod+N { spawn "$bin" "calendar"; }
-    Mod+Escape { spawn "$bin" "power-menu"; }
+    Mod+Space { spawn "gapplication" "action" "dev.nirigtk.Shell" "launcher"; }
+    Mod+S { spawn "gapplication" "action" "dev.nirigtk.Shell" "quick-settings"; }
+    Mod+N { spawn "gapplication" "action" "dev.nirigtk.Shell" "calendar"; }
+    Mod+Escape { spawn "gapplication" "action" "dev.nirigtk.Shell" "power-menu"; }
     Mod+Return { spawn-sh "\${TERMINAL:-ghostty}"; }
     Mod+Shift+E { quit skip-confirmation=true; }
 }

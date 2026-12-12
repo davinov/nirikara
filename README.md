@@ -77,8 +77,16 @@ To make it the default at login: `systemctl --user disable noctalia && systemctl
 
 ## Commands
 
-`niri-gtk-shell [launcher|quick-settings|calendar|power-menu|quit]`. With no
-argument it starts the shell. With one, it talks to the running shell.
+`niri-gtk-shell` starts the shell. The running shell has one action per page:
+`launcher`, `quick-settings`, `calendar`, `power-menu`, and `quit`.
+
+For keybinds, call them over D-Bus. It takes about 10 ms:
+
+```sh
+gapplication action dev.nirigtk.Shell launcher
+```
+
+`niri-gtk-shell launcher` does the same, but starts a new process first (about 75 ms).
 
 ## Not done yet
 

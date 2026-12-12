@@ -13,11 +13,13 @@ layer-rule {
 }
 
 // Example binds. Uncomment the ones that do not clash with your noctalia binds.
+// `gapplication action` calls the running shell over D-Bus (about 10 ms);
+// `niri-gtk-shell launcher` works too but starts a process (about 75 ms).
 // binds {
-//     Mod+Space { spawn "niri-gtk-shell" "launcher"; }
-//     Mod+S { spawn "niri-gtk-shell" "quick-settings"; }
-//     Mod+N { spawn "niri-gtk-shell" "calendar"; }
-//     Mod+Escape { spawn "niri-gtk-shell" "power-menu"; }
+//     Mod+Space { spawn "gapplication" "action" "dev.nirigtk.Shell" "launcher"; }
+//     Mod+S { spawn "gapplication" "action" "dev.nirigtk.Shell" "quick-settings"; }
+//     Mod+N { spawn "gapplication" "action" "dev.nirigtk.Shell" "calendar"; }
+//     Mod+Escape { spawn "gapplication" "action" "dev.nirigtk.Shell" "power-menu"; }
 //     XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "-l" "1.0" "@DEFAULT_AUDIO_SINK@" "5%+"; }
 //     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
 //     XF86AudioMute allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
