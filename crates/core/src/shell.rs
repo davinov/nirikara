@@ -13,6 +13,21 @@ use niri_shell_config::Config;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
+/// Runs this binary again, in the same process.
+fn restart(app: &adw::Application) {
+    eprintln!("modules changed: restarting");
+    use std::os::unix::process::CommandExt;
+    // Close the bus connection first, so the new process gets the names
+    // (dev.nirigtk.Shell, org.freedesktop.Notifications) without a race.
+    if let Some(bus) = app.dbus_connection() {
+        let _ = bus.close_sync(gio::Cancellable::NONE);
+    }
+    match std::env::current_exe() {
+        Ok(exe) => eprintln!("restart: {}", std::process::Command::new(exe).exec()),
+        Err(e) => eprintln!("restart: {e}"),
+    }
+}
+
 struct Output {
     connector: Option<String>,
     island: Rc<Island>,
@@ -37,7 +52,14 @@ impl Shell {
         // Namespace and margins are set when a layer window is created, so recreate them.
         let weak = Rc::downgrade(&this);
         let attached = Cell::new(this.config.get().appearance.attached);
+        let disabled = RefCell::new(this.config.get().modules.disabled);
+        let app = app.clone();
         this.config.subscribe(move |c| {
+            // A module starts its service once, so turning one on or off needs a restart.
+            if *disabled.borrow() != c.modules.disabled {
+                disabled.replace(c.modules.disabled.clone());
+                restart(&app);
+            }
             if attached.replace(c.appearance.attached) != c.appearance.attached {
                 let weak = weak.clone();
                 glib::idle_add_local_once(move || {
@@ -88,7 +110,8 @@ impl Shell {
         });
         let mut reg = Registry::default();
         this.register_core(&mut reg);
-        for m in modules {
+        let disabled = this.config.get().modules.disabled;
+        for m in modules.iter().filter(|m| !disabled.iter().any(|d| d == m.id)) {
             (m.start)(&this, &mut reg);
         }
         reg.css.iter().for_each(|css| this.style.add(css));

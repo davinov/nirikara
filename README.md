@@ -39,6 +39,15 @@ tile, island page or wing, its CSS, its settings rows, and its gallery knobs
 and stories. It registers these pieces in a `Registry`; the hosts in `core`
 place them. The order is the list in `crates/modules/src/lib.rs`.
 
+To leave a module out, list its id in the config, or use the switches in the
+settings app (Shell tab). A module that is off does not start at all, and the
+shell restarts itself to apply a change:
+
+```toml
+[modules]
+disabled = ["tray", "bluetooth"]
+```
+
 Services expose their state as an `Observable`. UI code subscribes to it.
 
 ## Requirements

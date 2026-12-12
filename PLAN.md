@@ -89,7 +89,7 @@ Order: the gallery first, because it makes the other three easier to build.
 11. **Lock screen** — the hardest one, because it is about security.
 12. **Keybindings** — edit the shell's shortcuts in the settings app.
 13. **Modules** — one folder per feature (service, UI pieces, settings, gallery),
-    registered in a `Registry`. **Done.**
+    registered in a `Registry`; `[modules] disabled` turns one off. **Done.**
 
 ### 8. Gallery
 

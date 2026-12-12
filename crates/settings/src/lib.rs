@@ -119,6 +119,27 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
         g.add(row);
     }
 
+    // A switch per module. The shell restarts to apply a change.
+    let modules = adw::PreferencesGroup::builder()
+        .title("Modules")
+        .description("A module that is off does not start at all. The shell restarts to apply a change.")
+        .build();
+    for m in niri_shell_modules::all() {
+        let on = !c.modules.disabled.iter().any(|d| d == m.id);
+        let row = switch_row(
+            m.title,
+            on,
+            set(e, move |c, on: bool| {
+                c.modules.disabled.retain(|d| d != m.id);
+                if !on {
+                    c.modules.disabled.push(m.id.to_string());
+                }
+            }),
+        );
+        modules.add(&row);
+    }
+    shell.add(&modules);
+
     let path = adw::ActionRow::builder()
         .title("Config File")
         .subtitle(glib::markup_escape_text(&backend.file))

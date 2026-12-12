@@ -8,7 +8,7 @@ use std::path::PathBuf;
 #[serde(default)]
 pub struct Config {
     pub clock: Clock,
-    pub wings: Wings,
+    pub modules: Modules,
     pub appearance: Appearance,
     pub background: Background,
     pub notifications: Notifications,
@@ -22,11 +22,11 @@ pub struct Clock {
     pub format: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
-pub struct Wings {
-    pub workspaces: bool,
-    pub tray: bool,
+pub struct Modules {
+    /// Modules to leave out, by id ("tray", "bluetooth"…). They do not start at all.
+    pub disabled: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -79,12 +79,6 @@ pub struct Commands {
 impl Default for Clock {
     fn default() -> Self {
         Self { format: "%a %e %b  %H:%M".into() }
-    }
-}
-
-impl Default for Wings {
-    fn default() -> Self {
-        Self { workspaces: true, tray: true }
     }
 }
 
@@ -154,9 +148,8 @@ mod tests {
 
     #[test]
     fn partial_file_keeps_defaults() {
-        let c = Config::parse("[wings]\ntray = false\n").unwrap();
-        assert!(!c.wings.tray);
-        assert!(c.wings.workspaces);
+        let c = Config::parse("[modules]\ndisabled = [\"tray\"]\n").unwrap();
+        assert_eq!(c.modules.disabled, ["tray"]);
         assert_eq!(c.notifications, Notifications::default());
     }
 

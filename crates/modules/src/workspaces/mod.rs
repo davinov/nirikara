@@ -9,7 +9,7 @@ use niri_shell_core::niri::NiriState;
 use niri_shell_core::{Module, Registry, Shell, css, widgets, wings};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", start, prefs };
+pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", start, prefs: |_| {} };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("workspaces/style.css"));
@@ -20,19 +20,16 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let root = wings::pill();
         root.set_orientation(gtk::Orientation::Vertical);
         root.add_css_class("workspaces");
-        let (r, niri, config, connector) =
-            (root.clone(), ctx.shell.niri.clone(), ctx.shell.config.clone(), ctx.connector.clone());
-        // Hidden when disabled in the config or when niri gives no workspaces.
+        let (r, niri, connector) = (root.clone(), ctx.shell.niri.clone(), ctx.connector.clone());
+        // Hidden when niri gives no workspaces for this screen.
         ctx.shell.niri.state.subscribe(move |s| {
             widgets::clear(&r);
             let mine: Vec<_> = s.workspaces.iter().filter(|w| w.output == connector).collect();
-            r.set_visible(config.get().wings.workspaces && !mine.is_empty());
+            r.set_visible(!mine.is_empty());
             for ws in mine {
                 r.append(&dot(&niri, ws));
             }
         });
-        let r = root.clone();
-        ctx.shell.config.subscribe(move |c| r.set_visible(c.wings.workspaces && r.first_child().is_some()));
         root.upcast()
     });
 }
@@ -51,15 +48,6 @@ fn dot(niri: &Rc<niri_shell_core::niri::Niri>, ws: &Workspace) -> gtk::Button {
     let (niri, id) = (niri.clone(), ws.id);
     b.connect_clicked(move |_| niri.action(Action::FocusWorkspace { reference: WorkspaceReferenceArg::Id(id) }));
     b
-}
-
-fn prefs(p: &mut niri_shell_core::prefs::Prefs) {
-    let row = niri_shell_core::prefs::switch_row(
-        "Workspaces",
-        p.config.wings.workspaces,
-        p.set(|c, on: bool| c.wings.workspaces = on),
-    );
-    p.row("shell", "Wings", &row);
 }
 
 /// Gallery: `count` workspaces on the gallery's screen (no connector), the first one active.
