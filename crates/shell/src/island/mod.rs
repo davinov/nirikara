@@ -52,7 +52,7 @@ impl Page {
 pub struct Surface {
     pub window: gtk::Window,
     /// Invisible full-screen surface under an open panel: a click on it closes the panel.
-    catcher: gtk::Window,
+    pub(crate) catcher: gtk::Window,
 }
 
 pub struct Island {

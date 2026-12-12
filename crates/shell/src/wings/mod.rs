@@ -32,8 +32,13 @@ pub fn left(shell: &Rc<Shell>, monitor: &gdk::Monitor, connector: Option<String>
     let has_workspaces = workspaces::build(shell, &root, connector);
     window.set_child(Some(&root));
     // Hidden when disabled in the config or when niri gives no workspaces.
-    let w = window.clone();
-    let sync = move |enabled: bool| w.set_visible(enabled && has_workspaces.get());
+    // Weak: a strong ref would show the window again after a rebuild destroyed it.
+    let w = window.downgrade();
+    let sync = move |enabled: bool| {
+        if let Some(w) = w.upgrade() {
+            w.set_visible(enabled && has_workspaces.get());
+        }
+    };
     let config = shell.config.clone();
     let s = sync.clone();
     shell.config.subscribe(move |c| s(c.wings.workspaces));
@@ -47,9 +52,13 @@ pub fn right(shell: &Rc<Shell>, monitor: &gdk::Monitor) -> gtk::Window {
     tray::build(shell, &root);
     window.set_child(Some(&root));
     // Hidden when disabled in the config or when no app has a tray icon.
-    let w = window.clone();
+    let w = window.downgrade();
     let items = shell.services.tray.items.clone();
-    let sync = move |enabled: bool| w.set_visible(enabled && !items.get().is_empty());
+    let sync = move |enabled: bool| {
+        if let Some(w) = w.upgrade() {
+            w.set_visible(enabled && !items.get().is_empty());
+        }
+    };
     let config = shell.config.clone();
     let s = sync.clone();
     shell.config.subscribe(move |c| s(c.wings.tray));

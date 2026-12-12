@@ -81,6 +81,7 @@ impl Shell {
         for old in self.outputs.take() {
             if let Some(s) = &old.island.surface {
                 s.window.destroy();
+                s.catcher.destroy();
             }
             old.windows.iter().for_each(|w| w.destroy());
         }
