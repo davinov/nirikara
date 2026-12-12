@@ -9,6 +9,7 @@ use std::path::PathBuf;
 pub struct Config {
     pub clock: Clock,
     pub modules: Modules,
+    pub idle: Idle,
     pub appearance: Appearance,
     pub background: Background,
     pub notifications: Notifications,
@@ -68,6 +69,20 @@ pub enum Fit {
 pub struct Notifications {
     pub timeout_secs: u32,
     pub do_not_disturb: bool,
+}
+
+/// Seconds without input before each action. 0: never.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Idle {
+    pub lock_after: u32,
+    pub screens_off_after: u32,
+}
+
+impl Default for Idle {
+    fn default() -> Self {
+        Self { lock_after: 300, screens_off_after: 330 }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

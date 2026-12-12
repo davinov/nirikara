@@ -20,7 +20,11 @@ pub fn lock(shell: &Shell) {
     if niri_shell_core::is_fake() {
         return eprintln!("fake mode: lock skipped");
     }
-    let cmd = shell.config.get().commands.lock;
+    let mut cmd = shell.config.get().commands.lock;
+    if crate::lock::nested() {
+        // loginctl would lock the real session: lock the nested one, in demo mode.
+        cmd = format!("{} --demo", crate::lock::exe().display());
+    }
     if let Err(e) = glib::spawn_command_line_async(&cmd) {
         eprintln!("lock: {e}");
     }

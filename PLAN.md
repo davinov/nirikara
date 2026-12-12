@@ -86,7 +86,7 @@ Order: the gallery first, because it makes the other three easier to build.
 8. **Gallery** — a "storybook" for the shell's components. See below. **Done.**
 9. **Background** — the wallpaper. Done.
 10. **Clipboard manager** — history in an island page.
-11. **Lock screen** — the hardest one, because it is about security.
+11. **Lock screen** — the hardest one, because it is about security. **Done.**
 12. **Keybindings** — edit the shell's shortcuts in the settings app.
 13. **Modules** — one folder per feature (service, UI pieces, settings, gallery),
     registered in a `Registry`; `[modules] disabled` turns one off. **Done.**

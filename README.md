@@ -18,6 +18,12 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **Background**: an image and a color, from the shell's config ("Background" tab in
   the settings). It also shows, blurred, behind the workspaces in the overview, with the
   `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.
+- **Lock screen**: `niri-gtk-shell-lock`, its own binary. It shows the blurred
+  wallpaper, the clock and a password field, and checks the password with PAM.
+  It uses niri's session lock, so the screens stay locked even if it crashes.
+  The shell starts it on `loginctl lock-session` (the lock button), before sleep,
+  and after idle time (5 minutes by default). It turns the screens off 30 s
+  later. Both delays are in Settings > Shell > Screen Lock.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every
   GTK app. These are the GNOME settings, so GNOME and the shell share them.
@@ -71,13 +77,15 @@ notifications and the tray. In that window, Mod is Alt:
 | Alt+S | Quick settings |
 | Alt+N | Calendar and notifications |
 | Alt+Escape | Power menu |
+| Alt+L | Lock, in demo mode: the password is "demo" |
 | Alt+Return | Terminal (`$TERMINAL`, or ghostty) |
 | Alt+Shift+E | Quit |
 
 An open panel closes with Escape, a click outside it, or the same key again.
 
 Some things are still real: volume, brightness, Wi-Fi, Bluetooth, dark style and the
-power buttons act on your machine.
+power buttons act on your machine. The lock is the exception: there, the lock button
+and the idle lock start the demo lock, and the shell leaves logind alone.
 
 ## Gallery
 
@@ -104,6 +112,8 @@ cargo run -p niri-gtk-shell-gallery
 ```sh
 cargo install --path crates/shell --root ~/.local
 cargo install --path crates/settings --root ~/.local
+cargo install --path crates/lock --root ~/.local
+sudo cp contrib/pam.d/niri-gtk-shell-lock /etc/pam.d/   # optional: else PAM's "login" service
 cp contrib/niri.kdl ~/.config/niri/niri-gtk-shell.kdl   # then include it from config.kdl
 cp contrib/niri-gtk-shell.service ~/.config/systemd/user/
 systemctl --user daemon-reload
@@ -119,6 +129,17 @@ systemctl --user start noctalia         # back to noctalia
 ```
 
 To make it the default at login: `systemctl --user disable noctalia && systemctl --user enable niri-gtk-shell`.
+
+## If the lock screen crashes
+
+niri keeps the screens locked and shows a plain color. Start the lock again from
+another TTY (Ctrl+Alt+F3, log in), then unlock with your password:
+
+```sh
+WAYLAND_DISPLAY=wayland-1 niri-gtk-shell-lock
+```
+
+(`wayland-1` is the usual name; `ls $XDG_RUNTIME_DIR` shows yours.)
 
 ## Commands
 
@@ -136,8 +157,7 @@ gapplication action dev.nirigtk.Shell launcher
 ## Not done yet
 
 - Bluetooth pairing (pair with `bluetoothctl` or Blueman; connecting paired devices works).
-- Lock screen: the lock button runs `commands.lock` (default `loginctl lock-session`),
-  which needs a locker (swaylock, hyprlock...) listening, e.g. through swayidle.
+- Lock screen: fingerprint and smart cards, notifications on the lock screen.
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
   follow them, unless a `~/.config/gtk-4.0/gtk.css` (noctalia writes one) forces fixed colors.
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.

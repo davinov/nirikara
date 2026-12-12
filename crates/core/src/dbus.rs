@@ -38,3 +38,13 @@ pub fn on_props_changed(proxy: &gio::DBusProxy, f: impl Fn(&gio::DBusProxy) + 's
         None
     });
 }
+
+/// Calls `f` with the parameters of each `signal` the proxy receives.
+pub fn on_signal(proxy: &gio::DBusProxy, signal: &'static str, f: impl Fn(Variant) + 'static) {
+    proxy.connect_local("g-signal", false, move |args| {
+        if args[2].get::<String>().is_ok_and(|name| name == signal) {
+            f(args[3].get().expect("signal parameters are a variant"));
+        }
+        None
+    });
+}

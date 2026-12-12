@@ -1,0 +1,156 @@
+//! Screen lock: starts our lock screen (`niri-gtk-shell-lock`) when logind
+//! asks (`loginctl lock-session`, the lock button), before sleep, and after
+//! idle time. Also turns the screens off after idle time.
+
+mod idle;
+mod locker;
+
+pub use locker::exe;
+
+/// Set by scripts/nested.sh. A nested session shares logind with the real one.
+pub fn nested() -> bool {
+    std::env::var_os("NIRI_GTK_SHELL_NESTED").is_some()
+}
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+use locker::Locker;
+use niri_shell_core::prefs::Prefs;
+use niri_shell_core::{Module, Registry, Shell, dbus};
+use std::cell::RefCell;
+use std::os::fd::OwnedFd;
+use std::rc::Rc;
+
+pub const MODULE: Module = Module { id: "lock", title: "Screen Lock", start, prefs };
+
+/// Idle timer indexes.
+const LOCK: usize = 0;
+const SCREENS_OFF: usize = 1;
+
+fn start(shell: &Rc<Shell>, _: &mut Registry) {
+    if niri_shell_core::is_fake() {
+        return;
+    }
+    let locker = Rc::new(Locker::default());
+    if !nested() {
+        glib::spawn_future_local(logind(locker));
+    }
+
+    let (tx, rx) = async_channel::unbounded();
+    let idle = match idle::Idle::start(tx) {
+        Ok(idle) => idle,
+        Err(e) => return eprintln!("idle: {e}"),
+    };
+    shell.config.subscribe(move |c| idle.set(&[c.idle.lock_after, c.idle.screens_off_after]));
+    let shell = Rc::downgrade(shell);
+    glib::spawn_future_local(async move {
+        while let Ok((timer, is_idle)) = rx.recv().await {
+            let Some(shell) = shell.upgrade() else { break };
+            match (timer, is_idle) {
+                // The lock command, so a custom locker works too. By default it asks logind.
+                (LOCK, true) => crate::power::lock(&shell),
+                // niri turns them back on at the next input.
+                (SCREENS_OFF, true) => shell.niri.action(niri_ipc::Action::PowerOffMonitors {}),
+                _ => {}
+            }
+        }
+    });
+}
+
+/// Locks on logind's `Lock` signal, and before sleep.
+async fn logind(locker: Rc<Locker>) {
+    let bus = gio::BusType::System;
+    let session = dbus::proxy(
+        bus,
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1/session/auto",
+        "org.freedesktop.login1.Session",
+    )
+    .await;
+    let manager =
+        dbus::proxy(bus, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await;
+    let (session, manager) = match (session, manager) {
+        (Ok(s), Ok(m)) => (s, m),
+        (Err(e), _) | (_, Err(e)) => return eprintln!("lock: logind: {e}"),
+    };
+    let l = locker.clone();
+    dbus::on_signal(&session, "Lock", move |_| l.lock());
+
+    // A delay inhibitor makes logind wait for the lock before sleeping.
+    let inhibitor: Rc<RefCell<Option<OwnedFd>>> = Rc::default();
+    inhibit(&manager, &inhibitor).await;
+    let m = manager.clone();
+    dbus::on_signal(&manager, "PrepareForSleep", move |args| {
+        let (going_to_sleep,) = args.get::<(bool,)>().unwrap_or_default();
+        let (locker, inhibitor, m) = (locker.clone(), inhibitor.clone(), m.clone());
+        glib::spawn_future_local(async move {
+            if going_to_sleep {
+                locker.lock_and_wait().await;
+                inhibitor.replace(None); // closing the fd lets the system sleep
+            } else {
+                inhibit(&m, &inhibitor).await;
+            }
+        });
+    });
+    // Keeps the proxies, and so their signals, for the shell's lifetime.
+    std::mem::forget((session, manager));
+}
+
+async fn inhibit(manager: &gio::DBusProxy, into: &RefCell<Option<OwnedFd>>) {
+    let args = ("sleep", "niri-gtk-shell", "Lock the screen before sleep", "delay").to_variant();
+    match manager
+        .call_with_unix_fd_list_future("Inhibit", Some(&args), gio::DBusCallFlags::NONE, -1, None::<&gio::UnixFDList>)
+        .await
+    {
+        Ok((_, Some(fds))) => match fds.get(0) {
+            Ok(fd) => {
+                into.replace(Some(fd));
+            }
+            Err(e) => eprintln!("lock: inhibit: {e}"),
+        },
+        Ok((_, None)) => eprintln!("lock: inhibit: no fd"),
+        Err(e) => eprintln!("lock: inhibit: {e}"),
+    }
+}
+
+/// Seconds, and how they read.
+const CHOICES: &[(u32, &str)] = &[
+    (0, "Never"),
+    (60, "1 minute"),
+    (120, "2 minutes"),
+    (180, "3 minutes"),
+    (300, "5 minutes"),
+    (330, "5 min 30 s"),
+    (600, "10 minutes"),
+    (900, "15 minutes"),
+    (1800, "30 minutes"),
+];
+
+fn prefs(p: &mut Prefs) {
+    let lock = choice_row("Lock After", "Without input", p.config.idle.lock_after, p.set(|c, s| c.idle.lock_after = s));
+    let off = choice_row(
+        "Turn Screens Off After",
+        "Without input",
+        p.config.idle.screens_off_after,
+        p.set(|c, s| c.idle.screens_off_after = s),
+    );
+    p.row("shell", "Screen Lock", &lock);
+    p.row("shell", "Screen Lock", &off);
+}
+
+fn choice_row(title: &str, subtitle: &str, value: u32, on_change: impl Fn(u32) + 'static) -> adw::ComboRow {
+    // A value from the file that is not a choice still shows, as seconds.
+    let mut choices: Vec<(u32, String)> = CHOICES.iter().map(|(s, t)| (*s, t.to_string())).collect();
+    if !choices.iter().any(|(s, _)| *s == value) {
+        choices.push((value, format!("{value} seconds")));
+    }
+    let labels: Vec<&str> = choices.iter().map(|(_, t)| t.as_str()).collect();
+    let row = adw::ComboRow::builder()
+        .title(title)
+        .subtitle(subtitle)
+        .model(&gtk::StringList::new(&labels))
+        .selected(choices.iter().position(|(s, _)| *s == value).unwrap_or(0) as u32)
+        .build();
+    row.connect_selected_notify(move |r| on_change(choices[r.selected() as usize].0));
+    row
+}

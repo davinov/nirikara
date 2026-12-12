@@ -5,7 +5,10 @@
 #
 # Inside the window, Mod is Alt:
 #   Alt+Space launcher, Alt+S quick settings, Alt+N calendar,
-#   Alt+Escape power menu, Alt+Return terminal, Alt+Shift+E quit.
+#   Alt+Escape power menu, Alt+L lock (demo mode: the password is "demo"),
+#   Alt+Return terminal, Alt+Shift+E quit.
+# The shell does not touch the real session's logind here, and its lock
+# button and idle lock start the demo lock instead of locking the real session.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cargo build --manifest-path "$root/Cargo.toml"
@@ -18,12 +21,13 @@ cat >> "$dir/config.kdl" <<KDL
 hotkey-overlay { skip-at-startup; }
 prefer-no-csd
 // GTK_A11Y=none: there is no accessibility bus in the private D-Bus session.
-spawn-sh-at-startup "GTK_A11Y=none $bin"
+spawn-sh-at-startup "GTK_A11Y=none NIRI_GTK_SHELL_NESTED=1 $bin"
 binds {
     Mod+Space { spawn "gapplication" "action" "dev.nirigtk.Shell" "launcher"; }
     Mod+S { spawn "gapplication" "action" "dev.nirigtk.Shell" "quick-settings"; }
     Mod+N { spawn "gapplication" "action" "dev.nirigtk.Shell" "calendar"; }
     Mod+Escape { spawn "gapplication" "action" "dev.nirigtk.Shell" "power-menu"; }
+    Mod+L { spawn "$root/target/debug/niri-gtk-shell-lock" "--demo"; }
     Mod+Return { spawn-sh "\${TERMINAL:-ghostty}"; }
     Mod+Shift+E { quit skip-confirmation=true; }
 }
