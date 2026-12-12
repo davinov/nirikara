@@ -34,19 +34,23 @@ impl Stage {
         island.root.set_margin_top(6);
         overlay.add_overlay(&island.root);
 
-        let left = wings::pill();
+        let left = wings::workspaces_pill();
         wings::workspaces::build(shell, &left, Some(fake::OUTPUT.into()));
         // The fake tray has no items (they need a real app), so this pill stays hidden.
         let right = wings::pill();
         wings::tray::build(shell, &right);
         let r = right.clone();
         shell.services.tray.items.subscribe(move |items| r.set_visible(!items.is_empty()));
-        for (pill, align) in [(left, gtk::Align::Start), (right, gtk::Align::End)] {
-            pill.set_halign(align);
-            pill.set_valign(gtk::Align::Start);
+        // Same places as on a real output: workspaces centered on the left edge,
+        // tray in the top-right corner.
+        for (pill, halign, valign) in
+            [(left, gtk::Align::Start, gtk::Align::Center), (right, gtk::Align::End, gtk::Align::Start)]
+        {
+            pill.set_halign(halign);
+            pill.set_valign(valign);
             pill.set_margin_top(6);
-            pill.set_margin_start(6);
-            pill.set_margin_end(6);
+            pill.set_margin_start(8);
+            pill.set_margin_end(8);
             overlay.add_overlay(&pill);
         }
         Rc::new(Stage { shell: shell.clone(), island, overlay, window: RefCell::new(None) })

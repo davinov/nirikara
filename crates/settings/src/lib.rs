@@ -134,7 +134,7 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
 
     let ws = switch_row("Workspaces", c.wings.workspaces, set(e, |c, on: bool| c.wings.workspaces = on));
     let tray = switch_row("System Tray", c.wings.tray, set(e, |c, on: bool| c.wings.tray = on));
-    shell.add(&group("Wings", Some("The small pills in the top corners"), &[ws.upcast_ref(), tray.upcast_ref()]));
+    shell.add(&group("Wings", Some("The small pills beside the island: workspaces on the left edge, tray at the top right"), &[ws.upcast_ref(), tray.upcast_ref()]));
 
     let timeout = spin_row(
         "Popup Duration (seconds)",

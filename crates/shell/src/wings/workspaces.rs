@@ -16,7 +16,7 @@ pub fn build(shell: &Rc<Shell>, root: &gtk::Box, connector: Option<String>) -> R
         let mine: Vec<_> = s.workspaces.iter().filter(|w| w.output == connector).collect();
         flag.set(!mine.is_empty());
         for ws in mine {
-            let b = gtk::Button::builder().css_classes(["ws"]).valign(gtk::Align::Center).build();
+            let b = gtk::Button::builder().css_classes(["ws"]).halign(gtk::Align::Center).build();
             if let Some(name) = &ws.name {
                 b.set_tooltip_text(Some(name));
             }

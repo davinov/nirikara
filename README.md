@@ -8,7 +8,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   quick settings. It grows to show volume and brightness
   changes and new notifications. It opens into quick settings, the calendar and
   notification list, the app launcher and the power menu.
-- **Left wing**: workspaces of this monitor.
+- **Left wing**: workspaces of this monitor, as a vertical pill on the left edge, like niri's vertical list.
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every

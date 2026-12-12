@@ -1,5 +1,5 @@
-//! The wings: small pills in the top corners.
-//! Left: workspaces. Right: system tray.
+//! The wings: small pills around the island.
+//! Left edge: workspaces, stacked vertically like niri's. Top right: system tray.
 
 pub mod tray;
 pub mod workspaces;
@@ -8,16 +8,27 @@ use crate::layer;
 use crate::shell::Shell;
 use gtk::gdk;
 use gtk::prelude::*;
-use gtk4_layer_shell::Edge;
+use gtk4_layer_shell::{Edge, LayerShell};
 use std::rc::Rc;
 
 pub fn pill() -> gtk::Box {
     gtk::Box::builder().spacing(2).css_classes(["pill", "wing"]).build()
 }
 
-pub fn left(shell: &Rc<Shell>, monitor: &gdk::Monitor, connector: Option<String>) -> gtk::Window {
-    let window = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Left]);
+/// The vertical pill for the workspaces.
+pub fn workspaces_pill() -> gtk::Box {
     let root = pill();
+    root.set_orientation(gtk::Orientation::Vertical);
+    root.add_css_class("workspaces");
+    root
+}
+
+pub fn left(shell: &Rc<Shell>, monitor: &gdk::Monitor, connector: Option<String>) -> gtk::Window {
+    // Anchored to the left edge only: layer shell centers it vertically.
+    let window = layer::window(&shell.app, monitor, &[Edge::Left]);
+    // Windows stay clear of the pill.
+    window.auto_exclusive_zone_enable();
+    let root = workspaces_pill();
     let has_workspaces = workspaces::build(shell, &root, connector);
     window.set_child(Some(&root));
     // Hidden when disabled in the config or when niri gives no workspaces.

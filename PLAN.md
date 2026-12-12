@@ -9,7 +9,7 @@ It replaces noctalia. The look follows GNOME. The main element is a "dynamic isl
   - Idle: clock, plus a few small status icons (battery, network, sound).
   - It grows on events: volume/brightness OSD, new notification, media.
   - Click: it expands into the **quick settings** panel.
-- Optional small "wings" in the top corners: workspaces (left), tray (right).
+- Optional small "wings": workspaces (a vertical pill on the left edge), tray (top right).
 - No full-width bar. Windows use the whole screen except the island height.
 - Blur comes from niri, not from GTK: the shell draws a semi-transparent
   background, and a niri `layer-rule` adds `background-effect { blur true }`
@@ -50,7 +50,8 @@ Status (2026-12-12): milestones 0 to 6 are built and tested in a nested niri.
 Milestone 7 is prepared (`contrib/`) but not applied: noctalia stays as the backup.
 
 Changes from the first plan:
-- The wings sit in the top corners, one surface per pill, so the blur stays inside the pills.
+- The wings are one surface per pill, so the blur stays inside the pills.
+- Workspaces are vertical, like niri's: a pill centered on the left edge, which reserves its width.
 - NetworkManager is read through `nmcli`, sound through `wpctl`/`pactl`: much less code than D-Bus.
 - Open panels close on a click outside through an invisible full-screen surface.
 
