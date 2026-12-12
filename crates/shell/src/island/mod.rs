@@ -75,7 +75,7 @@ impl Island {
             .vhomogeneous(false)
             .interpolate_size(true)
             .transition_type(gtk::StackTransitionType::Crossfade)
-            .transition_duration(220)
+            .transition_duration(150)
             .build();
         // The surface takes its new size one frame after the content asks
         // for it. Wrapping in a scrolled window (no scrollbars) lets GTK
