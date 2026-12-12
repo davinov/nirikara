@@ -1,6 +1,7 @@
 //! The shell: one island and two wings per monitor, plus the glue that
 //! routes service events (OSD, notification popups) to the focused island.
 
+use crate::background::Background;
 use crate::island::{Island, Page};
 use crate::style::Style;
 use crate::{icons, wings};
@@ -21,6 +22,7 @@ pub struct Shell {
     pub app: adw::Application,
     pub services: Rc<Services>,
     pub config: Rc<Observable<Config>>,
+    pub background: Rc<Background>,
     style: Style,
     outputs: RefCell<Vec<Output>>,
 }
@@ -66,10 +68,12 @@ impl Shell {
     }
 
     fn create(app: &adw::Application, config: Config) -> Rc<Self> {
+        let config = Observable::new(config);
         let this = Rc::new(Self {
             app: app.clone(),
             services: Services::start(),
-            config: Observable::new(config),
+            background: Background::new(&config),
+            config,
             style: Style::load(),
             outputs: RefCell::new(Vec::new()),
         });
@@ -103,7 +107,13 @@ impl Shell {
         for monitor in monitors.iter::<gdk::Monitor>().flatten() {
             let connector = monitor.connector().map(|c| c.to_string());
             let island = Island::new(self, &monitor);
-            let windows = vec![wings::left(self, &monitor, connector.clone()), wings::right(self, &monitor)];
+            let windows = vec![
+                self.background.window(&self.app, &monitor, false),
+                self.background.window(&self.app, &monitor, true),
+                wings::left(self, &monitor, connector.clone()),
+                wings::right(self, &monitor),
+            ];
+            windows[..2].iter().for_each(|w| w.present());
             if let Some(s) = &island.surface {
                 s.window.present();
             }

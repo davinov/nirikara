@@ -1,5 +1,6 @@
 //! The shell's components, shared by the shell binary and the gallery.
 
+pub mod background;
 mod icons;
 pub mod island;
 pub mod layer;

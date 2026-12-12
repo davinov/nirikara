@@ -42,6 +42,13 @@ layer-rule {
     }
 }
 
+// The background is drawn twice: inside the workspaces, and blurred behind
+// them for the overview (this rule).
+layer-rule {
+    match namespace="^niri-gtk-shell-backdrop$"
+    place-within-backdrop true
+}
+
 // Example binds. Uncomment the ones that do not clash with your noctalia binds.
 // `gapplication action` calls the running shell over D-Bus (about 10 ms);
 // `niri-gtk-shell launcher` works too but starts a process (about 75 ms).

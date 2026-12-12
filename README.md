@@ -16,6 +16,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   `-top-right` from `contrib/niri.kdl`, or their blur keeps round corners.
   Attached pills curve into the edge. niri blurs the whole surface, so a light blur
   haze shows in those curves. Set `blur false` in those three rules for clean curves.
+- **Background**: an image and a color, from the shell's config ("Background" tab in
+  the settings). It also shows, blurred, behind the workspaces in the overview, with the
+  `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every
   GTK app. These are the GNOME settings, so GNOME and the shell share them.

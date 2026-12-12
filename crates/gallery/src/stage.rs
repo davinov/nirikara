@@ -19,14 +19,10 @@ pub struct Stage {
 
 impl Stage {
     pub fn new(shell: &Rc<Shell>) -> Rc<Self> {
+        // The shell's own background, from the gallery's config.
+        let wallpaper = shell.background.widget();
         // Big enough for the widest panel (calendar) and the tallest (quick settings).
-        let wallpaper = gtk::Box::builder()
-            .css_classes(["gallery-wallpaper"])
-            .hexpand(true)
-            .vexpand(true)
-            .width_request(660)
-            .height_request(600)
-            .build();
+        wallpaper.set_size_request(660, 600);
         let overlay = gtk::Overlay::builder().child(&wallpaper).build();
 
         let island = shell.embed_island();

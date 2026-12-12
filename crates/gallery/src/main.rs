@@ -20,10 +20,7 @@ fn build(app: &adw::Application) {
     fake::fill(&shell);
 
     let css = gtk::CssProvider::new();
-    css.load_from_string(
-        ".gallery-wallpaper { background: linear-gradient(135deg, #3d5a80, #98c1d9 45%, #ee6c4d); }
-         .gallery-window { border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); }",
-    );
+    css.load_from_string(".gallery-window { border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); }");
     gtk::style_context_add_provider_for_display(
         &gtk::gdk::Display::default().expect("a display"),
         &css,

@@ -2,6 +2,7 @@
 //! settings; the gallery passes fake storage through [`Backend`].
 
 mod accent;
+mod background;
 mod fonts;
 
 use adw::prelude::*;
@@ -172,6 +173,12 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
     // GNOME-style tabs: the switcher sits in the header bar.
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(&page, Some("appearance"), "Appearance", "applications-graphics-symbolic");
+    stack.add_titled_with_icon(
+        &background::page(c, e),
+        Some("background"),
+        "Background",
+        "preferences-desktop-wallpaper-symbolic",
+    );
     stack.add_titled_with_icon(&shell, Some("shell"), "Shell", "view-grid-symbolic");
     stack.add_titled_with_icon(
         &notifications,

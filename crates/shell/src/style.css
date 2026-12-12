@@ -235,3 +235,10 @@ window.shell {
 window.shell.catcher {
   background: rgba(0, 0, 0, 0.01);
 }
+
+/* The background's copy behind the workspaces in niri's overview. Scaled up a
+   little, so the blur does not darken the screen edges. */
+.niri-background.backdrop {
+  filter: blur(40px);
+  transform: scale(1.1);
+}

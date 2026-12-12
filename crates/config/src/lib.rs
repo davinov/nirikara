@@ -10,6 +10,7 @@ pub struct Config {
     pub clock: Clock,
     pub wings: Wings,
     pub appearance: Appearance,
+    pub background: Background,
     pub notifications: Notifications,
     pub commands: Commands,
 }
@@ -35,6 +36,31 @@ pub struct Appearance {
     pub opacity: f64,
     /// Pills touch the screen edge instead of floating near it.
     pub attached: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Background {
+    /// Image file. Empty: the color only.
+    pub image: String,
+    pub fit: Fit,
+    /// Shown around and behind the image, as `#rrggbb`.
+    pub color: String,
+}
+
+/// How the image fills the screen.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Fit {
+    /// Covers the screen; the edges may be cut.
+    #[default]
+    Zoom,
+    /// Whole image, with color bands around it.
+    Fit,
+    /// Fills the screen, out of proportion.
+    Stretch,
+    /// Natural size, smaller only when too big.
+    Center,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -65,6 +91,12 @@ impl Default for Wings {
 impl Default for Appearance {
     fn default() -> Self {
         Self { opacity: 0.6, attached: false }
+    }
+}
+
+impl Default for Background {
+    fn default() -> Self {
+        Self { image: String::new(), fit: Fit::Zoom, color: "#241f31".into() }
     }
 }
 
@@ -132,6 +164,7 @@ mod tests {
     fn roundtrip() {
         let mut c = Config::default();
         c.appearance.opacity = 0.3;
+        c.background = Background { image: "/tmp/a.jxl".into(), fit: Fit::Center, color: "#ff7800".into() };
         let text = toml::to_string_pretty(&c).unwrap();
         assert_eq!(Config::parse(&text).unwrap(), c);
     }

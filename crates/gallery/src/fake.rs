@@ -148,7 +148,15 @@ pub fn tray_items(count: usize) -> Vec<TrayItem> {
         .collect()
 }
 
+/// A GNOME wallpaper for the stage, when one is installed.
+const WALLPAPER: &str = "/usr/share/backgrounds/gnome/adwaita-l.jxl";
+
 pub fn fill(shell: &Shell) {
+    if std::path::Path::new(WALLPAPER).exists() {
+        let mut c = shell.config.get();
+        c.background.image = WALLPAPER.into();
+        shell.config.update(c);
+    }
     let s = &shell.services;
     s.battery.state.set(battery());
     s.audio.state.set(audio());

@@ -84,7 +84,7 @@ Each milestone is usable on its own. We stop and test on niri after each one.
 Order: the gallery first, because it makes the other three easier to build.
 
 8. **Gallery** — a "storybook" for the shell's components. See below. **Done.**
-9. **Background** — the wallpaper.
+9. **Background** — the wallpaper. Done.
 10. **Clipboard manager** — history in an island page.
 11. **Lock screen** — the hardest one, because it is about security.
 12. **Keybindings** — edit the shell's shortcuts in the settings app.
@@ -116,17 +116,18 @@ Work needed in the existing code:
 - The shell crate is now a library plus the binary, and the gallery uses the library.
 - New crate `crates/gallery`. Each story is one line.
 
-### 9. Background
+### 9. Background — done
 
-- One layer surface per output on the `Background` layer, with a `gtk::Picture` (cover fit).
-- The image comes from GNOME's keys `org.gnome.desktop.background picture-uri` and
-  `picture-uri-dark`, like the fonts: GNOME and the shell share the same wallpaper,
-  and it changes with dark style. The settings app gets a picker for both.
-- niri overview: a `layer-rule` with `place-within-backdrop true` shows the wallpaper
-  behind the workspaces in the overview. It goes into `contrib/niri.kdl`.
-- Check: the GNOME wallpapers are `.jxl` files. GTK 4.24 loads images through glycin;
-  we must check that JPEG XL works on this machine.
+- The shell's own `[background]` config: an image, its fit (zoom, fit, stretch, center)
+  and a color. Not GNOME's keys: a generative mode comes next, and needs its own settings.
+- Two layer surfaces per output on the `Background` layer, sharing one texture:
+  niri draws one inside each workspace, and a `layer-rule` with `place-within-backdrop true`
+  puts the other behind the workspaces in the overview (`niri-gtk-shell-backdrop`).
+  The shell blurs that copy itself (CSS `filter: blur`): niri cannot, nothing is behind it.
+- Images load off the main thread. GTK loads the GNOME `.jxl` wallpapers through glycin.
+- Settings app: a Background tab. The gallery stage uses the same background.
 - noctalia draws its own wallpaper. The Conflicts= rule already stops one when the other starts.
+- Next: a generative mode.
 
 ### 10. Clipboard manager
 
