@@ -74,7 +74,7 @@ cargo run -p niri-gtk-shell-gallery
 - `crates/shell/src/style.css` reloads on each save. `GTK_DEBUG=interactive` opens the GTK Inspector.
 - The services run in fake mode: nothing touches your system, so it is safe in your real session.
   The tiles and sliders change the fake data only.
-- No blur and no tray icons: blur needs the compositor, and tray icons need a real app.
+- No blur: only the compositor can blur. Tray icons are fake: their clicks reach no app.
 
 ## Install
 

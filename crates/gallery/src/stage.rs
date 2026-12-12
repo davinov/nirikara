@@ -23,7 +23,7 @@ impl Stage {
             .css_classes(["gallery-wallpaper"])
             .hexpand(true)
             .vexpand(true)
-            .width_request(700)
+            .width_request(660)
             .height_request(600)
             .build();
         let overlay = gtk::Overlay::builder().child(&wallpaper).build();
@@ -36,7 +36,7 @@ impl Stage {
 
         let left = wings::workspaces_pill();
         wings::workspaces::build(shell, &left, Some(fake::OUTPUT.into()));
-        // The fake tray has no items (they need a real app), so this pill stays hidden.
+        // Hidden with no tray icons, like on a real output.
         let right = wings::pill();
         wings::tray::build(shell, &right);
         let r = right.clone();

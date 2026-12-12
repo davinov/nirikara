@@ -52,7 +52,10 @@ pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
 
     let niri = s.niri.state.clone();
     let workspaces = spin("Workspaces", 0.0, 9.0, 1.0, 4.0, move |v| niri.update(fake::workspaces(v as u8)));
-    page.add(&group("Wings", &[workspaces.upcast_ref()]));
+    let tray = s.tray.items.clone();
+    let icons = spin("Tray Icons", 0.0, 5.0, 1.0, 3.0, move |v| tray.set(fake::tray_items(v as usize)));
+    icons.set_subtitle("The first one opens a menu");
+    page.add(&group("Wings", &[workspaces.upcast_ref(), icons.upcast_ref()]));
 
     let config = shell.config.clone();
     let dnd = switch("Do Not Disturb", false, move |on| {

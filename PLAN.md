@@ -103,7 +103,7 @@ A separate app, `niri-gtk-shell-gallery`, like Storybook or GTK's Widget Factory
 - Hot reload: in the gallery, `style.css` is read from the source tree and reloaded
   when it changes. The GTK Inspector (`GTK_DEBUG=interactive`) also works for live CSS edits.
 - No blur: the gallery window is opaque, and only the compositor can blur.
-- No tray icons: they need a real app over D-Bus.
+- Tray icons are fake (theme icons and a sample menu): their clicks reach no app.
 - Later, if useful: render every story to PNG, for screenshot comparisons.
 
 Work needed in the existing code:
