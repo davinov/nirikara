@@ -1,0 +1,225 @@
+//! The dynamic island: one pill per monitor at the top center.
+//! It is a `gtk::Stack` whose size animates between pages, so the pill
+//! seems to grow from the clock into an OSD, a popup or a panel.
+
+mod idle;
+mod osd;
+mod popup;
+
+use crate::layer;
+use crate::panels::{calendar, launcher::Launcher, power::Power, quick_settings::QuickSettings};
+use crate::shell::Shell;
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use niri_shell_services::notifications::Notification;
+use std::cell::Cell;
+use std::rc::{Rc, Weak};
+use std::time::Duration;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Page {
+    Idle,
+    Osd,
+    Popup,
+    QuickSettings,
+    Calendar,
+    Launcher,
+    Power,
+}
+
+impl Page {
+    fn name(self) -> &'static str {
+        match self {
+            Page::Idle => "idle",
+            Page::Osd => "osd",
+            Page::Popup => "popup",
+            Page::QuickSettings => "quick-settings",
+            Page::Calendar => "calendar",
+            Page::Launcher => "launcher",
+            Page::Power => "power",
+        }
+    }
+
+    /// Pages the user works in: they take the keyboard and stay open.
+    fn interactive(self) -> bool {
+        !matches!(self, Page::Idle | Page::Osd | Page::Popup)
+    }
+}
+
+pub struct Island {
+    pub window: gtk::Window,
+    /// Invisible full-screen surface under an open panel: a click on it closes the panel.
+    catcher: gtk::Window,
+    me: Weak<Island>,
+    stack: gtk::Stack,
+    page: Cell<Page>,
+    /// Bumped on every page change, so an old auto-collapse timer does nothing.
+    generation: Cell<u64>,
+    osd: osd::Osd,
+    popup: popup::Popup,
+    quick_settings: Rc<QuickSettings>,
+    launcher: Rc<Launcher>,
+    power: Rc<Power>,
+}
+
+impl Island {
+    pub fn new(shell: &Rc<Shell>, monitor: &gdk::Monitor) -> Rc<Self> {
+        let window = layer::window(&shell.app, monitor, &[Edge::Top]);
+        window.set_exclusive_zone(layer::PILL_HEIGHT);
+
+        let stack = gtk::Stack::builder()
+            .css_classes(["pill", "island"])
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .interpolate_size(true)
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(220)
+            .build();
+        // The surface takes its new size one frame after the content asks
+        // for it. Wrapping in a scrolled window (no scrollbars) lets GTK
+        // allocate less than the minimum for that frame without warnings.
+        let frame = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::External)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
+            .child(&stack)
+            .build();
+        window.set_child(Some(&frame));
+
+        let catcher = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right]);
+        catcher.set_namespace(Some(layer::CATCHER_NAMESPACE));
+        for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+            catcher.set_margin(edge, 0);
+        }
+
+        let this = Rc::new_cyclic(|me: &Weak<Island>| {
+            let osd = osd::Osd::new();
+            let popup = popup::Popup::new(shell.services.notifications.clone());
+            let quick_settings = QuickSettings::new(shell, me.clone());
+            let launcher = Launcher::new(me.clone());
+            let power = Power::new(shell, me.clone());
+            stack.add_named(&idle::build(shell, me.clone()), Some(Page::Idle.name()));
+            stack.add_named(&osd.root, Some(Page::Osd.name()));
+            stack.add_named(&popup.root, Some(Page::Popup.name()));
+            stack.add_named(&quick_settings.root, Some(Page::QuickSettings.name()));
+            stack.add_named(&calendar::build(shell), Some(Page::Calendar.name()));
+            stack.add_named(&launcher.root, Some(Page::Launcher.name()));
+            stack.add_named(&power.root, Some(Page::Power.name()));
+            Island {
+                window: window.clone(),
+                catcher: catcher.clone(),
+                me: me.clone(),
+                stack: stack.clone(),
+                page: Cell::new(Page::Idle),
+                generation: Cell::new(0),
+                osd,
+                popup,
+                quick_settings,
+                launcher,
+                power,
+            }
+        });
+        stack.set_visible_child_name(Page::Idle.name());
+
+        let keys = gtk::EventControllerKey::new();
+        let weak = this.me.clone();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gdk::Key::Escape
+                && let Some(this) = weak.upgrade()
+            {
+                this.collapse();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        window.add_controller(keys);
+
+        let click = gtk::GestureClick::new();
+        let weak = this.me.clone();
+        click.connect_pressed(move |_, _, _, _| {
+            if let Some(this) = weak.upgrade() {
+                this.collapse();
+            }
+        });
+        catcher.add_controller(click);
+        this
+    }
+
+    pub fn show(&self, page: Page) {
+        self.generation.set(self.generation.get() + 1);
+        self.page.set(page);
+        match page {
+            Page::QuickSettings => self.quick_settings.reset(),
+            Page::Launcher => self.launcher.reset(),
+            Page::Power => self.power.reset(),
+            _ => {}
+        }
+        self.stack.set_visible_child_name(page.name());
+        if page.interactive() {
+            // Above the catcher (top layer), and owner of the keyboard.
+            self.window.set_layer(Layer::Overlay);
+            self.window.set_keyboard_mode(KeyboardMode::Exclusive);
+            self.catcher.set_visible(true);
+            if page == Page::Launcher {
+                self.launcher.focus();
+            }
+        } else {
+            self.catcher.set_visible(false);
+            self.window.set_keyboard_mode(KeyboardMode::None);
+            self.window.set_layer(Layer::Top);
+        }
+    }
+
+    pub fn collapse(&self) {
+        self.show(Page::Idle);
+    }
+
+    pub fn toggle(&self, page: Page) {
+        if self.page.get() == page {
+            self.collapse();
+        } else {
+            self.show(page);
+        }
+    }
+
+    /// Collapses after `ms`, unless the page changed in the meantime.
+    fn collapse_later(&self, ms: u32) {
+        let generation = self.generation.get();
+        let weak = self.me.clone();
+        glib::timeout_add_local_once(Duration::from_millis(ms.into()), move || {
+            if let Some(this) = weak.upgrade().filter(|t| t.generation.get() == generation) {
+                this.collapse();
+            }
+        });
+    }
+
+    /// Volume or brightness feedback. Never covers a popup or a panel.
+    pub fn flash_osd(&self, icon: &str, level: f64) {
+        if !matches!(self.page.get(), Page::Idle | Page::Osd) {
+            return;
+        }
+        self.osd.set(icon, level);
+        self.show(Page::Osd);
+        self.collapse_later(1500);
+    }
+
+    /// `timeout_ms` 0 keeps the popup until the user acts on it.
+    pub fn show_popup(&self, n: &Notification, timeout_ms: u32) {
+        if self.page.get().interactive() {
+            return;
+        }
+        self.popup.set(n);
+        self.show(Page::Popup);
+        if timeout_ms > 0 {
+            self.collapse_later(timeout_ms);
+        }
+    }
+
+    pub fn hide_popup(&self) {
+        if self.page.get() == Page::Popup {
+            self.collapse();
+        }
+    }
+}

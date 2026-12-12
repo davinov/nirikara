@@ -1,0 +1,72 @@
+//! A GNOME quick-settings tile: a toggle pill with an optional arrow
+//! that opens a sub-page.
+
+use gtk::prelude::*;
+
+#[derive(Clone)]
+pub struct Tile {
+    pub root: gtk::Box,
+    button: gtk::Button,
+    icon: gtk::Image,
+    subtitle: gtk::Label,
+    arrow: Option<gtk::Button>,
+}
+
+impl Tile {
+    pub fn new(icon: &str, title: &str, with_arrow: bool) -> Self {
+        let icon = gtk::Image::from_icon_name(icon);
+        let title = gtk::Label::builder().label(title).xalign(0.0).css_classes(["heading"]).build();
+        let subtitle = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["subtitle"])
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(12)
+            .visible(false)
+            .build();
+        let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).build();
+        texts.append(&title);
+        texts.append(&subtitle);
+        let content = gtk::Box::builder().spacing(10).build();
+        content.append(&icon);
+        content.append(&texts);
+        let button = gtk::Button::builder().child(&content).hexpand(true).build();
+        let root = gtk::Box::builder().css_classes(["tile"]).hexpand(true).build();
+        root.append(&button);
+        let arrow = with_arrow.then(|| {
+            let a = gtk::Button::from_icon_name("go-next-symbolic");
+            root.append(&a);
+            a
+        });
+        Self { root, button, icon, subtitle, arrow }
+    }
+
+    pub fn set(&self, active: bool, subtitle: &str) {
+        if active {
+            self.root.add_css_class("active");
+        } else {
+            self.root.remove_css_class("active");
+        }
+        self.subtitle.set_label(subtitle);
+        self.subtitle.set_visible(!subtitle.is_empty());
+    }
+
+    pub fn set_icon(&self, icon: &str) {
+        self.icon.set_icon_name(Some(icon));
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.root.has_css_class("active")
+    }
+
+    /// `f` gets the state the user asks for (the opposite of the current one).
+    pub fn on_toggle(&self, f: impl Fn(bool) + 'static) {
+        let me = self.clone();
+        self.button.connect_clicked(move |_| f(!me.is_active()));
+    }
+
+    pub fn on_arrow(&self, f: impl Fn() + 'static) {
+        if let Some(a) = &self.arrow {
+            a.connect_clicked(move |_| f());
+        }
+    }
+}
