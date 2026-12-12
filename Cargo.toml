@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
+gtk4-layer-shell = { version = "0.9", features = ["v1_3"] }
+niri-ipc = "26.4"
+system-tray = "0.8"
+tokio = { version = "1", features = ["rt", "macros", "sync"] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+async-channel = "2"
+niri-shell-config = { path = "crates/config" }
+niri-shell-services = { path = "crates/services" }
