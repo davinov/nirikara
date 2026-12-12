@@ -2,7 +2,7 @@
 
 mod icons;
 pub mod island;
-mod layer;
+pub mod layer;
 mod panels;
 pub mod shell;
 pub mod style;

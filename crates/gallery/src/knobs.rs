@@ -48,7 +48,16 @@ pub fn panel(shell: &Rc<Shell>) -> gtk::Widget {
         config.update(c);
     });
     opacity.set_digits(2);
-    page.add(&group("Appearance", &[dark.upcast_ref(), opacity.upcast_ref()]));
+    let config = shell.config.clone();
+    let attached = switch("Attached to Screen Edges", config.get().appearance.attached, move |on| {
+        let mut c = config.get();
+        c.appearance.attached = on;
+        config.update(c);
+    });
+    // Follow the settings window too.
+    let row = attached.clone();
+    shell.config.subscribe(move |c| row.set_active(c.appearance.attached));
+    page.add(&group("Appearance", &[dark.upcast_ref(), opacity.upcast_ref(), attached.upcast_ref()]));
 
     let niri = s.niri.state.clone();
     let workspaces = spin("Workspaces", 0.0, 9.0, 1.0, 4.0, move |v| niri.update(fake::workspaces(v as u8)));

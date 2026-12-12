@@ -30,6 +30,19 @@ impl Shell {
         std::mem::forget(app.hold()); // keep running even with no monitor
         let this = Self::create(app, Config::load());
         this.watch_config_file();
+        // Namespace and margins are set when a layer window is created, so recreate them.
+        let weak = Rc::downgrade(&this);
+        let attached = Cell::new(this.config.get().appearance.attached);
+        this.config.subscribe(move |c| {
+            if attached.replace(c.appearance.attached) != c.appearance.attached {
+                let weak = weak.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(this) = weak.upgrade() {
+                        this.rebuild_outputs();
+                    }
+                });
+            }
+        });
 
         let monitors = gdk::Display::default().expect("a display").monitors();
         let weak = Rc::downgrade(&this);

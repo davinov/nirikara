@@ -4,7 +4,7 @@
 pub mod tray;
 pub mod workspaces;
 
-use crate::layer;
+use crate::layer::{self, Side};
 use crate::shell::Shell;
 use gtk::gdk;
 use gtk::prelude::*;
@@ -25,12 +25,15 @@ pub fn workspaces_pill() -> gtk::Box {
 
 pub fn left(shell: &Rc<Shell>, monitor: &gdk::Monitor, connector: Option<String>) -> gtk::Window {
     // Anchored to the left edge only: layer shell centers it vertically.
-    let window = layer::window(&shell.app, monitor, &[Edge::Left]);
+    let attached = shell.config.get().appearance.attached;
+    let window = layer::window(&shell.app, monitor, &[Edge::Left], attached);
     // Windows stay clear of the pill.
     window.auto_exclusive_zone_enable();
     let root = workspaces_pill();
     let has_workspaces = workspaces::build(shell, &root, connector);
-    window.set_child(Some(&root));
+    let wrapper = layer::with_ears(&root, Side::Left);
+    layer::set_attached(&wrapper, Side::Left, attached);
+    window.set_child(Some(&wrapper));
     // Hidden when disabled in the config or when niri gives no workspaces.
     // Weak: a strong ref would show the window again after a rebuild destroyed it.
     let w = window.downgrade();
@@ -47,10 +50,14 @@ pub fn left(shell: &Rc<Shell>, monitor: &gdk::Monitor, connector: Option<String>
 }
 
 pub fn right(shell: &Rc<Shell>, monitor: &gdk::Monitor) -> gtk::Window {
-    let window = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Right]);
+    let attached = shell.config.get().appearance.attached;
+    let window = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Right], attached);
     let root = pill();
     tray::build(shell, &root);
-    window.set_child(Some(&root));
+    // In the top-right corner: attached, it touches both edges.
+    let wrapper = layer::with_ears(&root, Side::TopRight);
+    layer::set_attached(&wrapper, Side::TopRight, attached);
+    window.set_child(Some(&wrapper));
     // Hidden when disabled in the config or when no app has a tray icon.
     let w = window.downgrade();
     let items = shell.services.tray.items.clone();

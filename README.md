@@ -10,6 +10,12 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   notification list, the app launcher and the power menu.
 - **Left wing**: workspaces of this monitor, as a vertical pill on the left edge, like niri's vertical list.
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
+- **Floating or attached**: the pills float near the screen edges, or touch them
+  ("Attached to Screen Edges" in the settings); the tray then sits in the top-right
+  corner. Attached pills need the niri rules for `niri-gtk-shell-top`, `-left` and
+  `-top-right` from `contrib/niri.kdl`, or their blur keeps round corners.
+  Attached pills curve into the edge. niri blurs the whole surface, so a light blur
+  haze shows in those curves. Set `blur false` in those three rules for clean curves.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every
   GTK app. These are the GNOME settings, so GNOME and the shell share them.

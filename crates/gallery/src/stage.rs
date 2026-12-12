@@ -4,6 +4,7 @@
 use crate::fake;
 use gtk::prelude::*;
 use niri_gtk_shell::island::Island;
+use niri_gtk_shell::layer::{self, Side};
 use niri_gtk_shell::shell::Shell;
 use niri_gtk_shell::wings;
 use std::cell::RefCell;
@@ -34,25 +35,41 @@ impl Stage {
         island.root.set_margin_top(6);
         overlay.add_overlay(&island.root);
 
-        let left = wings::workspaces_pill();
-        wings::workspaces::build(shell, &left, Some(fake::OUTPUT.into()));
+        let pill = wings::workspaces_pill();
+        wings::workspaces::build(shell, &pill, Some(fake::OUTPUT.into()));
+        let left = layer::with_ears(&pill, Side::Left);
         // Hidden with no tray icons, like on a real output.
-        let right = wings::pill();
-        wings::tray::build(shell, &right);
+        let pill = wings::pill();
+        wings::tray::build(shell, &pill);
+        let right = layer::with_ears(&pill, Side::TopRight);
         let r = right.clone();
         shell.services.tray.items.subscribe(move |items| r.set_visible(!items.is_empty()));
         // Same places as on a real output: workspaces centered on the left edge,
         // tray in the top-right corner.
         for (pill, halign, valign) in
-            [(left, gtk::Align::Start, gtk::Align::Center), (right, gtk::Align::End, gtk::Align::Start)]
+            [(&left, gtk::Align::Start, gtk::Align::Center), (&right, gtk::Align::End, gtk::Align::Start)]
         {
             pill.set_halign(halign);
             pill.set_valign(valign);
             pill.set_margin_top(6);
             pill.set_margin_start(8);
             pill.set_margin_end(8);
-            overlay.add_overlay(&pill);
+            overlay.add_overlay(pill);
         }
+        // Like the real shell: attached pills lose their margin and corners on that edge.
+        let (i, l, r) = (island.root.clone(), left.clone(), right.clone());
+        let island_ref = island.clone();
+        shell.config.subscribe(move |c| {
+            let on = c.appearance.attached;
+            let gap = if on { 0 } else { 6 };
+            i.set_margin_top(gap);
+            r.set_margin_top(gap);
+            l.set_margin_start(if on { 0 } else { 8 });
+            r.set_margin_end(if on { 0 } else { 8 });
+            island_ref.set_attached(on);
+            layer::set_attached(&r, Side::TopRight, on);
+            layer::set_attached(&l, Side::Left, on);
+        });
         Rc::new(Stage { shell: shell.clone(), island, overlay, window: RefCell::new(None) })
     }
 

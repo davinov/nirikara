@@ -10,6 +10,44 @@ window.shell {
   box-shadow: inset 0 0 0 1px alpha(currentColor, 0.08);
 }
 
+/* Attached: square corners on the screen edge, and concave "ears" that curve
+   the pill into the edge. Keep the radius in sync with the niri rules. */
+.ears.attached-top .pill.island,
+.ears.attached-top > .pill.wing {
+  border-radius: 0 0 16px 16px;
+  /* The inner border would draw a line between the pill and its ears. */
+  box-shadow: none;
+}
+.ears.attached-left > .pill.wing {
+  border-radius: 0 16px 16px 0;
+  box-shadow: none;
+}
+.ears.attached-top-right > .pill.wing {
+  border-radius: 0 0 0 16px;
+  box-shadow: none;
+}
+.ears.attached-top > .ear,
+.ears.attached-left > .ear,
+.ears.attached-top-right > .ear {
+  min-width: 16px;
+  min-height: 16px;
+}
+/* The ear is filled outside a circle centered on its corner away from the edge. */
+.ears.attached-top > .ear-start,
+.ears.attached-top-right > .ear-start,
+.ears.attached-top-right > .ear-end {
+  background: radial-gradient(circle at 0% 100%, transparent 15.5px, var(--pill-bg-color) 16.5px);
+}
+.ears.attached-top > .ear-end {
+  background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--pill-bg-color) 16.5px);
+}
+.ears.attached-left > .ear-start {
+  background: radial-gradient(circle at 100% 0%, transparent 15.5px, var(--pill-bg-color) 16.5px);
+}
+.ears.attached-left > .ear-end {
+  background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--pill-bg-color) 16.5px);
+}
+
 .island-page {
   padding: 0 14px;
 }

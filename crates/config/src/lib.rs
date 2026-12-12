@@ -33,6 +33,8 @@ pub struct Wings {
 pub struct Appearance {
     /// Background opacity of the pills, 0.0 to 1.0. Lower shows more blur.
     pub opacity: f64,
+    /// Pills touch the screen edge instead of floating near it.
+    pub attached: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -62,7 +64,7 @@ impl Default for Wings {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { opacity: 0.6 }
+        Self { opacity: 0.6, attached: false }
     }
 }
 

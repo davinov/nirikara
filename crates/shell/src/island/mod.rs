@@ -75,10 +75,11 @@ pub struct Island {
 impl Island {
     /// An island on `monitor`, in its own layer window.
     pub fn new(shell: &Rc<Shell>, monitor: &gdk::Monitor) -> Rc<Self> {
-        let window = layer::window(&shell.app, monitor, &[Edge::Top]);
+        let attached = shell.config.get().appearance.attached;
+        let window = layer::window(&shell.app, monitor, &[Edge::Top], attached);
         window.set_exclusive_zone(layer::PILL_HEIGHT);
 
-        let catcher = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right]);
+        let catcher = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right], false);
         catcher.set_namespace(Some(layer::CATCHER_NAMESPACE));
         // Resizable, so it takes the full output size niri gives it.
         catcher.set_resizable(true);
@@ -89,6 +90,7 @@ impl Island {
 
         let this = Self::build(shell, Some(Surface { window: window.clone(), catcher: catcher.clone() }));
         window.set_child(Some(&this.root));
+        this.set_attached(attached);
 
         // Capture phase: the launcher's search entry would eat Escape otherwise.
         let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
@@ -116,6 +118,11 @@ impl Island {
         area.add_controller(click);
         catcher.set_child(Some(&area));
         this
+    }
+
+    /// Squares the top corners, for an island that touches the top edge.
+    pub fn set_attached(&self, attached: bool) {
+        layer::set_attached(&self.root, layer::Side::Top, attached);
     }
 
     /// An island with no window: put [`Island::root`] in any container.
@@ -157,7 +164,7 @@ impl Island {
             stack.add_named(&launcher.root, Some(Page::Launcher.name()));
             stack.add_named(&power.root, Some(Page::Power.name()));
             Island {
-                root: frame.upcast(),
+                root: layer::with_ears(&frame, layer::Side::Top),
                 surface,
                 me: me.clone(),
                 stack: stack.clone(),

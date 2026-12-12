@@ -122,6 +122,10 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
     opacity.set_subtitle("Lower values show more of the blur");
     opacity.set_digits(2);
     appearance.push(opacity.upcast());
+    let attached =
+        switch_row("Attached to Screen Edges", c.appearance.attached, set(e, |c, on: bool| c.appearance.attached = on));
+    attached.set_subtitle("The island and wings touch the edge instead of floating");
+    appearance.push(attached.upcast());
     let refs: Vec<&gtk::Widget> = appearance.iter().collect();
     page.add(&group("Appearance", None, &refs));
     if let Some(gs) = &gnome {

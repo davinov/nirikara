@@ -44,7 +44,8 @@ impl Style {
     pub fn set_opacity(&self, opacity: f64) {
         let pct = (opacity.clamp(0.0, 1.0) * 100.0).round();
         self.dynamic.load_from_string(&format!(
-            ".pill {{ background-color: color-mix(in srgb, var(--window-bg-color) {pct}%, transparent); }}"
+            ":root {{ --pill-bg-color: color-mix(in srgb, var(--window-bg-color) {pct}%, transparent); }}
+             .pill {{ background-color: var(--pill-bg-color); }}"
         ));
     }
 }
