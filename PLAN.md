@@ -78,10 +78,110 @@ Each milestone is usable on its own. We stop and test on niri after each one.
   we animate the content and keep a fixed exclusive zone.
 - Multi-monitor: one island per output, follow hotplug via `gdk::Display` monitors.
 
+## Next milestones (planned 2026-12-12)
+
+Order: the gallery first, because it makes the other three easier to build.
+
+8. **Gallery** — a "storybook" for the shell's components. See below.
+9. **Background** — the wallpaper.
+10. **Clipboard manager** — history in an island page.
+11. **Lock screen** — the hardest one, because it is about security.
+12. **Keybindings** — edit the shell's shortcuts in the settings app.
+
+### 8. Gallery
+
+A separate app, `niri-gtk-shell-gallery`, like Storybook or GTK's Widget Factory.
+
+- Sidebar: one entry ("story") per component: island idle, OSD, notification popup,
+  quick settings, Wi-Fi / Bluetooth / VPN pages, calendar, launcher, power menu,
+  workspaces wing, tray wing, and later the lock screen and clipboard.
+- Center: the component in a normal window, on a sample wallpaper, with the shell CSS.
+- Right side: "knobs" that change the fake data: battery level and charging, volume
+  and mute, Wi-Fi list, a button to send a fake notification, light/dark (for this
+  window only, through `adw::StyleManager`, not the system setting).
+- Hot reload: in the gallery, `style.css` is read from the source tree and reloaded
+  when it changes. The GTK Inspector (`GTK_DEBUG=interactive`) also works for live CSS edits.
+- Blur: a niri `window-rule` on the gallery's app ID gives the same blur as the shell.
+- Later, if useful: render every story to PNG, for screenshot comparisons.
+
+Work needed in the existing code:
+- `Services::fake()`: every service gets a fake mode. Its state is a sample value,
+  and its setters only update the `Observable` (no `wpctl`, no D-Bus).
+  The state already lives in `Observable`s, so this is mostly constructors.
+- Components take a small context (services, config, actions) instead of `&Rc<Shell>`,
+  which also creates the layer windows. The `Shell` keeps the per-output work.
+- New crate `crates/gallery`. Each story is one small function.
+
+### 9. Background
+
+- One layer surface per output on the `Background` layer, with a `gtk::Picture` (cover fit).
+- The image comes from GNOME's keys `org.gnome.desktop.background picture-uri` and
+  `picture-uri-dark`, like the fonts: GNOME and the shell share the same wallpaper,
+  and it changes with dark style. The settings app gets a picker for both.
+- niri overview: a `layer-rule` with `place-within-backdrop true` shows the wallpaper
+  behind the workspaces in the overview. It goes into `contrib/niri.kdl`.
+- Check: the GNOME wallpapers are `.jxl` files. GTK 4.24 loads images through glycin;
+  we must check that JPEG XL works on this machine.
+- noctalia draws its own wallpaper. The Conflicts= rule already stops one when the other starts.
+
+### 10. Clipboard manager
+
+- Watch: `wl-paste --watch` (niri supports the data-control protocol, `wl-clipboard` is installed).
+  On each change, read the list of types, then the text or the image.
+- History: the last 50 entries (text and images), newest first, no duplicates.
+- Skip entries marked as secret by password managers (`x-kde-passwordManagerHint` type).
+- New island page, `clipboard` action (bind it to Mod+V): a search field and the list,
+  like the launcher. Enter puts the entry back with `wl-copy`. Delete removes it. A button clears all.
+- Persistence: in memory only at first. On disk (`~/.cache/niri-gtk-shell/`) only if you want it:
+  see the open questions.
+
+### 11. Lock screen
+
+- Protocol: `ext-session-lock-v1` (niri supports it) through the `gtk4-session-lock` crate.
+  The system library is already installed with `gtk4-layer-shell` 1.3.
+  With this protocol niri keeps the screen locked even if our process crashes.
+- Its own binary, `niri-gtk-shell-lock`, not inside the shell. A bug in the shell
+  then cannot unlock the session, and the lock can be tested alone.
+- Password check: PAM, through a small crate (`pam-client`), with a `niri-gtk-shell`
+  PAM service file in `contrib/` (`auth include login`, like swaylock).
+- UI, GNOME style: the blurred wallpaper, the clock, the date, then a password field
+  after a key press. Battery and notification count, but no notification content.
+- When it locks:
+  - `loginctl lock-session` and the island's lock button: the shell listens to logind's
+    `Lock` signal and starts the lock binary. `commands.lock` then defaults to it.
+  - Before sleep: a logind delay inhibitor, so the screen is locked before suspend.
+  - After idle time: `ext-idle-notify-v1` (niri supports it). A setting for the delay,
+    and another one to turn off the screen (`niri msg action power-off-monitors`).
+- Not covered: fingerprint and smart cards (PAM can do it later).
+
+### 12. Keybindings
+
+niri reads the keybinds, not the shell. So the settings app writes them in a niri file.
+
+- The settings app owns one file: `~/.config/niri/niri-gtk-shell.kdl`, with a `binds {}` block.
+  You add `include "niri-gtk-shell.kdl"` once at the end of your `config.kdl`.
+  niri watches its config files and reloads them, so a change applies at once.
+  (Tested: niri 26.04 accepts `include`, and binds from both files merge.)
+- New "Keyboard" tab in the settings app, like GNOME's "Keyboard Shortcuts":
+  one row per shell action (launcher, quick settings, calendar, power menu, clipboard, lock).
+  Click a row, press the new keys, done. A button clears a shortcut.
+- Binds call `gapplication action dev.nirigtk.Shell <action>` (about 10 ms).
+- Conflicts: the settings app shows a warning when the keys are already bound in `config.kdl`.
+- The file is written on each change, then `niri validate` checks it. If niri refuses it,
+  the old file is restored and the settings app shows the error.
+- Not planned: editing all of niri's binds (focus, move, workspaces). They stay in `config.kdl`.
+
+## Open questions
+
+- Clipboard history on disk, so it survives a restart? It can hold secrets that password
+  managers do not mark. Default proposal: memory only.
+- Lock screen idle delay: proposal 5 minutes, then screens off after 30 more seconds.
+- Gallery: build it first (proposal), or after the three features?
+- Keybindings: only the shell's actions (proposal), or all niri binds too?
+
 ## Out of scope for now
 
-Wallpaper, lock screen, clipboard history, media player controls, desktop widgets,
-calendar events. We can add them after milestone 7.
+Media player controls, desktop widgets, calendar events.
 
 ## Decisions
 
