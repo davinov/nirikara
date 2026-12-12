@@ -135,6 +135,7 @@ fn main_page(shell: &Rc<Shell>, stack: &gtk::Stack, island: Weak<Island>) -> gtk
     svc.network.state.subscribe({
         let wifi = wifi.clone();
         move |s| {
+            wifi.root.set_visible(s.wifi_device);
             let connected = s.access_points.iter().find(|a| a.active);
             wifi.set(s.wifi_enabled, connected.map_or("", |a| a.ssid.as_str()));
             wifi.set_icon(match connected {
@@ -152,7 +153,7 @@ fn main_page(shell: &Rc<Shell>, stack: &gtk::Stack, island: Weak<Island>) -> gtk
     svc.bluetooth.state.subscribe({
         let bt = bt.clone();
         move |s| {
-            bt.root.set_sensitive(s.available);
+            bt.root.set_visible(s.available);
             let connected: Vec<_> = s.devices.iter().filter(|d| d.connected).collect();
             let sub = match connected.len() {
                 0 => String::new(),

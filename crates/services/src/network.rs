@@ -36,6 +36,8 @@ pub struct Vpn {
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct NetworkState {
+    /// A Wi-Fi adapter exists.
+    pub wifi_device: bool,
     pub wifi_enabled: bool,
     pub primary: Primary,
     pub access_points: Vec<AccessPoint>,
@@ -114,7 +116,8 @@ fn parse(radio: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
         .map(|c| Vpn { name: c[0].clone(), active: c[2] == "yes" })
         .collect();
 
-    NetworkState { wifi_enabled: radio.trim() == "enabled", primary, access_points, vpns }
+    let wifi_device = rows(devices).any(|f| f.first().is_some_and(|k| k == "wifi"));
+    NetworkState { wifi_device, wifi_enabled: radio.trim() == "enabled", primary, access_points, vpns }
 }
 
 impl Network {
@@ -226,7 +229,7 @@ mod tests {
             "*:Home:70:WPA2\n:Home:90:WPA2\n:Cafe:40:\n::30:WPA2\n",
             "Home:802-11-wireless:yes\nwork:vpn:no\nwg0:wireguard:yes\n",
         );
-        assert!(s.wifi_enabled);
+        assert!(s.wifi_device && s.wifi_enabled);
         assert_eq!(s.primary, Primary::Wifi { ssid: "Home".into(), signal: 70 });
         assert_eq!(s.access_points.len(), 2);
         assert!(s.access_points[0].active && s.access_points[0].known);

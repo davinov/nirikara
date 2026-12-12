@@ -26,6 +26,7 @@ pub fn network(s: &NetworkState) -> &'static str {
     match &s.primary {
         Primary::Wired => "network-wired-symbolic",
         Primary::Wifi { signal, .. } => wifi_signal(*signal),
+        Primary::None if !s.wifi_device => "network-offline-symbolic",
         Primary::None if s.wifi_enabled => "network-wireless-offline-symbolic",
         Primary::None => "network-wireless-disabled-symbolic",
     }

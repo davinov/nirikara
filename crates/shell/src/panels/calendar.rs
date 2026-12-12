@@ -72,7 +72,8 @@ pub fn build(shell: &Rc<Shell>) -> gtk::Widget {
     header.append(&date);
     let today = gtk::Button::builder().child(&header).css_classes(["flat", "today-button"]).build();
     let calendar = gtk::Calendar::new();
-    let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Start).build();
+    let right =
+        gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Start).build();
     right.append(&today);
     right.append(&calendar);
 
