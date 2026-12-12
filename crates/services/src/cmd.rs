@@ -1,0 +1,47 @@
+//! Run external commands without blocking the main loop.
+
+use gtk::gio;
+use gtk::prelude::*;
+
+/// Runs a command and returns its stdout. Fails on a non-zero exit.
+pub async fn run(args: &[&str]) -> Result<String, String> {
+    let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
+    let proc = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE)
+        .map_err(|e| format!("{}: {e}", args[0]))?;
+    let (out, err) = proc.communicate_utf8_future(None).await.map_err(|e| e.to_string())?;
+    if proc.is_successful() {
+        Ok(out.map(|s| s.to_string()).unwrap_or_default())
+    } else {
+        Err(err.map(|s| s.trim().to_string()).unwrap_or_default())
+    }
+}
+
+/// Fire and forget: runs the command and logs a failure.
+pub fn spawn(args: &[&str]) {
+    let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+    gtk::glib::spawn_future_local(async move {
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        if let Err(e) = run(&refs).await {
+            eprintln!("{}: {e}", args.join(" "));
+        }
+    });
+}
+
+/// Calls `on_line` for each line the command prints, until it exits.
+pub fn watch_lines(args: &[&str], on_line: impl Fn(&str) + 'static) {
+    let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
+    let proc = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE) {
+        Ok(p) => p,
+        Err(e) => return eprintln!("{}: {e}", args[0]),
+    };
+    let stdout = gio::DataInputStream::new(&proc.stdout_pipe().expect("stdout is piped"));
+    gtk::glib::spawn_future_local(async move {
+        let _proc = proc; // keep the child alive with the reader
+        while let Ok(line) = stdout.read_line_utf8_future(gtk::glib::Priority::DEFAULT).await {
+            match line {
+                Some(line) => on_line(&line),
+                None => break,
+            }
+        }
+    });
+}

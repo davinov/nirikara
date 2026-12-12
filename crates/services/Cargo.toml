@@ -1,0 +1,11 @@
+[package]
+name = "niri-shell-services"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gtk.workspace = true
+niri-ipc.workspace = true
+system-tray.workspace = true
+tokio.workspace = true
+async-channel.workspace = true
