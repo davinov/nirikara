@@ -16,7 +16,8 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use locker::Locker;
 use niri_shell_core::prefs::Prefs;
-use niri_shell_core::{Module, Registry, Shell, dbus};
+use niri_shell_core::widgets::tile::Tile;
+use niri_shell_core::{Module, Observable, Registry, Shell, dbus};
 use std::cell::RefCell;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
@@ -27,7 +28,18 @@ pub const MODULE: Module = Module { id: "lock", title: "Screen Lock", start, pre
 const LOCK: usize = 0;
 const SCREENS_OFF: usize = 1;
 
-fn start(shell: &Rc<Shell>, _: &mut Registry) {
+fn start(shell: &Rc<Shell>, reg: &mut Registry) {
+    // Like GNOME's Caffeine: pauses the idle lock and screens off until turned off. Not saved.
+    let awake = Rc::new(Observable::new(false));
+    let a = awake.clone();
+    reg.quick_tile(move |_| {
+        let tile = Tile::new("preferences-desktop-screensaver-symbolic", "Keep Awake", false);
+        let a2 = a.clone();
+        tile.on_toggle(move |on| a2.update(on));
+        let t = tile.clone();
+        a.subscribe(move |&on| t.set(on, if on { "No auto lock" } else { "" }));
+        tile.root.upcast()
+    });
     if niri_shell_core::is_fake() {
         return;
     }
@@ -41,7 +53,20 @@ fn start(shell: &Rc<Shell>, _: &mut Registry) {
         Ok(idle) => idle,
         Err(e) => return eprintln!("idle: {e}"),
     };
-    shell.config.subscribe(move |c| idle.set(&[c.idle.lock_after, c.idle.screens_off_after]));
+    let idle = Rc::new(idle);
+    let apply = {
+        let (config, awake, idle) = (shell.config.clone(), awake.clone(), idle.clone());
+        move || match awake.get() {
+            true => idle.set(&[]),
+            false => {
+                let c = config.get().idle;
+                idle.set(&[c.lock_after, c.screens_off_after]);
+            }
+        }
+    };
+    let ap = apply.clone();
+    shell.config.subscribe(move |_| ap());
+    awake.subscribe(move |_| apply());
     let shell = Rc::downgrade(shell);
     glib::spawn_future_local(async move {
         while let Ok((timer, is_idle)) = rx.recv().await {
