@@ -13,6 +13,9 @@ const PRESETS: &[(&str, &[&str])] = &[
     ("Amber Dark", &["#c64fcf", "#d51a25", "#2a3fb5", "#6a2ca0", "#2f6ee0"]),
     ("Lagoon", &["#0b3d91", "#1f7a8c", "#4fd1c5", "#2b6cb0", "#9be7ff"]),
     ("Moss", &["#1b4332", "#2d6a4f", "#95d5b2", "#40916c", "#e9c46a"]),
+    // Dark blues, like GNOME's default dark wallpapers.
+    ("Night", &["#0b1a3a", "#1a5fb4", "#12305f", "#3584e4", "#241f31"]),
+    ("Indigo", &["#2e1a6b", "#5b3fd6", "#8f5bd8", "#3a2a9e", "#c061cb"]),
 ];
 const MIN_COLORS: usize = 2;
 const MAX_COLORS: usize = 6;
