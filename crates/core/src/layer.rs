@@ -207,29 +207,28 @@ impl Side {
 }
 
 /// `glass` with two small "ears". When attached, they curve the glass pane into the
-/// screen edges of `side` (concave corners); otherwise they take no space.
+/// screen edges of `side` (concave corners); otherwise they take no space. The
+/// top-right corner has one ear, into the top edge: one row tall, it reads as a
+/// piece of the top bar, so it meets the right edge with a square corner.
 pub fn with_ears(glass: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
     let grid = gtk::Grid::builder().css_classes(["ears", &format!("ears-{}", side.name())]).build();
     let start = ear(side, "ear-start");
     let end = ear(side, "ear-end");
     // (column, row) of the glass pane and the ear after it.
     let ((pc, pr), (ec, er)) = match side {
-        Side::Top | Side::Bottom => ((1, 0), (2, 0)),
+        Side::Top | Side::Bottom | Side::TopRight => ((1, 0), (2, 0)),
         Side::Left => ((0, 1), (0, 2)),
-        Side::TopRight => ((1, 0), (1, 1)),
     };
     match side {
-        Side::Top => [&start, &end].iter().for_each(|e| e.set_valign(gtk::Align::Start)),
+        Side::Top | Side::TopRight => [&start, &end].iter().for_each(|e| e.set_valign(gtk::Align::Start)),
         Side::Bottom => [&start, &end].iter().for_each(|e| e.set_valign(gtk::Align::End)),
         Side::Left => [&start, &end].iter().for_each(|e| e.set_halign(gtk::Align::Start)),
-        Side::TopRight => {
-            start.set_valign(gtk::Align::Start);
-            end.set_halign(gtk::Align::End);
-        }
     }
     grid.attach(&start, 0, 0, 1, 1);
     grid.attach(glass, pc, pr, 1, 1);
-    grid.attach(&end, ec, er, 1, 1);
+    if side != Side::TopRight {
+        grid.attach(&end, ec, er, 1, 1);
+    }
     grid.upcast()
 }
 
@@ -237,11 +236,10 @@ pub fn with_ears(glass: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
 const EAR: usize = 16;
 
 /// Each ear's cut circle: its center, at a corner of the ear (0 or 16 on each axis).
-const EAR_CIRCLES: [(Side, &str, (f64, f64)); 8] = [
+const EAR_CIRCLES: [(Side, &str, (f64, f64)); 7] = [
     (Side::Top, "ear-start", (0.0, 16.0)),
     (Side::Top, "ear-end", (16.0, 16.0)),
     (Side::TopRight, "ear-start", (0.0, 16.0)),
-    (Side::TopRight, "ear-end", (0.0, 16.0)),
     (Side::Left, "ear-start", (16.0, 0.0)),
     (Side::Left, "ear-end", (16.0, 16.0)),
     (Side::Bottom, "ear-start", (0.0, 0.0)),

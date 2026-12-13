@@ -44,8 +44,8 @@ window.shell {
   background-image: linear-gradient(to bottom, alpha(white, 0.07), transparent 50%);
   box-shadow: inset 0 1px alpha(white, 0.14);
 }
-/* Its ears are on two sides (left at the top, below at the right): the light
-   comes from the one free corner, and fades out before it reaches either ear. */
+/* One ear, on its left: the light comes from the free bottom-left corner, and
+   fades out before it reaches the ear. */
 .ears.attached-top-right > .glass.wing {
   border-radius: 0 0 0 16px;
   box-shadow: none;
@@ -81,8 +81,7 @@ window.shell {
 }
 /* The ear is filled outside a circle centered on its corner away from the edge. */
 .ears-top > .ear-start > .ear-tint,
-.ears-top-right > .ear-start > .ear-tint,
-.ears-top-right > .ear-end > .ear-tint {
+.ears-top-right > .ear-start > .ear-tint {
   background: radial-gradient(circle at 0% 100%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
 .ears-top > .ear-end > .ear-tint {
