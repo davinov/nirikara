@@ -91,6 +91,11 @@ pub fn margin_mover(window: &gtk::Window, edges: &'static [Edge]) -> impl Fn(boo
 /// Login intro: `window` starts past the screen's `edge`, then slides in to its
 /// place after `delay_ms`, with a small overshoot. It starts when the window shows.
 pub fn slide_in(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32) -> gtk::TickCallbackId {
+    slide_in_for(window, edge, attached, delay_ms, INTRO_US)
+}
+
+/// [`slide_in`] over `us` microseconds: the dock's reveal is quicker than the intro.
+pub fn slide_in_for(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32, us: f64) -> gtk::TickCallbackId {
     // Off screen until the first frame tells the window's real size.
     window.set_margin(edge, -1000);
     let (to, delay) = (margin(edge, attached), f64::from(delay_ms) * 1000.0);
@@ -104,7 +109,7 @@ pub fn slide_in(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32)
             _ => w.height(),
         };
         let from = -size;
-        let t = (((now - first) as f64 - delay) / INTRO_US).clamp(0.0, 1.0);
+        let t = (((now - first) as f64 - delay) / us).clamp(0.0, 1.0);
         // Ease out with a slight overshoot ("back"), so the pane settles in place.
         // Attached, an overshoot would lift it off the edge: no overshoot then.
         let (c1, u) = (if attached { 0.0 } else { 1.2 }, t - 1.0);

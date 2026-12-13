@@ -316,7 +316,8 @@ impl Dock {
         let slide = match hide {
             // The window stays mapped, out of sight: a new map would wait for the next frame.
             true => layer::slide_out(&window, Edge::Bottom, |_| {}),
-            false => Some(layer::slide_in(&window, Edge::Bottom, attached, 0)),
+            // Quick: the pointer is waiting at the edge.
+            false => Some(layer::slide_in_for(&window, Edge::Bottom, attached, 0, 200_000.0)),
         };
         self.slide.replace(slide);
     }
