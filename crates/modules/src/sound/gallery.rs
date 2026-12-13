@@ -1,5 +1,6 @@
 //! Gallery: a sound section, and the volume OSD story.
 
+use super::devices::{AudioDevice, Card, Devices};
 use super::{Audio, AudioState};
 use adw::prelude::*;
 use niri_shell_core::Registry;
@@ -8,6 +9,7 @@ use std::rc::Rc;
 
 pub fn add(audio: &Rc<Audio>, reg: &mut Registry) {
     audio.state.set(Some(AudioState { volume: 0.6, muted: false }));
+    audio.devices.set(sample());
     let row = section("Sound");
     let volume = spin_row("Volume", 1.0, 0.05, 0.6);
     let muted = switch_row("Muted", false);
@@ -15,8 +17,14 @@ pub fn add(audio: &Rc<Audio>, reg: &mut Registry) {
     row.add_row(&muted);
     let (r, v, m, st) = (row.clone(), volume.clone(), muted.clone(), audio.state.clone());
     // Like on the real shell, a change shows the volume OSD.
+    let devices = audio.devices.clone();
     let apply: Apply = Rc::new(move || {
         st.update(r.enables_expansion().then(|| AudioState { volume: v.value(), muted: m.is_active() }));
+        if !r.enables_expansion() {
+            devices.update(Devices::default());
+        } else if devices.get().outputs.is_empty() {
+            devices.update(sample());
+        }
     });
     on_enable(&row, &apply);
     on_spin(&volume, &apply);
@@ -29,4 +37,37 @@ pub fn add(audio: &Rc<Audio>, reg: &mut Registry) {
     });
     reg.gallery_row("hardware", "", &row);
     reg.gallery_story("Island: volume OSD", |i| i.flash_osd("audio-volume-medium-symbolic", 0.6));
+}
+
+/// Built-in speakers and microphone, a screen, and Bluetooth headphones with codecs.
+fn sample() -> Devices {
+    let dev = |name: &str, title: &str, subtitle: &str, icon: &str, card: &str| AudioDevice {
+        name: name.into(),
+        title: title.into(),
+        subtitle: subtitle.into(),
+        icon: icon.into(),
+        card: card.into(),
+    };
+    let profiles = [
+        ("a2dp-sink-ldac", "High Fidelity · LDAC"),
+        ("a2dp-sink-aac", "High Fidelity · AAC"),
+        ("a2dp-sink-sbc", "High Fidelity · SBC"),
+        ("headset-head-unit-msbc", "Headset · mSBC"),
+    ];
+    Devices {
+        outputs: vec![
+            dev("speaker", "Speaker", "Built-in Audio", "audio-speakers", "alsa_card.0"),
+            dev("hdmi", "PL3461WQ", "HDMI / DisplayPort 1", "video-display", "alsa_card.0"),
+            dev("bluez_output.AA", "WF-C510", "", "audio-headphones", "bluez_card.AA"),
+        ],
+        inputs: vec![dev("mic", "Microphones", "Built-in Audio", "audio-input-microphone", "alsa_card.0")],
+        default_output: "speaker".into(),
+        default_input: "mic".into(),
+        cards: vec![Card {
+            name: "bluez_card.AA".into(),
+            title: "WF-C510".into(),
+            active: "a2dp-sink-aac".into(),
+            profiles: profiles.iter().map(|(n, d)| (n.to_string(), d.to_string())).collect(),
+        }],
+    }
 }

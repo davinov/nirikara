@@ -20,6 +20,17 @@ impl Slider {
         Self { root, icon, scale }
     }
 
+    /// An arrow at the end, like the tiles' arrows: opens a page.
+    pub fn add_arrow(&self, tooltip: &str, f: impl Fn() + 'static) {
+        let arrow = gtk::Button::builder()
+            .icon_name("go-next-symbolic")
+            .tooltip_text(tooltip)
+            .css_classes(["flat", "round"])
+            .build();
+        arrow.connect_clicked(move |_| f());
+        self.root.append(&arrow);
+    }
+
     /// Shows a value from the system. Does not call `on_change`.
     pub fn set(&self, value: f64) {
         self.scale.set_value(value);

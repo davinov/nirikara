@@ -8,6 +8,7 @@ gtk.workspace = true
 adw.workspace = true
 gtk4-layer-shell.workspace = true
 niri-ipc.workspace = true
+serde_json.workspace = true
 wayland-client.workspace = true
 wayland-protocols.workspace = true
 system-tray.workspace = true

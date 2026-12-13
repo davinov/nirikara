@@ -959,6 +959,7 @@ dependencies = [
  "niri-ipc",
  "niri-shell-config",
  "niri-shell-core",
+ "serde_json",
  "system-tray",
  "tokio",
  "wayland-client",

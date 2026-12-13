@@ -1,7 +1,9 @@
 //! Sound: volume and mute, through PipeWire (wpctl).
 //! Status icon, volume slider, and the OSD on each change.
 
+mod devices;
 mod gallery;
+mod page;
 mod service;
 
 pub use service::*;
@@ -51,8 +53,12 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         img.upcast()
     });
 
-    reg.quick_slider(move |_| {
+    let au = audio.clone();
+    reg.quick_page("sound", move |ctx| page::page(&au, ctx.quick_page_opener("main")).upcast());
+
+    reg.quick_slider(move |ctx| {
         let volume = Slider::new("audio-volume-high-symbolic");
+        volume.add_arrow("Sound Devices", ctx.quick_page_opener("sound"));
         let a = audio.clone();
         volume.on_change(move |v| a.set_volume(v));
         let a = audio.clone();

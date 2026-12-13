@@ -26,6 +26,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
   later. Both delays are in Settings > Shell > Screen Lock.
+- **Sound devices**: the arrow next to the volume slider opens a page to pick the
+  output and the input. A Bluetooth device also gets a profile drop-down: high
+  fidelity (A2DP) with each codec it supports (SBC, AAC, LDAC…), or headset mode.
 - **Bluetooth**: the quick settings page lists paired devices (click to connect or
   disconnect, the trash button twice to forget). While it is open, it scans, and
   other devices can find the computer: click a new device to pair, trust and connect
@@ -187,5 +190,5 @@ gapplication action dev.nirigtk.Shell launcher
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
   follow them, unless a `gtk.css` forces fixed colors (see "Switching with noctalia").
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.
-- Audio output device choice, media controls.
+- Media controls.
 - Clipboard: no pinned entries, no removing one entry (only Clear History).
