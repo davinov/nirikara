@@ -129,6 +129,9 @@ cargo install --path crates/lock --root ~/.local
 sudo cp contrib/pam.d/niri-gtk-shell-lock /etc/pam.d/   # optional: else PAM's "login" service
 cp contrib/niri.kdl ~/.config/niri/niri-gtk-shell.kdl   # then include it from config.kdl
 cp contrib/niri-gtk-shell.service ~/.config/systemd/user/
+install -m755 contrib/gtk-css.sh ~/.local/bin/niri-gtk-shell-gtk-css
+mkdir -p ~/.config/systemd/user/noctalia.service.d
+cp contrib/noctalia.service.d/gtk-css.conf ~/.config/systemd/user/noctalia.service.d/
 systemctl --user daemon-reload
 ```
 
@@ -140,6 +143,11 @@ Both services conflict, so starting one stops the other:
 systemctl --user start niri-gtk-shell   # try it (stops noctalia)
 systemctl --user start noctalia         # back to noctalia
 ```
+
+noctalia's GTK theme (`~/.config/gtk-{3,4}.0/gtk.css`) pins fixed dark colors on every
+GTK app. When niri-gtk-shell starts, it moves that file aside (`gtk.css.noctalia`); when
+noctalia starts, the drop-in puts it back. Apps read it when they start, so apps
+already open keep their colors until you restart them.
 
 To make it the default at login: `systemctl --user disable noctalia && systemctl --user enable niri-gtk-shell`.
 
@@ -172,7 +180,7 @@ gapplication action dev.nirigtk.Shell launcher
 - Bluetooth pairing (pair with `bluetoothctl` or Blueman; connecting paired devices works).
 - Lock screen: fingerprint and smart cards, notifications on the lock screen.
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
-  follow them, unless a `~/.config/gtk-4.0/gtk.css` (noctalia writes one) forces fixed colors.
+  follow them, unless a `gtk.css` forces fixed colors (see "Switching with noctalia").
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.
 - Audio output device choice, media controls.
 - Clipboard: no pinned entries, no removing one entry (only Clear History).

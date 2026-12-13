@@ -10,6 +10,8 @@ Conflicts=noctalia.service
 
 [Service]
 Type=exec
+# Moves noctalia's GTK theme aside (see gtk-css.sh). "-": a failure does not block the shell.
+ExecStartPre=-%h/.local/bin/niri-gtk-shell-gtk-css shell
 ExecStart=%h/.local/bin/niri-gtk-shell
 Restart=on-failure
 RestartSec=2
