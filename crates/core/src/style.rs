@@ -56,11 +56,17 @@ impl Style {
         }
     }
 
-    pub fn set_opacity(&self, opacity: f64) {
-        let pct = (opacity.clamp(0.0, 1.0) * 100.0).round();
+    /// `idle` for every pill, `open` for the island while it shows something.
+    pub fn set_opacity(&self, idle: f64, open: f64) {
+        let pct = |o: f64| (o.clamp(0.0, 1.0) * 100.0).round();
+        let (idle, open) = (pct(idle), pct(open.max(idle)));
+        let mix = |p| format!("color-mix(in srgb, var(--window-bg-color) {p}%, transparent)");
         self.dynamic.load_from_string(&format!(
-            ":root {{ --pill-bg-color: color-mix(in srgb, var(--window-bg-color) {pct}%, transparent); }}
-             .pill {{ background-color: var(--pill-bg-color); }}"
+            ":root {{ --pill-bg-color: {}; }}
+             .island-open {{ --pill-bg-color: {}; }}
+             .pill {{ background-color: var(--pill-bg-color); }}",
+            mix(idle),
+            mix(open)
         ));
     }
 }

@@ -37,6 +37,9 @@ pub struct Modules {
 pub struct Appearance {
     /// Background opacity of the pills, 0.0 to 1.0. Lower shows more blur.
     pub opacity: f64,
+    /// The island's opacity while it shows something (panels, OSD, notifications),
+    /// so text stays easy to read. Never below `opacity`.
+    pub opacity_open: f64,
     /// Pills touch the screen edge instead of floating near it.
     pub attached: bool,
 }
@@ -137,7 +140,7 @@ impl Default for Clock {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { opacity: 0.6, attached: false }
+        Self { opacity: 0.6, opacity_open: 0.85, attached: false }
     }
 }
 
@@ -218,6 +221,7 @@ mod tests {
     fn roundtrip() {
         let mut c = Config::default();
         c.appearance.opacity = 0.3;
+        c.appearance.opacity_open = 0.9;
         c.background = Background {
             mode: Mode::Generative,
             image: "/tmp/a.jxl".into(),

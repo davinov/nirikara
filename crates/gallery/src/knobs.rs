@@ -25,6 +25,13 @@ fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {
     });
     opacity.set_digits(2);
     let config = shell.config.clone();
+    let open = spin("Opacity When Open", 0.0, 1.0, 0.05, config.get().appearance.opacity_open, move |v| {
+        let mut c = config.get();
+        c.appearance.opacity_open = v;
+        config.update(c);
+    });
+    open.set_digits(2);
+    let config = shell.config.clone();
     let attached = switch("Attached to Screen Edges", config.get().appearance.attached, move |on| {
         let mut c = config.get();
         c.appearance.attached = on;
@@ -36,6 +43,7 @@ fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::builder().title("Appearance").build();
     g.add(&dark);
     g.add(&opacity);
+    g.add(&open);
     g.add(&attached);
     g
 }

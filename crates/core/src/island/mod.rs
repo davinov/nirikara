@@ -192,6 +192,11 @@ impl Island {
             self.quick.set_visible_child_name("main");
         }
         self.stack.set_visible_child_name(page);
+        // A second, higher opacity while it shows something: easier to read.
+        match page == IDLE {
+            true => self.root.remove_css_class("island-open"),
+            false => self.root.add_css_class("island-open"),
+        }
         if let Some(s) = &self.surface {
             if self.interactive(page) {
                 // Above the catcher (top layer), and owner of the keyboard.

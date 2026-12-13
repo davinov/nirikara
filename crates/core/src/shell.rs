@@ -94,7 +94,7 @@ impl Shell {
         let weak = Rc::downgrade(&this);
         this.config.subscribe(move |c| {
             if let Some(this) = weak.upgrade() {
-                this.style.set_opacity(c.appearance.opacity);
+                this.style.set_opacity(c.appearance.opacity, c.appearance.opacity_open);
             }
         });
         let mut reg = Registry::default();

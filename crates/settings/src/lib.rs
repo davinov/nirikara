@@ -80,17 +80,35 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
         });
         appearance.push(dark.upcast());
     }
-    let opacity = spin_row(
-        "Background Opacity",
+    // Two linked values: Open never goes below Idle. Moving one past the other pushes it.
+    let opacity =
+        spin_row("Opacity", 0.0, 1.0, 0.05, c.appearance.opacity, set(e, |c, v: f64| c.appearance.opacity = v));
+    opacity.set_subtitle("Pills at rest. Lower values show more of the blur");
+    opacity.set_digits(2);
+    let open = spin_row(
+        "Opacity When Open",
         0.0,
         1.0,
         0.05,
-        c.appearance.opacity,
-        set(e, |c, v: f64| c.appearance.opacity = v),
+        c.appearance.opacity_open.max(c.appearance.opacity),
+        set(e, |c, v: f64| c.appearance.opacity_open = v),
     );
-    opacity.set_subtitle("Lower values show more of the blur");
-    opacity.set_digits(2);
+    open.set_subtitle("The island while it shows a panel or a notification");
+    open.set_digits(2);
+    let o = open.clone();
+    opacity.connect_value_notify(move |idle| {
+        if o.value() < idle.value() {
+            o.set_value(idle.value());
+        }
+    });
+    let i = opacity.clone();
+    open.connect_value_notify(move |open| {
+        if i.value() > open.value() {
+            i.set_value(open.value());
+        }
+    });
     appearance.push(opacity.upcast());
+    appearance.push(open.upcast());
     let attached =
         switch_row("Attached to Screen Edges", c.appearance.attached, set(e, |c, on: bool| c.appearance.attached = on));
     attached.set_subtitle("The island and wings touch the edge instead of floating");
