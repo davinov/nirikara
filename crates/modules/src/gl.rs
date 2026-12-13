@@ -33,6 +33,24 @@ pub fn load() -> bool {
     })
 }
 
+/// The GPU's name, as GL reports it, from a context made on `surface`.
+pub fn gpu_name(surface: &gtk::gdk::Surface) -> Option<String> {
+    if !load() {
+        return None;
+    }
+    use gtk::prelude::*;
+    let context = surface.create_gl_context().ok()?;
+    context.realize().ok()?;
+    context.make_current();
+    // SAFETY: the context is current; GL returns a static string, or null on error.
+    let name = unsafe {
+        let s = gl::GetString(gl::RENDERER);
+        (!s.is_null()).then(|| std::ffi::CStr::from_ptr(s.cast()).to_string_lossy().into_owned())
+    };
+    gtk::gdk::GLContext::clear_current();
+    name
+}
+
 /// Builds a program from a fragment shader: (program, vertex array).
 /// SAFETY: a GL context is current.
 pub unsafe fn program(fragment: &str) -> Result<(u32, u32), String> {

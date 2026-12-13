@@ -47,9 +47,14 @@ fn search_paths() -> Vec<std::path::PathBuf> {
     if cfg!(debug_assertions) {
         paths.extend(dev_plugins());
     }
-    paths.push(glib::user_data_dir().join("nirikara/plugins"));
+    paths.push(user_dir());
     paths.push("/usr/lib/nirikara/plugins".into());
     paths
+}
+
+/// The user's plugin folder, where install.sh puts them.
+pub fn user_dir() -> std::path::PathBuf {
+    glib::user_data_dir().join("nirikara/plugins")
 }
 
 /// Debug builds (`cargo run`): the repository's plugins, built next to the binary,

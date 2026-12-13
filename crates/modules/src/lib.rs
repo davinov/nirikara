@@ -10,6 +10,7 @@ pub mod capture;
 pub mod clipboard;
 pub mod dark_style;
 mod gl;
+pub use gl::gpu_name;
 pub mod glow;
 pub mod launcher;
 pub mod lock;

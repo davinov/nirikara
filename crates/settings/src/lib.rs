@@ -1,6 +1,7 @@
 //! The settings window. The binary edits the real config file and GNOME
 //! settings; the gallery passes fake storage through [`Backend`].
 
+mod about;
 mod accent;
 mod binds;
 mod fonts;
@@ -9,7 +10,7 @@ mod modules;
 mod sidebar;
 
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 use nirikara_config::Config;
 use nirikara_core::prefs::{Prefs, entry_row, group, set, spin_row, switch_row};
 use sidebar::Panel;
@@ -63,36 +64,6 @@ impl Backend {
     }
 }
 
-/// The About page's top: the name, version and what it is, centered.
-fn about_header() -> adw::PreferencesGroup {
-    let name = gtk::Label::builder().label("nirikara").css_classes(["title-1"]).build();
-    let version = gtk::Label::builder()
-        .label(format!("Version {}", env!("CARGO_PKG_VERSION")))
-        .css_classes(["dim-label"])
-        .build();
-    let what = gtk::Label::builder()
-        .label("A discreet desktop shell for niri, with a dynamic island.")
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .margin_top(6)
-        .build();
-    let header = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).margin_top(12).margin_bottom(12).build();
-    for w in [&name, &version, &what] {
-        header.append(w);
-    }
-    let g = adw::PreferencesGroup::new();
-    g.add(&header);
-    g
-}
-
-/// A row with a value on the right, which can be selected and copied.
-fn info(title: &str, value: &str) -> adw::ActionRow {
-    let label = gtk::Label::builder().label(value).selectable(true).css_classes(["dim-label"]).build();
-    let row = adw::ActionRow::builder().title(title).build();
-    row.add_suffix(&label);
-    row
-}
-
 /// Rows into groups by title, in order, on `page`.
 pub(crate) fn add_groups(page: &adw::PreferencesPage, rows: &[(&'static str, &'static str, &'static str, gtk::Widget)]) {
     let mut groups: Vec<(&str, adw::PreferencesGroup)> = Vec::new();
@@ -139,7 +110,6 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     let c = &backend.config;
     let e = &backend.edit;
     let page = adw::PreferencesPage::new();
-    let about = adw::PreferencesPage::new();
 
     // Dark style and accent color are system settings, shared with every app.
     let gnome = backend.gnome.clone();
@@ -214,40 +184,7 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     let appearance_rows: Vec<_> = prefs.rows.iter().filter(|r| r.1 == "appearance").cloned().collect();
     add_groups(&page, &appearance_rows);
 
-    let path = adw::ActionRow::builder()
-        .title("Config File")
-        .subtitle(glib::markup_escape_text(&backend.file))
-        .subtitle_selectable(true)
-        .build();
-    // The gallery has no file on disk: only a real path opens.
-    if std::path::Path::new(&backend.file).is_absolute() {
-        path.add_suffix(&gtk::Image::from_icon_name("adw-external-link-symbolic"));
-        path.set_activatable(true);
-        let file = gio::File::for_path(&backend.file);
-        path.connect_activated(move |row| {
-            let window = row.root().and_downcast::<gtk::Window>();
-            gtk::FileLauncher::new(Some(&file)).launch(window.as_ref(), gio::Cancellable::NONE, |r| {
-                if let Err(e) = r {
-                    eprintln!("cannot open the config file: {e}");
-                }
-            });
-        });
-    }
-    about.add(&about_header());
-    let niri = std::process::Command::new("niri")
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().trim_start_matches("niri ").to_string())
-        .unwrap_or_else(|| "Not found".into());
-    let gtk_version = format!("{}.{}.{}", gtk::major_version(), gtk::minor_version(), gtk::micro_version());
-    let adw_version = format!("{}.{}.{}", adw::major_version(), adw::minor_version(), adw::micro_version());
-    let system = [info("niri", &niri), info("GTK", &gtk_version), info("libadwaita", &adw_version)];
-    let refs: Vec<&gtk::Widget> = system.iter().map(|r| r.upcast_ref()).collect();
-    about.add(&group("System", None, &refs));
-    about.add(&group("Files", None, &[path.upcast_ref()]));
-    about.add(&group("Project", None, &[info("License", env!("CARGO_PKG_LICENSE")).upcast_ref()]));
+    let about = about::page(&backend.file, &modules, &c.modules.disabled);
 
     // GNOME Settings' layout: every page in one sidebar, with search.
     // A module with a page of its own (Background) shows it at the top, switch first.

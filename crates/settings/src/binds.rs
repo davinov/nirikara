@@ -64,7 +64,7 @@ pub fn path() -> PathBuf {
     niri_dir().join(FILE_NAME)
 }
 
-fn niri_dir() -> PathBuf {
+pub fn niri_dir() -> PathBuf {
     gtk::glib::user_config_dir().join("niri")
 }
 
