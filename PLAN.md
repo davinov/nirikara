@@ -45,6 +45,7 @@ The look follows GNOME. The main element is a "dynamic island".
 | Clipboard | `wl-paste --watch` and `wl-copy` (wl-clipboard) |
 | Screenshots | niri's `screenshot` action (its own UI) |
 | Screen and sound recording | ScreenCast portal, then `gst-launch-1.0` (`pipewiresrc`, `pulsesrc`, openh264, Opus) |
+| System monitor | `/proc` (stat, meminfo, net/dev, each process), `/sys` (hwmon, power_supply), disk usage through GIO |
 | Tray | StatusNotifierItem watcher + host (`system-tray` crate, used by ironbar) |
 | Apps for launcher | `gio::AppInfo::all()` + simple fuzzy match |
 
@@ -70,8 +71,8 @@ Each milestone is usable on its own. We stop and test on niri after each one.
 3. **Notifications** — daemon, popups inside the island, history in quick settings, do-not-disturb.
 4. **Launcher** — `niri-gtk-shell launcher` opens a centered search with keyboard focus.
 5. **Tray** — SNI icons and menus in the right wing.
-6. **Settings app** — an `adw::PreferencesWindow` that edits the TOML config.
-   The shell reloads the file when it changes.
+6. **Settings app** — a window that edits the TOML config, laid out like GNOME
+   Settings (see "Settings sidebar" below). The shell reloads the file when it changes.
 7. **Switch over** — a systemd user unit tied to niri.
 
 ## Known hard parts
@@ -117,10 +118,12 @@ Order: the gallery first, because it makes the other three easier to build.
   disk; network; battery drain; the busiest apps, grouped by the app that started them,
   with End) and a button to Resources. Alerts grow the island only when something
   matters, after a set time, once until the cause goes away. Readings from `/proc` and
-  `/sys`, no daemon.
+  `/sys`, no daemon. Each alert has its switch, limit and duration in the module's
+  settings page; "Don't Warn Again" on an alert turns it off from there.
 - **Settings sidebar**, like GNOME Settings: one sidebar with a search entry, the main
   pages (Appearance, Background, Keyboard, About), then each module under "Modules" and
-  each plugin under "Plugins". A module's page has its switch, then its own options.
+  each plugin under "Plugins". A module's page has one sentence on what the module adds,
+  its switch, then its own options. Plugins take the sentence from their `.plugin` file.
   A narrow window shows one side at a time. `--module <id>` opens one (the Monitor
   page's Alert Settings button).
 - **Sound glow** (module): a soft light from the bottom of each screen while sound plays,
@@ -218,7 +221,7 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
   (`niri-gtk-shell.kdl` is the copy of `contrib/niri.kdl`, with the layer rules.)
   niri watches its config files and reloads them, so a change applies at once.
   (Tested: niri 26.04 accepts `include`, and binds from both files merge.)
-- New "Keyboard" tab in the settings app, like GNOME's "Keyboard Shortcuts":
+- A "Keyboard" page in the settings app, like GNOME's "Keyboard Shortcuts":
   one row per shell action (launcher, clipboard, quick settings, calendar, screen capture,
   power menu, lock).
   Click a row, press the new keys, done. A button clears a shortcut.
