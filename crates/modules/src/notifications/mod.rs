@@ -34,6 +34,15 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         dot.upcast()
     });
 
+    // Shown while Do Not Disturb is on.
+    let sh = shell.clone();
+    reg.status_icon(move |_| {
+        let img = gtk::Image::builder().icon_name("notifications-disabled-symbolic").tooltip_text("Do Not Disturb").build();
+        let i = img.clone();
+        sh.config.subscribe(move |c| i.set_visible(c.notifications.do_not_disturb));
+        img.upcast()
+    });
+
     let sh = shell.clone();
     reg.quick_tile(move |_| {
         let dnd = Tile::new("notifications-disabled-symbolic", "Do Not Disturb", false);

@@ -32,6 +32,13 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     // Like GNOME's Caffeine: pauses the idle lock and screens off until turned off. Not saved.
     let awake = Observable::new(false);
     let a = awake.clone();
+    reg.status_icon(move |_| {
+        let img = gtk::Image::builder().icon_name("preferences-desktop-screensaver-symbolic").tooltip_text("Keep Awake").build();
+        let i = img.clone();
+        a.subscribe(move |&on| i.set_visible(on));
+        img.upcast()
+    });
+    let a = awake.clone();
     reg.quick_tile(move |_| {
         let tile = Tile::new("preferences-desktop-screensaver-symbolic", "Keep Awake", false);
         let a2 = a.clone();
