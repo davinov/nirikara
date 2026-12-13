@@ -5,9 +5,10 @@
 mod history;
 mod page;
 
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{gdk, glib};
 use history::{Entry, History};
+use niri_shell_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
 use niri_shell_core::module::Page;
 use niri_shell_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
@@ -18,7 +19,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("clipboard/style.css"));
     let history = History::new();
     if niri_shell_core::is_fake() {
-        sample(&history);
+        gallery(&history, reg);
     }
     reg.page("clipboard", true, move |ctx| {
         let page = page::Page::new(&history, ctx.island.clone());
@@ -26,6 +27,25 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         Page { widget: page.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())) }
     });
     reg.gallery_story("Clipboard", |i| i.show("clipboard"));
+}
+
+/// Gallery: a Clipboard section. Off means wl-clipboard is missing.
+fn gallery(history: &Rc<History>, reg: &mut Registry) {
+    let row = section("Clipboard");
+    let copies = switch_row("Sample Copies", true);
+    row.add_row(&copies);
+    let (r, c, h) = (row.clone(), copies.clone(), history.clone());
+    let apply: Apply = Rc::new(move || {
+        h.missing.update(!r.enables_expansion());
+        h.clear();
+        if r.enables_expansion() && c.is_active() {
+            sample(&h);
+        }
+    });
+    apply();
+    on_enable(&row, &apply);
+    on_switch(&copies, &apply);
+    reg.gallery_row("hardware", "", &row);
 }
 
 /// Gallery: a few copies, and an image.
