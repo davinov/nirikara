@@ -17,6 +17,13 @@ use std::rc::Rc;
 
 pub use niri_shell_core::prefs::Edit;
 
+/// The shell's binds as niri KDL, from the config file: what the Keyboard
+/// page writes. The nested script includes it.
+pub fn print_binds() -> String {
+    let c = Config::load();
+    binds::render(&c.keybindings, &c.modules.disabled)
+}
+
 /// Where the settings window reads and writes.
 pub struct Backend {
     /// The config shown when the window opens.

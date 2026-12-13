@@ -20,7 +20,7 @@ pub struct Shortcuts {
     /// Also write the niri file (false in the gallery).
     write: bool,
     taken: BTreeMap<String, String>,
-    rows: RefCell<Vec<(&'static str, adw::ActionRow, adw::ShortcutLabel)>>,
+    rows: RefCell<Vec<(&'static str, adw::ActionRow, adw::ShortcutLabel, gtk::Button)>>,
 }
 
 impl Shortcuts {
@@ -33,9 +33,10 @@ impl Shortcuts {
             taken: if write { binds::taken() } else { BTreeMap::new() },
             rows: RefCell::new(Vec::new()),
         });
-        // A file written before modules freed their keys gets them freed now.
+        // Writes the defaults the first time, and frees the keys of modules that
+        // were turned off before the file knew about them.
         if write
-            && binds::path().exists()
+            && (binds::included() || binds::path().exists())
             && let Err(e) = this.save()
         {
             eprintln!("shortcuts: {e}");
@@ -53,22 +54,32 @@ impl Shortcuts {
         label.set_disabled_text("Disabled");
         label.set_valign(gtk::Align::Center);
         let row = adw::ActionRow::builder().title(title).activatable(true).build();
+        let reset = gtk::Button::builder().icon_name("edit-undo-symbolic").tooltip_text("Reset to Default").valign(gtk::Align::Center).css_classes(["flat", "circular"]).build();
+        row.add_suffix(&reset);
         row.add_suffix(&label);
         // Weak: the rows are kept in self, so a strong link would never be freed.
         let this = Rc::downgrade(self);
+        let t = this.clone();
+        reset.connect_clicked(move |_| {
+            if let Some(this) = t.upgrade() {
+                this.set(id, None);
+            }
+        });
         row.connect_activated(move |row| {
             let this = this.clone();
+            // None from the dialog turns it off: an empty string, not the default.
             capture(row, title, move |keys| {
                 if let Some(this) = this.upgrade() {
-                    this.set(id, keys);
+                    this.set(id, Some(keys.unwrap_or_default()));
                 }
             });
         });
-        self.rows.borrow_mut().push((id, row.clone(), label));
+        self.rows.borrow_mut().push((id, row.clone(), label, reset));
         self.show(id, None);
         row
     }
 
+    /// `None` goes back to the default; `Some("")` turns the shortcut off.
     fn set(&self, id: &str, keys: Option<String>) {
         let old = self.map.borrow().get(id).cloned();
         let put = |k: &Option<String>| match k {
@@ -99,7 +110,7 @@ impl Shortcuts {
         {
             eprintln!("shortcuts: {e}");
         }
-        for (id, _, m, _) in ACTIONS {
+        for (id, _, m, _, _) in ACTIONS {
             if *m == Some(module) {
                 self.show(id, None);
             }
@@ -108,8 +119,10 @@ impl Shortcuts {
 
     /// Refreshes every row of action `id`.
     fn show(&self, id: &str, error: Option<&str>) {
-        let keys = self.map.borrow().get(id).cloned();
-        let module = ACTIONS.iter().find(|a| a.0 == id).and_then(|a| a.2);
+        let keys = binds::keys(&self.map.borrow(), id);
+        let action = ACTIONS.iter().find(|a| a.0 == id);
+        let module = action.and_then(|a| a.2);
+        let changed = self.map.borrow().get(id).is_some_and(|k| Some(k.as_str()) != action.map(|a| a.3));
         let off = module.is_some_and(|m| self.disabled.borrow().iter().any(|d| d == m));
         let clash = keys.as_deref().and_then(|k| self.taken.get(&binds::normalize(k)));
         let subtitle = match (error, off, clash) {
@@ -120,7 +133,8 @@ impl Shortcuts {
             }
             _ => String::new(),
         };
-        for (_, row, label) in self.rows.borrow().iter().filter(|r| r.0 == id) {
+        for (_, row, label, reset) in self.rows.borrow().iter().filter(|r| r.0 == id) {
+            reset.set_visible(changed);
             label.set_accelerator(&keys.as_deref().map(accelerator).unwrap_or_default());
             label.set_sensitive(!off);
             row.set_subtitle(&subtitle);
@@ -140,7 +154,7 @@ impl Shortcuts {
         };
         let shell = adw::PreferencesGroup::builder().title("Shell").description(description).build();
         let modules = adw::PreferencesGroup::builder().title("Modules").build();
-        for &(id, title, module, _) in ACTIONS {
+        for &(id, title, module, _, _) in ACTIONS {
             let group = if module.is_some() { &modules } else { &shell };
             group.add(&self.row(id, title));
         }
@@ -156,7 +170,7 @@ impl Shortcuts {
             return None;
         }
         let group = adw::PreferencesGroup::builder().title("Shortcut").build();
-        for &&(id, title, _, _) in &mine {
+        for &&(id, title, _, _, _) in &mine {
             group.add(&self.row(id, title));
         }
         Some(group)

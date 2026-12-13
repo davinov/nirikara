@@ -225,7 +225,10 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
   one row per shell action (launcher, clipboard, quick settings, calendar, screen capture,
   system monitor, power menu, lock). An action that belongs to a module also shows on
   that module's page, and leaves the binds file while the module is off.
-  Click a row, press the new keys, done. Backspace clears a shortcut, Escape cancels.
+  Click a row, press the new keys, done. Backspace turns a shortcut off, Escape cancels.
+  Each action has a default (Mod+Space launcher, Mod+L lock…), and a button resets it.
+  Keys are written as `Mod`, so they are Super in the session and Alt in a nested one;
+  `scripts/nested.sh` builds its binds from the same list (`--print-binds`).
 - Binds call `gapplication action dev.nirigtk.Shell <action>` (about 10 ms).
 - Conflicts: the settings app shows a warning when the keys are already bound in `config.kdl`.
 - The file is written on each change, then `niri validate` checks it. If niri refuses it,

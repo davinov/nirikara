@@ -5,20 +5,37 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-/// (action, title, module, command). The module is the one that owns the
-/// action; `None` is the shell itself. Shell pages go through `gapplication
-/// action` (about 10 ms).
-pub const ACTIONS: &[(&str, &str, Option<&str>, &[&str])] = &[
-    ("launcher", "App Launcher", Some("launcher"), &["gapplication", "action", "dev.nirigtk.Shell", "launcher"]),
-    ("clipboard", "Clipboard History", Some("clipboard"), &["gapplication", "action", "dev.nirigtk.Shell", "clipboard"]),
-    ("quick-settings", "Quick Settings", None, &["gapplication", "action", "dev.nirigtk.Shell", "quick-settings"]),
-    ("calendar", "Calendar and Notifications", Some("notifications"), &["gapplication", "action", "dev.nirigtk.Shell", "calendar"]),
-    ("capture", "Screen Capture", Some("capture"), &["gapplication", "action", "dev.nirigtk.Shell", "capture"]),
-    ("monitor", "System Monitor", Some("monitor"), &["gapplication", "action", "dev.nirigtk.Shell", "monitor"]),
-    ("power-menu", "Power Menu", Some("power"), &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
+pub type Action = (&'static str, &'static str, Option<&'static str>, &'static str, &'static [&'static str]);
+
+/// (action, title, module, default keys, command). The module is the one that
+/// owns the action; `None` is the shell itself. An empty default means none.
+/// Shell pages go through `gapplication action` (about 10 ms).
+pub const ACTIONS: &[Action] = &[
+    ("launcher", "App Launcher", Some("launcher"), "Mod+Space", &["gapplication", "action", "dev.nirigtk.Shell", "launcher"]),
+    ("clipboard", "Clipboard History", Some("clipboard"), "Mod+V", &["gapplication", "action", "dev.nirigtk.Shell", "clipboard"]),
+    ("quick-settings", "Quick Settings", None, "Mod+S", &["gapplication", "action", "dev.nirigtk.Shell", "quick-settings"]),
+    ("calendar", "Calendar and Notifications", Some("notifications"), "Mod+N", &["gapplication", "action", "dev.nirigtk.Shell", "calendar"]),
+    // niri's own screenshot binds (Print) already cover most of it.
+    ("capture", "Screen Capture", Some("capture"), "", &["gapplication", "action", "dev.nirigtk.Shell", "capture"]),
+    ("monitor", "System Monitor", Some("monitor"), "Ctrl+Shift+Escape", &["gapplication", "action", "dev.nirigtk.Shell", "monitor"]),
+    ("power-menu", "Power Menu", Some("power"), "Mod+Escape", &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
     // Through logind, so it locks with whichever shell runs.
-    ("lock", "Lock Screen", Some("lock"), &["loginctl", "lock-session"]),
+    ("lock", "Lock Screen", Some("lock"), "Mod+L", &["loginctl", "lock-session"]),
 ];
+
+/// The keys of action `id`: the user's choice, else the default. `None` when
+/// it has none. The config stores an empty string for a shortcut turned off.
+pub fn keys(binds: &BTreeMap<String, String>, id: &str) -> Option<String> {
+    let default = ACTIONS.iter().find(|a| a.0 == id).map_or("", |a| a.3);
+    let keys = binds.get(id).map_or(default, String::as_str);
+    (!keys.is_empty()).then(|| keys.to_string())
+}
+
+/// niri's `Mod` for Super: Super on a TTY, Alt in a nested window.
+fn as_mod(keys: &str) -> String {
+    let parts: Vec<&str> = keys.split('+').map(|k| if k.eq_ignore_ascii_case("super") || k.eq_ignore_ascii_case("win") { "Mod" } else { k }).collect();
+    parts.join("+")
+}
 
 /// Not `niri-gtk-shell.kdl`: that name is for the layer rules from `contrib/niri.kdl`.
 pub const FILE_NAME: &str = "niri-gtk-shell-binds.kdl";
@@ -44,11 +61,11 @@ pub fn render(binds: &BTreeMap<String, String>, disabled: &[String]) -> String {
         "// Written by niri-gtk-shell-settings (Keyboard page). Changes made here are lost.\n\
          // Include it at the end of config.kdl: include optional=true \"niri-gtk-shell-binds.kdl\"\nbinds {\n",
     );
-    for (id, title, module, cmd) in ACTIONS {
+    for (id, title, module, _, cmd) in ACTIONS {
         if module.is_some_and(|m| disabled.iter().any(|d| d == m)) {
             continue;
         }
-        let Some(keys) = binds.get(*id).filter(|k| valid(k)) else { continue };
+        let Some(keys) = keys(binds, id).filter(|k| valid(k)).map(|k| as_mod(&k)) else { continue };
         let args: Vec<String> = cmd.iter().map(|a| format!("\"{a}\"")).collect();
         out += &format!("    {keys} hotkey-overlay-title=\"{title}\" {{ spawn {}; }}\n", args.join(" "));
     }
@@ -154,13 +171,14 @@ mod tests {
         ]);
         let kdl = render(&binds, &[]);
         assert!(kdl.contains(
-            "Super+Space hotkey-overlay-title=\"App Launcher\" { spawn \"gapplication\" \"action\" \"dev.nirigtk.Shell\" \"launcher\"; }"
+            "Mod+Space hotkey-overlay-title=\"App Launcher\" { spawn \"gapplication\" \"action\" \"dev.nirigtk.Shell\" \"launcher\"; }"
         ));
-        assert!(
-            kdl.contains("Super+Alt+L hotkey-overlay-title=\"Lock Screen\" { spawn \"loginctl\" \"lock-session\"; }")
-        );
+        assert!(kdl.contains("Mod+Alt+L hotkey-overlay-title=\"Lock Screen\" { spawn \"loginctl\" \"lock-session\"; }"));
         assert!(!kdl.contains("rm"));
-        assert!(!kdl.contains("Super+U"));
+        assert!(!kdl.contains("Mod+U"));
+        // Not set: the default. The broken clipboard keys are left out, not replaced.
+        assert!(kdl.contains("Mod+S hotkey-overlay-title=\"Quick Settings\""));
+        assert!(!kdl.contains("\"Clipboard History\""));
     }
 
     #[test]
@@ -170,8 +188,16 @@ mod tests {
             ("quick-settings".to_string(), "Super+S".to_string()),
         ]);
         let kdl = render(&binds, &["launcher".to_string()]);
-        assert!(!kdl.contains("Super+Space"));
-        assert!(kdl.contains("Super+S "));
+        assert!(!kdl.contains("Mod+Space"));
+        assert!(kdl.contains("Mod+S "));
+    }
+
+    #[test]
+    fn empty_turns_a_default_off() {
+        let binds = BTreeMap::from([("lock".to_string(), String::new())]);
+        assert_eq!(keys(&binds, "lock"), None);
+        assert_eq!(keys(&binds, "launcher").as_deref(), Some("Mod+Space"));
+        assert_eq!(keys(&binds, "capture"), None);
     }
 
     #[test]
