@@ -120,6 +120,10 @@ Order: the gallery first, because it makes the other three easier to build.
   matters, after a set time, once until the cause goes away. Readings from `/proc` and
   `/sys`, no daemon. Each alert has its switch, limit and duration in the module's
   settings page; "Don't Warn Again" on an alert turns it off from there.
+- **Workspaces scroll**: scrolling over the workspaces wing goes to the next or previous
+  workspace of that screen. A switch on the Workspaces page turns it off.
+- **Nested session**: Mod is Alt (`mod-key-nested`), and apps started through D-Bus open
+  inside it (`dbus-update-activation-environment --all` on its private bus).
 - **Settings sidebar**, like GNOME Settings: one sidebar with a search entry, the main
   pages (Appearance, Background, Keyboard, About), then each module under "Modules" and
   each plugin under "Plugins". A module's page has one sentence on what the module adds,
