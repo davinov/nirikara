@@ -45,7 +45,10 @@ window.shell {
 .ear {
   min-width: 0;
   min-height: 0;
-  transition: min-width 150ms ease-out, min-height 150ms ease-out, background-image 200ms ease-out;
+  transition: min-width 150ms ease-out, min-height 150ms ease-out;
+}
+.ear-tint {
+  transition: background-image 200ms ease-out;
 }
 .ears.attached-top > .ear,
 .ears.attached-left > .ear,
@@ -53,19 +56,31 @@ window.shell {
   min-width: 16px;
   min-height: 16px;
 }
+/* The blur behind an ear, one row per pixel (sized by layer.rs while attached). */
+.ear-row {
+  min-width: 0;
+  min-height: 0;
+  backdrop-filter: blur(16px);
+  transition: min-width 150ms ease-out, min-height 150ms ease-out;
+}
+/* The OSD hangs from the attached island: one surface, no rim between them. */
+.ears.attached-top.osd-shown .glass.island {
+  box-shadow: none;
+  background-image: none;
+}
 /* The ear is filled outside a circle centered on its corner away from the edge. */
-.ears-top > .ear-start,
-.ears-top-right > .ear-start,
-.ears-top-right > .ear-end {
+.ears-top > .ear-start > .ear-tint,
+.ears-top-right > .ear-start > .ear-tint,
+.ears-top-right > .ear-end > .ear-tint {
   background: radial-gradient(circle at 0% 100%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
-.ears-top > .ear-end {
+.ears-top > .ear-end > .ear-tint {
   background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
-.ears-left > .ear-start {
+.ears-left > .ear-start > .ear-tint {
   background: radial-gradient(circle at 100% 0%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
-.ears-left > .ear-end {
+.ears-left > .ear-end > .ear-tint {
   background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
 

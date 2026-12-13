@@ -394,12 +394,14 @@ impl Island {
         }
         self.osd.set(icon, level);
         self.osd_reveal.set_reveal_child(true);
+        self.ears.add_css_class("osd-shown");
         let flash = self.osd_flash.get() + 1;
         self.osd_flash.set(flash);
         let weak = self.me.clone();
         glib::timeout_add_local_once(Duration::from_millis(1500), move || {
             if let Some(this) = weak.upgrade().filter(|t| t.osd_flash.get() == flash) {
                 this.osd_reveal.set_reveal_child(false);
+                this.ears.remove_css_class("osd-shown");
             }
         });
     }

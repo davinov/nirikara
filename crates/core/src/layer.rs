@@ -200,8 +200,8 @@ impl Side {
 /// screen edges of `side` (concave corners); otherwise they take no space.
 pub fn with_ears(glass: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
     let grid = gtk::Grid::builder().css_classes(["ears", &format!("ears-{}", side.name())]).build();
-    let start = gtk::Box::builder().css_classes(["ear", "ear-start"]).build();
-    let end = gtk::Box::builder().css_classes(["ear", "ear-end"]).build();
+    let start = ear(side, "ear-start");
+    let end = ear(side, "ear-end");
     // (column, row) of the glass pane and the ear after it.
     let ((pc, pr), (ec, er)) = match side {
         Side::Top => ((1, 0), (2, 0)),
@@ -222,6 +222,52 @@ pub fn with_ears(glass: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
     grid.upcast()
 }
 
+/// An ear's size, in pixels: the radius of its curve.
+const EAR: usize = 16;
+
+/// Each ear's cut circle: its center, at a corner of the ear (0 or 16 on each axis).
+const EAR_CIRCLES: [(Side, &str, (f64, f64)); 6] = [
+    (Side::Top, "ear-start", (0.0, 16.0)),
+    (Side::Top, "ear-end", (16.0, 16.0)),
+    (Side::TopRight, "ear-start", (0.0, 16.0)),
+    (Side::TopRight, "ear-end", (0.0, 16.0)),
+    (Side::Left, "ear-start", (16.0, 0.0)),
+    (Side::Left, "ear-end", (16.0, 16.0)),
+];
+
+/// An ear: one row per pixel. A blur region is only a rounded rectangle, so each
+/// row carries the blur over the filled part of the ear (sized in [`ears_css`]),
+/// and together they follow the curve. The tint is drawn over the rows: drawn
+/// under them, GTK's backdrop-filter would blur it in and draw it twice.
+fn ear(side: Side, class: &str) -> gtk::Overlay {
+    let rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    let tint = gtk::Box::builder().css_classes(["ear-tint"]).can_target(false).build();
+    let ear = gtk::Overlay::builder().child(&rows).css_classes(["ear", class]).build();
+    ear.add_overlay(&tint);
+    let center_x = EAR_CIRCLES.iter().find(|(s, c, _)| *s == side && *c == class).map_or(0.0, |e| e.2.0);
+    // The filled part is on the side away from the circle's center.
+    let halign = if center_x == 0.0 { gtk::Align::End } else { gtk::Align::Start };
+    for i in 0..EAR {
+        rows.append(&gtk::Box::builder().css_classes(["ear-row", &format!("row{i}")]).halign(halign).build());
+    }
+    ear
+}
+
+/// The size of every ear row while attached: as wide as the filled part of that row.
+pub(crate) fn ears_css() -> String {
+    let r = EAR as f64;
+    let mut css = String::new();
+    for (side, class, (_, cy)) in EAR_CIRCLES {
+        let n = side.name();
+        for i in 0..EAR {
+            let dy = cy - (i as f64 + 0.5);
+            let width = (r - (r * r - dy * dy).max(0.0).sqrt()).round();
+            css += &format!(".ears-{n}.attached-{n} > .{class} > box > .row{i} {{ min-height: 1px; min-width: {width}px; }}\n");
+        }
+    }
+    css
+}
+
 /// Attaches the glass pane in `wrapper` (from [`with_ears`]): square corners and
 /// ears on the edges of `side`.
 pub fn set_attached(wrapper: &impl IsA<gtk::Widget>, side: Side, attached: bool) {
@@ -230,5 +276,16 @@ pub fn set_attached(wrapper: &impl IsA<gtk::Widget>, side: Side, attached: bool)
         wrapper.add_css_class(&class);
     } else {
         wrapper.remove_css_class(&class);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn ear_rows_follow_the_curve() {
+        let css = super::ears_css();
+        // The top island's left ear: nearly full at the screen edge, empty at the glass.
+        assert!(css.contains(".ears-top.attached-top > .ear-start > box > .row0 { min-height: 1px; min-width: 12px; }"));
+        assert!(css.contains(".ears-top.attached-top > .ear-start > box > .row15 { min-height: 1px; min-width: 0px; }"));
     }
 }

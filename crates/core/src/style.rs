@@ -23,6 +23,9 @@ impl Style {
         gtk::style_context_add_provider_for_display(&display(), &dynamic, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
         let this = Self { sheets: Rc::default(), dynamic };
         this.add(&crate::css!("style.css"));
+        let ears = gtk::CssProvider::new();
+        ears.load_from_string(&crate::layer::ears_css());
+        gtk::style_context_add_provider_for_display(&display(), &ears, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         this
     }
 
