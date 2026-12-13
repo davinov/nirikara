@@ -126,9 +126,9 @@ impl Network {
         this.refresh();
         let weak = Rc::downgrade(&this);
         cmd::watch_lines(&["nmcli", "monitor"], move |_| {
-            if let Some(this) = weak.upgrade() {
-                this.refresh_soon();
-            }
+            let Some(this) = weak.upgrade() else { return false };
+            this.refresh_soon();
+            true
         });
         this
     }

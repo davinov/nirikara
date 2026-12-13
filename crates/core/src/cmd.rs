@@ -34,14 +34,21 @@ pub fn spawn(args: &[&str]) {
 }
 
 /// Calls `on_line` for each line the command prints, until it exits.
-pub fn watch_lines(args: &[&str], on_line: impl Fn(&str) + 'static) {
+/// `on_line` returns `false` to stop the command (its owner is gone).
+pub fn watch_lines(args: &[&str], on_line: impl Fn(&str) -> bool + 'static) {
     watch_lines_then(args, on_line, || {});
 }
 
 /// Like [`watch_lines`], then calls `on_exit` when the command exits or cannot start.
-pub fn watch_lines_then(args: &[&str], on_line: impl Fn(&str) + 'static, on_exit: impl FnOnce() + 'static) {
+pub fn watch_lines_then(args: &[&str], on_line: impl Fn(&str) -> bool + 'static, on_exit: impl FnOnce() + 'static) {
     if crate::is_fake() {
         return;
+    }
+    // The watcher dies with the shell, even after a crash. Without this, each
+    // shell exit left a `pactl subscribe` behind, until PulseAudio refused clients.
+    let mut args: Vec<&str> = args.to_vec();
+    if gtk::glib::find_program_in_path("setpriv").is_some() {
+        args.splice(0..0, ["setpriv", "--pdeathsig", "TERM", "--"]);
     }
     let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
     let proc = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE) {
@@ -53,10 +60,10 @@ pub fn watch_lines_then(args: &[&str], on_line: impl Fn(&str) + 'static, on_exit
     };
     let stdout = gio::DataInputStream::new(&proc.stdout_pipe().expect("stdout is piped"));
     gtk::glib::spawn_future_local(async move {
-        let _proc = proc; // keep the child alive with the reader
         while let Ok(line) = stdout.read_line_utf8_future(gtk::glib::Priority::DEFAULT).await {
             match line {
-                Some(line) => on_line(&line),
+                Some(line) if on_line(&line) => {}
+                Some(_) => return proc.force_exit(),
                 None => break,
             }
         }

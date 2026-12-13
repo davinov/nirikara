@@ -50,9 +50,9 @@ impl History {
         cmd::watch_lines_then(
             &["wl-paste", "--watch", "echo"],
             move |_| {
-                if let Some(this) = on_line.upgrade() {
-                    glib::spawn_future_local(async move { this.read().await });
-                }
+                let Some(this) = on_line.upgrade() else { return false };
+                glib::spawn_future_local(async move { this.read().await });
+                true
             },
             move || {
                 glib::timeout_add_seconds_local_once(5, move || {

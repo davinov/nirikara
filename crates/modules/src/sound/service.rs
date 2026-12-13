@@ -32,12 +32,12 @@ impl Audio {
         this.refresh();
         let weak = Rc::downgrade(&this);
         cmd::watch_lines(&["pactl", "subscribe"], move |line| {
+            let Some(this) = weak.upgrade() else { return false };
             // Ignore per-stream events ("sink-input"): they fire all the time.
-            if (line.contains("on sink #") || line.contains("on server"))
-                && let Some(this) = weak.upgrade()
-            {
+            if line.contains("on sink #") || line.contains("on server") {
                 this.refresh();
             }
+            true
         });
         this
     }
