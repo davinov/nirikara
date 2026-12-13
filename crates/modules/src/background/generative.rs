@@ -4,6 +4,8 @@
 use std::f64::consts::TAU;
 
 pub const MAX_COLORS: usize = 6;
+/// The glass pattern's hexagons. Keep in sync with `u_hex` in the shader.
+pub const HEXAGONS: usize = 5;
 /// Speed 1.0 in the config: one blob crosses the screen in a few minutes.
 const TIME_SCALE: f64 = 0.35;
 
@@ -14,11 +16,13 @@ pub struct Params {
     pub colors: Vec<[f32; 3]>,
     pub swirl: f32,
     pub speed: f64,
+    /// Glass hexagons instead of the fold.
+    pub glass: bool,
 }
 
 impl Params {
     /// Colors as `#rrggbb`; invalid ones are skipped. Fewer than 2 falls back to greys.
-    pub fn new(colors: &[String], swirl: f64, speed: f64) -> Self {
+    pub fn new(colors: &[String], swirl: f64, speed: f64, glass: bool) -> Self {
         let mut colors: Vec<[f32; 3]> = colors
             .iter()
             .filter_map(|c| parse_hex(c))
@@ -28,7 +32,7 @@ impl Params {
         if colors.len() < 2 {
             colors = vec![oklab([0.2; 3]).map(|v| v as f32), oklab([0.5; 3]).map(|v| v as f32)];
         }
-        Self { colors, swirl: swirl.clamp(0.0, 2.0) as f32, speed: speed.clamp(0.0, 10.0) }
+        Self { colors, swirl: swirl.clamp(0.0, 2.0) as f32, speed: speed.clamp(0.0, 10.0), glass }
     }
 }
 
@@ -38,6 +42,8 @@ pub struct Frame {
     pub bottom: Vec<[f32; 2]>,
     pub phase: [f32; 4],
     pub wave: f32,
+    /// Each hexagon: center x and y (0..1, x is scaled by the aspect), radius, angle.
+    pub hex: [[f32; 4]; HEXAGONS],
 }
 
 /// Wall-clock time drives it, so the lock screen and the desktop show the same frame.
@@ -64,7 +70,30 @@ pub fn frame(p: &Params, t: f64) -> Frame {
         bottom: centers(3.1),
         phase: [wrap(0.3 * t), wrap(0.4 * t), wrap(0.25 * t), wrap(0.35 * t)],
         wave: wrap(0.2 * t),
+        hex: hexagons(t),
     }
+}
+
+/// Hexagons spread over the screen, from the back to the front (the shader
+/// draws the back ones fainter and softer). Each drifts on a small loop, the
+/// front ones farther, and turns back and forth.
+fn hexagons(t: f64) -> [[f32; 4]; HEXAGONS] {
+    // x, y, radius, angle at rest.
+    const REST: [[f64; 4]; HEXAGONS] = [
+        [0.80, 0.25, 0.13, 0.30],
+        [0.22, 0.20, 0.15, 0.05],
+        [0.62, 0.70, 0.18, 0.55],
+        [0.12, 0.68, 0.21, 0.20],
+        [0.45, 0.40, 0.24, 0.40],
+    ];
+    std::array::from_fn(|i| {
+        let [x, y, r, a] = REST[i];
+        let (ph, near) = (i as f64 * 2.399, 0.5 + i as f64 / (HEXAGONS - 1) as f64);
+        let x = x + 0.05 * near * (0.07 * t + ph).sin();
+        let y = y + 0.05 * near * (0.05 * t + ph * 1.3).cos();
+        let a = a + 0.25 * (0.04 * t + ph).sin();
+        [x as f32, y as f32, r as f32, a.rem_euclid(TAU) as f32]
+    })
 }
 
 fn parse_hex(s: &str) -> Option<[f64; 3]> {
@@ -104,18 +133,19 @@ mod tests {
 
     #[test]
     fn params_skip_bad_colors_and_cap_the_count() {
-        let p = Params::new(&["#f8c825".into(), "bad".into(), "#3d82e0".into()], 5.0, 1.0);
+        let p = Params::new(&["#f8c825".into(), "bad".into(), "#3d82e0".into()], 5.0, 1.0, false);
         assert_eq!(p.colors.len(), 2);
         assert_eq!(p.swirl, 2.0);
         let many = vec!["#000000".to_string(); 9];
-        assert_eq!(Params::new(&many, 1.0, 1.0).colors.len(), MAX_COLORS);
+        assert_eq!(Params::new(&many, 1.0, 1.0, false).colors.len(), MAX_COLORS);
     }
 
     #[test]
     fn frames_move_and_stay_in_range() {
-        let p = Params::new(&["#f8c825".into(), "#3d82e0".into()], 1.0, 1.0);
+        let p = Params::new(&["#f8c825".into(), "#3d82e0".into()], 1.0, 1.0, true);
         let (a, b) = (frame(&p, 1.7e9), frame(&p, 1.7e9 + 5.0));
         assert_ne!(a.top, b.top);
+        assert_ne!(a.hex, b.hex);
         assert!(a.top.iter().chain(&a.bottom).flatten().all(|v| (0.0..=1.0).contains(v)));
         assert!(a.phase.iter().all(|v| (0.0..=std::f32::consts::TAU).contains(v)));
     }

@@ -6,7 +6,7 @@ use super::shader;
 use gtk::prelude::*;
 use gtk::{gdk, gio};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use nirikara_config::{Config, Fit, Mode};
+use nirikara_config::{Config, Fit, Mode, Pattern};
 use nirikara_core::Observable;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -87,7 +87,7 @@ impl Background {
         if bg.mode == Mode::Generative {
             let g = &bg.generative;
             let colors = if adw::StyleManager::default().is_dark() { &g.colors_dark } else { &g.colors };
-            let generative = Some(Params::new(colors, g.swirl, g.speed));
+            let generative = Some(Params::new(colors, g.swirl, g.speed, g.pattern == Pattern::Glass));
             self.look.update(Look { texture: None, fit, generative });
             return;
         }

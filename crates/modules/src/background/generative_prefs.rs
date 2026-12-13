@@ -3,7 +3,7 @@
 use super::prefs::hex;
 use adw::prelude::*;
 use gtk::gdk;
-use nirikara_config::Generative;
+use nirikara_config::{Generative, Pattern};
 use nirikara_core::prefs::{Edit, set, spin_row};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -154,19 +154,29 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         }
     });
 
+    const PATTERNS: [(Pattern, &str); 2] = [(Pattern::Fold, "Fold"), (Pattern::Glass, "Glass Hexagons")];
+    let pattern = adw::ComboRow::builder()
+        .title("Pattern")
+        .model(&gtk::StringList::new(&PATTERNS.map(|(_, n)| n)))
+        .selected(PATTERNS.iter().position(|(p, _)| *p == g.pattern).unwrap_or(0) as u32)
+        .build();
+    let on_pattern = set(e, |c, p: Pattern| c.background.generative.pattern = p);
+    pattern.connect_selected_notify(move |r| on_pattern(PATTERNS[r.selected() as usize].0));
+
     let speed = spin_row("Speed", 0.0, 5.0, 0.25, g.speed, set(e, |c, v: f64| c.background.generative.speed = v));
     speed.set_subtitle("0 stands still");
     speed.set_digits(2);
     let swirl = spin_row("Swirl", 0.0, 2.0, 0.1, g.swirl, set(e, |c, v: f64| c.background.generative.swirl = v));
-    swirl.set_subtitle("Waves and the fold; 0 is flat");
+    swirl.set_subtitle("How much the colors and the fold bend; 0 is flat");
     swirl.set_digits(1);
 
     let group = adw::PreferencesGroup::builder()
         .title("Generative")
-        .description("Soft colors that drift slowly, like GNOME's amber wallpaper")
+        .description("Soft colors that drift slowly, with a fold or glass hexagons over them")
         .build();
     for w in [
-        preset.upcast_ref::<gtk::Widget>(),
+        pattern.upcast_ref::<gtk::Widget>(),
+        preset.upcast_ref(),
         light_row.upcast_ref(),
         dark_row.upcast_ref(),
         speed.upcast_ref(),

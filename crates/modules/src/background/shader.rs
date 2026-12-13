@@ -15,10 +15,11 @@ const FRAGMENT: &str = concat!("#version 330 core\n", include_str!("generative.f
 struct Program {
     id: u32,
     vao: u32,
-    uniforms: [i32; 8],
+    uniforms: [i32; 10],
 }
 
-const UNIFORMS: [&str; 8] = ["u_size", "u_count", "u_colors", "u_top", "u_bottom", "u_swirl", "u_phase", "u_wave"];
+const UNIFORMS: [&str; 10] =
+    ["u_size", "u_count", "u_colors", "u_top", "u_bottom", "u_swirl", "u_phase", "u_wave", "u_glass", "u_hex"];
 
 impl Program {
     /// SAFETY (all methods): the area's GL context is current.
@@ -33,7 +34,7 @@ impl Program {
     unsafe fn draw(&self, p: &Params, width: i32, height: i32) {
         let f = generative::now(p);
         let n = p.colors.len() as i32;
-        let [size, count, colors, top, bottom, swirl, phase, wave] = self.uniforms;
+        let [size, count, colors, top, bottom, swirl, phase, wave, glass, hex] = self.uniforms;
         unsafe {
             gl::Viewport(0, 0, width, height);
             gl::UseProgram(self.id);
@@ -46,6 +47,8 @@ impl Program {
             gl::Uniform1f(swirl, p.swirl);
             gl::Uniform4f(phase, f.phase[0], f.phase[1], f.phase[2], f.phase[3]);
             gl::Uniform1f(wave, f.wave);
+            gl::Uniform1i(glass, p.glass as i32);
+            gl::Uniform4fv(hex, f.hex.len() as i32, f.hex.as_ptr().cast());
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
         }
     }

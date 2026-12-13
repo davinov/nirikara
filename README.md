@@ -20,7 +20,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   loaded, then the island drops in from the top and the wings slide in from their
   edges. Turning a module on later does not replay it.
 - **Background**: an image and a color, or a generative background: soft colors that
-  drift slowly, with a fold, like GNOME's amber wallpaper. Its colors (with presets, and a second palette for dark style),
+  drift slowly, with a fold (like GNOME's amber wallpaper) or with see-through glass
+  hexagons over them. Its colors (with presets, and a second palette for dark style),
   speed and swirl are in Settings > Background. A GPU shader draws it at 30
   frames a second; the shell then uses about 4% of one core in a release build. It also shows, blurred, behind the workspaces in the overview, with the
   `nirikara-backdrop` rule from `contrib/niri.kdl`.

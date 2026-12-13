@@ -180,7 +180,8 @@ Work needed in the existing code:
 - Settings app: a Background page. The gallery stage uses the same background.
 - Another shell may draw its own wallpaper: run one shell at a time.
 - A generative mode: soft drifting colors with a fold, drawn by a shader on the GPU,
-  with presets (Amber, Night, Indigo) and a dark palette for each. Done.
+  with presets (Amber, Night, Indigo) and a dark palette for each. Two patterns over
+  the colors: a fold, or glass hexagons that drift and turn. Done.
 
 ### 10. Clipboard manager — done
 

@@ -70,10 +70,22 @@ pub enum Mode {
     Generative,
 }
 
-/// A soft gradient with a fold, like GNOME's "amber" wallpaper, slowly moving.
+/// What the generative background draws over its colors.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Pattern {
+    /// A soft fold, like GNOME's "amber" wallpaper.
+    #[default]
+    Fold,
+    /// Glass hexagons that drift and turn slowly.
+    Glass,
+}
+
+/// Soft colors that slowly move, with a pattern over them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Generative {
+    pub pattern: Pattern,
     /// 2 to 6 colors, as `#rrggbb`.
     pub colors: Vec<String>,
     /// The same, shown when dark style is on.
@@ -90,6 +102,7 @@ impl Default for Generative {
         let colors = ["#f8c825", "#f77f0c", "#e3242b", "#c051c8", "#3d82e0"];
         let colors_dark = ["#c64fcf", "#d51a25", "#2a3fb5", "#6a2ca0", "#2f6ee0"];
         Self {
+            pattern: Pattern::Fold,
             colors: colors.map(String::from).to_vec(),
             colors_dark: colors_dark.map(String::from).to_vec(),
             speed: 1.0,
@@ -286,6 +299,7 @@ mod tests {
             fit: Fit::Center,
             color: "#ff7800".into(),
             generative: Generative {
+                pattern: Pattern::Glass,
                 colors: vec!["#000000".into(), "#ffffff".into()],
                 colors_dark: vec!["#111111".into(), "#222222".into()],
                 speed: 0.5,

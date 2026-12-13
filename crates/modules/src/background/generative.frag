@@ -1,6 +1,6 @@
-// The generative background: color blobs mixed in OKLab, bent by waves, and a
-// soft fold with a light shadow, like GNOME's "amber" wallpaper. The CPU sends
-// the blob centers and the wave phases for the current time.
+// The generative background: color blobs mixed in OKLab, bent by waves. Over
+// them, either a soft fold with a light shadow, like GNOME's "amber" wallpaper,
+// or glass hexagons. The CPU sends the moving parts for the current time.
 
 uniform vec2 u_size;       // framebuffer size, in pixels
 uniform int u_count;       // number of colors, 2 to 6
@@ -10,6 +10,8 @@ uniform vec2 u_bottom[6];  // and of the lower layer
 uniform float u_swirl;     // 0 flat, 1 normal, 2 strong
 uniform vec4 u_phase;      // the waves' phases
 uniform float u_wave;      // the fold's phase
+uniform int u_glass;       // 1: glass hexagons instead of the fold
+uniform vec4 u_hex[5];     // hexagons, back to front: center (x scaled by aspect), radius, angle
 
 out vec4 frag;
 
@@ -55,6 +57,70 @@ vec3 srgb_from_linear(vec3 c) {
     return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 
+// Signed distance to a hexagon of inner radius r with round corners (Inigo Quilez).
+float hexagon(vec2 p, float r) {
+    const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
+    float rr = 0.22 * r;
+    r -= rr;
+    p = abs(p);
+    p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
+    p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+    return length(p) * sign(p.y) - rr;
+}
+
+// Distance to hexagon i, in its own turned frame.
+float hex_dist(vec2 p, int i, float aspect) {
+    vec4 h = u_hex[i];
+    vec2 q = p - vec2(h.x * aspect, h.y);
+    float c = cos(h.w), s = sin(h.w);
+    return hexagon(mat2(c, s, -s, c) * q, h.z);
+}
+
+// Glass hexagons over the soft colors: light, see-through panes. Each one bends
+// and brightens what is behind it, glows at its edge, has a thin lit rim with a
+// faint rainbow, and casts a faint shadow. The back ones are fainter and softer.
+vec3 glass(vec2 p, vec2 w, float aspect) {
+    vec3 lab = field_top(w, aspect);
+    float px = 1.5 / u_size.y;
+    vec2 light = normalize(vec2(-0.6, -0.8));
+    for (int i = 0; i < 5; i++) {
+        float near = float(i) / 4.0;            // 0 at the back, 1 at the front
+        float soft = px + (1.0 - near) * 0.012; // out of focus at the back
+        float r = u_hex[i].z;
+        vec2 center = vec2(u_hex[i].x * aspect, u_hex[i].y);
+        // Faint shadow: the shape, moved down and very blurred.
+        float ds = hex_dist(p - vec2(0.01, 0.03) * r / 0.3, i, aspect);
+        lab.x -= (0.015 + 0.025 * near) * (1.0 - smoothstep(-0.03, 0.09, ds));
+        float d = hex_dist(p, i, aspect);
+        // A glow around the edge, inside and out.
+        lab.x += (0.04 + 0.06 * near) * exp(-abs(d) / 0.03);
+        if (d > soft) continue;
+        // The edge's normal, from the distance's slope.
+        vec2 e = vec2(px, 0.0);
+        vec2 n = normalize(vec2(hex_dist(p + e.xy, i, aspect) - hex_dist(p - e.xy, i, aspect),
+                                hex_dist(p + e.yx, i, aspect) - hex_dist(p - e.yx, i, aspect)) + 1e-6);
+        // A wide bevel bends the light near the edge; the middle magnifies a bit.
+        float bevel = clamp(-d / (0.35 * r), 0.0, 1.0);
+        vec2 bent = w + n * 0.05 * (1.0 - bevel) * (1.0 - bevel) + (center - p) * 0.15;
+        vec3 g = field_top(bent, aspect);
+        g.x += 0.06;      // brighter behind the glass
+        g.yz *= 1.25;     // and more colorful, not grey
+        // Light falls from the top left: the pane is lighter there, with a soft sheen.
+        vec2 q = (p - center) / r;
+        g.x += 0.06 * dot(q, -light) + 0.05 * exp(-pow(dot(q, vec2(0.8, -0.6)) + 0.3, 2.0) / 0.02);
+        // The rim: a thin bright line, brightest where it faces the light, with
+        // a faint rainbow that turns around the pane.
+        float rim = exp(-abs(d) / (0.5 * soft + 0.001));
+        float facing = max(dot(n, -light), 0.0);
+        float hue = atan(n.y, n.x) * 2.0;
+        g.x += rim * (0.08 + 0.30 * facing) * (0.4 + 0.6 * near);
+        g.yz += rim * 0.05 * vec2(cos(hue), sin(hue));
+        // See-through: the pane only partly covers what is behind it.
+        lab = mix(lab, g, (0.3 + 0.35 * near) * (1.0 - smoothstep(-soft, soft, d)));
+    }
+    return lab;
+}
+
 void main() {
     float aspect = u_size.x / u_size.y;
     vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
@@ -63,6 +129,10 @@ void main() {
     vec2 w = vec2(
         p.x + s * 0.18 * sin(2.1 * p.y + 1.3 * sin(1.7 * p.x + u_phase.x) + u_phase.y),
         p.y + s * 0.18 * sin(1.9 * p.x + 1.1 * sin(2.3 * p.y - u_phase.z) - u_phase.w));
+    if (u_glass == 1) {
+        frag = vec4(srgb_from_linear(linear_from_oklab(glass(p, w, aspect))), 1.0);
+        return;
+    }
     // The fold: the lower layer starts under a slow wave, with a soft edge and a light shadow.
     float wave = 0.55 + 0.14 * s * sin(3.14159265 * w.x / aspect * 1.5 - 0.6 + u_wave);
     float dy = w.y - wave;
