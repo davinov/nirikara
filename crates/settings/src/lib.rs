@@ -186,6 +186,10 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     let dark = switch_row("Always Dark", c.appearance.always_dark, set(e, |c, on: bool| c.appearance.always_dark = on));
     dark.set_subtitle("Like GNOME, the shell stays dark in light style too");
     appearance.push(dark.upcast());
+    let light =
+        switch_row("Glass Light", c.appearance.glass_light, set(e, |c, on: bool| c.appearance.glass_light = on));
+    light.set_subtitle("A faint light and a light rim on the glass");
+    appearance.push(light.upcast());
     let refs: Vec<&gtk::Widget> = appearance.iter().collect();
     page.add(&group("Appearance", None, &refs));
     if let Some(gs) = &gnome {

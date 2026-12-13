@@ -16,9 +16,10 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   ("Attached to Screen Edges" in the settings); the tray then sits in the top-right
   corner. The switch animates. Attached glass panes curve into the edge. The blur
   follows the glass exactly: GTK asks niri for it through `backdrop-filter`
-  (ext-background-effect-v1). The small curves themselves are not blurred.
+  (ext-background-effect-v1). The small curves are blurred too, row by row.
 - **Always dark**: like GNOME Shell, the shell stays dark in light style too. Apps and
   the wallpaper still follow the style. "Always Dark" in Settings > Appearance turns it off.
+  "Glass Light" there turns off the faint light and light rim on the glass.
 - **Login intro**: when the shell starts, the wallpaper fades in once its image is
   loaded, then the island drops in from the top and the wings slide in from their
   edges. Turning a module on later does not replay it.

@@ -46,6 +46,8 @@ pub struct Appearance {
     pub attached: bool,
     /// The shell stays dark in light style too, like GNOME Shell.
     pub always_dark: bool,
+    /// A faint light and a light rim on the glass panes.
+    pub glass_light: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -219,7 +221,7 @@ impl Default for Clock {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { opacity: 0.35, opacity_open: 0.6, attached: false, always_dark: true }
+        Self { opacity: 0.35, opacity_open: 0.6, attached: false, always_dark: true, glass_light: true }
     }
 }
 
@@ -302,6 +304,7 @@ mod tests {
         c.appearance.opacity = 0.3;
         c.appearance.opacity_open = 0.9;
         c.appearance.always_dark = false;
+        c.appearance.glass_light = false;
         c.background = Background {
             mode: Mode::Generative,
             image: "/tmp/a.jxl".into(),
