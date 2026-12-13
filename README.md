@@ -9,6 +9,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   to mute. Icons also show while Do Not Disturb or Keep Awake is on. It grows to show new notifications. Volume and brightness changes show
   in a small pane that slides out under it. It opens into quick settings, the calendar and
   notification list, the app launcher, the clipboard history and the power menu.
+  Settings > App Launcher can add a launcher button at the start of the island.
 - **Left wing**: workspaces of this monitor, as a vertical glass pane on the left edge, like niri's vertical list.
   Click a dot to go there, or scroll over the pane (Settings > Workspaces can turn scrolling off).
 - **Right wing**: the system tray. Hidden when no app has a tray icon.

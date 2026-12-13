@@ -16,6 +16,7 @@ pub struct Config {
     pub monitor: Monitor,
     pub workspaces: Workspaces,
     pub dock: Dock,
+    pub launcher: Launcher,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/nirikara-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -147,6 +148,13 @@ pub enum Fit {
 pub struct Notifications {
     pub timeout_secs: u32,
     pub do_not_disturb: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Launcher {
+    /// A button at the start of the island opens the launcher.
+    pub island_button: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

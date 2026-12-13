@@ -44,9 +44,10 @@ pub fn all() -> Vec<Module> {
         brightness::MODULE,
         power_profiles::MODULE,
         dark_style::MODULE,
+        // Before media: its island button comes first.
+        launcher::MODULE,
         media::MODULE,
         notifications::MODULE,
-        launcher::MODULE,
         clipboard::MODULE,
         capture::MODULE,
         monitor::MODULE,
