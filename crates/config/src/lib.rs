@@ -148,6 +148,8 @@ pub enum Fit {
 pub struct Notifications {
     pub timeout_secs: u32,
     pub do_not_disturb: bool,
+    /// What the lock screen shows: "off", "count", "apps" (who sent them) or "full".
+    pub lock_screen: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -280,7 +282,7 @@ impl Default for Background {
 
 impl Default for Notifications {
     fn default() -> Self {
-        Self { timeout_secs: 5, do_not_disturb: false }
+        Self { timeout_secs: 5, do_not_disturb: false, lock_screen: "count".into() }
     }
 }
 

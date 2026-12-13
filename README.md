@@ -50,6 +50,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
   later. Both delays are in Settings > Modules > Screen Lock.
+  Notifications show under the date, as Settings > Notifications > On the Lock
+  Screen allows: hidden, a count (the default), the apps that sent them, or in full.
+  The shell sends the lock only what it may show.
 - **Authentication agent** (polkit): when an app asks for admin rights (`pkexec`, GNOME
   Disks…), the island asks for the password. The other screens are dimmed and blurred,
   and a click outside does nothing; Escape cancels. polkit's own helper checks the
@@ -252,7 +255,6 @@ gapplication action dev.nirikara.Shell launcher
 ## Not done yet
 
 - Bluetooth: no typed PIN for old devices (use `bluetoothctl`).
-- Lock screen: notifications on the lock screen.
 - Polkit prompt: PAM runs a fingerprint step before the password, not side by side
   (polkit's helper runs one PAM service only).
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps

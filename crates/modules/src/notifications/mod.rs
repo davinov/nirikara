@@ -5,6 +5,7 @@
 mod calendar;
 mod card;
 mod gallery;
+pub mod lock_screen;
 mod service;
 
 pub use service::*;
@@ -18,8 +19,18 @@ use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic", description: "Shows the apps' notifications in the island, and keeps them next to the calendar.", start, prefs };
 
+thread_local! {
+    static CURRENT: std::cell::RefCell<std::rc::Weak<Notifications>> = Default::default();
+}
+
+/// The running notification service, for the lock screen. `None` while the module is off.
+pub fn current() -> Option<Rc<Notifications>> {
+    CURRENT.with(|c| c.borrow().upgrade())
+}
+
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let svc = Notifications::new();
+    CURRENT.with(|c| c.replace(Rc::downgrade(&svc)));
     reg.css(css!("notifications/style.css"));
     if nirikara_core::is_fake() {
         gallery::add(shell, &svc, reg);
@@ -81,7 +92,7 @@ fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
 }
 
 fn prefs(p: &mut nirikara_core::prefs::Prefs) {
-    let c = &p.config.notifications;
+    let c = p.config.notifications.clone();
     let timeout = spin_row(
         "Popup Duration (seconds)",
         1.0,
@@ -93,4 +104,15 @@ fn prefs(p: &mut nirikara_core::prefs::Prefs) {
     let dnd = switch_row("Do Not Disturb", c.do_not_disturb, p.set(|c, on: bool| c.notifications.do_not_disturb = on));
     p.row("shell", "Popups", &timeout);
     p.row("shell", "Popups", &dnd);
+
+    const LEVELS: [(&str, &str); 4] = [("off", "Hide"), ("count", "Count"), ("apps", "Apps Only"), ("full", "Full")];
+    let lock = adw::ComboRow::builder()
+        .title("On the Lock Screen")
+        .subtitle("Count: how many. Apps Only: who sent them, without their text.")
+        .model(&gtk::StringList::new(&LEVELS.map(|l| l.1)))
+        .selected(LEVELS.iter().position(|l| l.0 == c.lock_screen).unwrap_or(1) as u32)
+        .build();
+    let set = p.set(|c, i: u32| c.notifications.lock_screen = LEVELS.get(i as usize).map_or("count", |l| l.0).into());
+    lock.connect_selected_notify(move |r| set(r.selected()));
+    p.row("shell", "Privacy", &lock);
 }

@@ -5,6 +5,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use nirikara_core::auth::Conversation;
 use nirikara_modules::background::Background;
+use nirikara_modules::notifications::lock_screen::Item;
 use std::rc::Rc;
 
 pub mod auth;
@@ -19,7 +20,12 @@ pub struct View {
     /// The field, a spinner while PAM checks, or nothing while PAM only talks.
     field: gtk::Stack,
     status: gtk::Label,
+    /// The notifications, as the shell allows them (see `set_notifications`).
+    notes: gtk::Box,
 }
+
+/// At most this many notifications show; a line counts the rest.
+const MAX_NOTES: usize = 3;
 
 impl View {
     /// `shot` is the screen as it was before locking. The view starts as that
@@ -47,6 +53,15 @@ impl View {
             .build();
         column.append(&time);
         column.append(&date);
+        let notes = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .margin_top(24)
+            .halign(gtk::Align::Center)
+            .visible(false)
+            .css_classes(["lock-notes"])
+            .build();
+        column.append(&notes);
         // Homogeneous: the column keeps its size whatever shows.
         let field = gtk::Stack::builder().margin_top(48).transition_type(gtk::StackTransitionType::Crossfade).build();
         field.add_named(&entry, Some("entry"));
@@ -98,7 +113,68 @@ impl View {
         });
         entry.add_controller(keys);
 
-        Rc::new(Self { root: root.upcast(), entry, field, status })
+        Rc::new(Self { root: root.upcast(), entry, field, status, notes })
+    }
+
+    /// Shows `count` notifications, and `items` (who sent them, and their text
+    /// when the shell sends it). Nothing when `count` is 0.
+    pub fn set_notifications(&self, count: u32, items: &[Item]) {
+        while let Some(child) = self.notes.first_child() {
+            self.notes.remove(&child);
+        }
+        self.notes.set_visible(count > 0);
+        let n = count as usize;
+        let line = |text: String| gtk::Label::builder().label(text).css_classes(["lock-notes-count"]).build();
+        if items.is_empty() {
+            self.notes.append(&line(if n == 1 { "1 notification".into() } else { format!("{n} notifications") }));
+            return;
+        }
+        // Apps only: one row per app, with its count.
+        let mut rows: Vec<(Item, usize)> = Vec::new();
+        for item in items {
+            match rows.iter_mut().find(|(r, _)| item.2.is_empty() && r.2.is_empty() && r.1 == item.1) {
+                Some((_, count)) => *count += 1,
+                None => rows.push((item.clone(), 1)),
+            }
+        }
+        let shown: usize = rows.iter().take(MAX_NOTES).map(|r| r.1).sum();
+        for ((icon, app, title, body), count) in rows.iter().take(MAX_NOTES) {
+            let row = gtk::Box::builder().spacing(12).css_classes(["lock-note"]).build();
+            let image = gtk::Image::builder().pixel_size(24).valign(gtk::Align::Start).build();
+            match gtk::gio::Icon::for_string(icon) {
+                Ok(i) if !icon.is_empty() => image.set_from_gicon(&i),
+                _ => image.set_icon_name(Some("preferences-system-notifications-symbolic")),
+            }
+            row.append(&image);
+            let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
+            let label = |s: &str, class: &str, lines: i32| {
+                gtk::Label::builder()
+                    .label(s)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .wrap_mode(gtk::pango::WrapMode::WordChar)
+                    .lines(lines)
+                    .max_width_chars(40)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .css_classes([class])
+                    .build()
+            };
+            // Apps only: the app's name. Full: the title, then the body.
+            let heading = if title.is_empty() { app } else { title };
+            text.append(&label(heading, "lock-note-title", 1));
+            if !body.is_empty() {
+                text.append(&label(body, "lock-note-body", 2));
+            }
+            row.append(&text);
+            if *count > 1 {
+                row.append(&gtk::Label::builder().label(count.to_string()).css_classes(["lock-note-count"]).build());
+            }
+            self.notes.append(&row);
+        }
+        if n > shown {
+            let more = n - shown;
+            self.notes.append(&line(if more == 1 { "1 more notification".into() } else { format!("{more} more notifications") }));
+        }
     }
 
     /// Calls `f` with the typed answer when Enter is pressed. The field is cleared.

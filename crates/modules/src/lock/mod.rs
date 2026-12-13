@@ -50,7 +50,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     if nirikara_core::is_fake() {
         return;
     }
-    let locker = Rc::new(Locker::default());
+    let locker = Rc::new(Locker::new(shell.config.clone()));
     if !nested() {
         nirikara_core::spawn(logind(locker));
     }

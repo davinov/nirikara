@@ -5,6 +5,8 @@ use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
+use nirikara_config::Config;
+use nirikara_core::{Observable, Scope};
 
 /// The lock binary: next to the shell (cargo builds, ~/.local/bin), else from PATH.
 pub fn exe() -> std::path::PathBuf {
@@ -15,24 +17,32 @@ pub fn exe() -> std::path::PathBuf {
         .unwrap_or_else(|| "nirikara-lock".into())
 }
 
-#[derive(Default)]
 pub struct Locker {
     child: RefCell<Option<gio::Subprocess>>,
     locked: Cell<bool>,
+    config: Rc<Observable<Config>>,
+    /// Holds the notification feed to the lock; dropped when the lock exits.
+    feed: RefCell<Option<Rc<Scope>>>,
 }
 
 impl Locker {
+    pub fn new(config: Rc<Observable<Config>>) -> Self {
+        Self { child: RefCell::default(), locked: Cell::default(), config, feed: RefCell::default() }
+    }
+
     /// Locks the screen, unless the lock already runs.
     pub fn lock(self: &Rc<Self>) {
         if self.child.borrow().is_some() {
             return;
         }
         let exe = exe();
-        let proc = match gio::Subprocess::newv(&[exe.as_os_str()], gio::SubprocessFlags::STDOUT_PIPE) {
+        let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDIN_PIPE;
+        let proc = match gio::Subprocess::newv(&[exe.as_os_str()], flags) {
             Ok(p) => p,
             Err(e) => return eprintln!("lock: {e}"),
         };
         let stdout = gio::DataInputStream::new(&proc.stdout_pipe().expect("stdout is piped"));
+        self.feed.replace(Some(self.feed_notifications(proc.stdin_pipe().expect("stdin is piped"))));
         self.child.replace(Some(proc));
         let this = self.clone();
         nirikara_core::spawn(async move {
@@ -44,7 +54,39 @@ impl Locker {
             }
             this.locked.set(false);
             this.child.replace(None);
+            this.feed.replace(None);
         });
+    }
+
+    /// Sends the lock what it may show of the notifications, on each change.
+    fn feed_notifications(&self, stdin: gio::OutputStream) -> Rc<Scope> {
+        let scope = Scope::new();
+        let Some(notes) = crate::notifications::current() else { return scope };
+        let config = self.config.clone();
+        scope.run(|| {
+            let (tx, rx) = async_channel::unbounded::<String>();
+            // One writer: a gio stream takes one write at a time.
+            nirikara_core::spawn(async move {
+                while let Ok(line) = rx.recv().await {
+                    let bytes = glib::Bytes::from_owned(line.into_bytes());
+                    if stdin.write_bytes_future(&bytes, glib::Priority::DEFAULT).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            let last = Rc::new(RefCell::new(String::new()));
+            let send = Rc::new(move |list: &[crate::notifications::Notification], level: &str| {
+                let line = crate::notifications::lock_screen::line(list, level) + "\n";
+                if *last.borrow() != line {
+                    last.replace(line.clone());
+                    let _ = tx.try_send(line);
+                }
+            });
+            let (s, c) = (send.clone(), config.clone());
+            notes.list.subscribe(move |list| s(list, &c.get().notifications.lock_screen));
+            config.subscribe(move |c| send(&notes.list.get(), &c.notifications.lock_screen));
+        });
+        scope
     }
 
     /// Locks, and waits until the lock holds (at most 3 s), for before sleep.

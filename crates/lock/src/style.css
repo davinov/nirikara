@@ -51,3 +51,21 @@
   min-height: 20px;
   font-weight: 600;
 }
+
+/* Notifications, under the date (Settings > Notifications > On the Lock Screen). */
+.lock-notes {
+  min-width: 360px;
+}
+.lock-note {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: alpha(white, 0.12);
+}
+.lock-note-title {
+  font-weight: 700;
+}
+.lock-note-body,
+.lock-note-count,
+.lock-notes-count {
+  opacity: 0.8;
+}

@@ -10,6 +10,7 @@ use nirikara_config::Config;
 use nirikara_core::Observable;
 use nirikara_core::auth::{Conversation, Event};
 use nirikara_modules::background::Background;
+use nirikara_modules::notifications::lock_screen::{self, Item};
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;
@@ -77,8 +78,10 @@ fn lock(app: &adw::Application, demo: bool, shots: shots::Shots, background: Rc<
         side: RefCell::default(),
         side_try: RefCell::default(),
         demo,
+        notes: RefCell::default(),
     };
     let unlock = Rc::new(unlock);
+    read_notifications(&unlock);
     unlock.next_try(&lock);
     unlock.next_side_try(&lock);
     let a = app.clone();
@@ -86,6 +89,8 @@ fn lock(app: &adw::Application, demo: bool, shots: shots::Shots, background: Rc<
         let shot = monitor.connector().and_then(|name| shots.get(name.as_str()));
         let view = View::new(&background, shot);
         view.set(&unlock.conv.borrow(), &unlock.side.borrow());
+        let (count, items) = &*unlock.notes.borrow();
+        view.set_notifications(*count, items);
         unlock.views.borrow_mut().push(view.clone());
         let u = unlock.clone();
         view.connect_submit(move |answer| u.answer(answer));
@@ -106,6 +111,31 @@ struct Unlock {
     side: RefCell<String>,
     side_try: RefCell<Option<auth::Try>>,
     demo: bool,
+    /// The notifications the shell sends on stdin, for screens that come later.
+    notes: RefCell<(u32, Vec<Item>)>,
+}
+
+/// The shell sends what to show of the notifications on stdin, one line per
+/// change (see `notifications::lock_screen`). Started by hand, stdin is a
+/// terminal or empty, and nothing shows.
+fn read_notifications(unlock: &Rc<Unlock>) {
+    let (tx, rx) = async_channel::unbounded::<String>();
+    // A thread: reading stdin blocks. It ends with stdin, or with the lock.
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            if tx.send_blocking(line).is_err() {
+                return;
+            }
+        }
+    });
+    let unlock = unlock.clone();
+    glib::spawn_future_local(async move {
+        while let Ok(line) = rx.recv().await {
+            let Some(notes) = lock_screen::parse(&line) else { continue };
+            unlock.views.borrow().iter().for_each(|v| v.set_notifications(notes.0, &notes.1));
+            unlock.notes.replace(notes);
+        }
+    });
 }
 
 impl Unlock {
