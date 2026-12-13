@@ -1,5 +1,5 @@
 // niri-gtk-shell: add `include "niri-gtk-shell.kdl"` to ~/.config/niri/config.kdl
-// after copying this file next to it. It is safe to keep with noctalia:
+// after copying this file next to it. It is safe to keep with another shell:
 // the rule only matches our surfaces.
 
 // Blur behind the island and the wings. The radius matches the CSS (16px).
@@ -23,7 +23,7 @@ layer-rule {
 }
 
 // Example binds. The settings app's Keyboard tab can write them for you instead
-// (to niri-gtk-shell-binds.kdl, a separate file). Or uncomment the ones that do not clash with your noctalia binds.
+// (to niri-gtk-shell-binds.kdl, a separate file). Or uncomment the ones that do not clash with your own binds.
 // `gapplication action` calls the running shell over D-Bus (about 10 ms);
 // `niri-gtk-shell launcher` works too but starts a process (about 75 ms).
 // binds {

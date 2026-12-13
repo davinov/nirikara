@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the shell in a nested niri window, to test without touching the
 # real session. It gets its own D-Bus session bus, so it does not fight
-# noctalia for notifications or the tray. Close the window to stop.
+# the running shell for notifications or the tray. Close the window to stop.
 #
 # Inside the window, Mod is Alt:
 #   Alt+Space launcher, Alt+V clipboard, Alt+S quick settings, Alt+N calendar,

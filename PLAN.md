@@ -1,7 +1,7 @@
 # niri-gtk-shell — plan
 
 A discreet desktop shell for niri, written in Rust with GTK4 + libadwaita.
-It replaces noctalia. The look follows GNOME. The main element is a "dynamic island".
+The look follows GNOME. The main element is a "dynamic island".
 
 ## Design
 
@@ -47,7 +47,7 @@ It replaces noctalia. The look follows GNOME. The main element is a "dynamic isl
 ## Milestones
 
 Status (2026-12-12): milestones 0 to 6 are built and tested in a nested niri.
-Milestone 7 is prepared (`contrib/`) but not applied: noctalia stays as the backup.
+Milestone 7 is prepared (`contrib/`).
 
 Changes from the first plan:
 - The wings are one surface per glass pane, so the blur stays inside the glass panes.
@@ -58,7 +58,7 @@ Changes from the first plan:
 Each milestone is usable on its own. We stop and test on niri after each one.
 
 0. **Skeleton** — cargo project, one layer surface per output, island glass pane with clock,
-   CSS, niri layer-rule for blur. Run it next to noctalia to compare.
+   CSS, niri layer-rule for blur. Run it next to another shell to compare.
 1. **Status** — battery, network, sound, brightness icons in the island.
    OSD: the island grows when volume or brightness changes.
 2. **Quick settings** — island expands into a panel: volume and brightness sliders,
@@ -68,7 +68,7 @@ Each milestone is usable on its own. We stop and test on niri after each one.
 5. **Tray** — SNI icons and menus in the right wing.
 6. **Settings app** — an `adw::PreferencesWindow` that edits the TOML config.
    The shell reloads the file when it changes.
-7. **Switch over** — a systemd user unit that conflicts with `noctalia.service`, so both stay installed.
+7. **Switch over** — a systemd user unit tied to niri.
 
 ## Known hard parts
 
@@ -130,7 +130,7 @@ Work needed in the existing code:
   The shell blurs that copy itself (CSS `filter: blur`): niri cannot, nothing is behind it.
 - Images load off the main thread. GTK loads the GNOME `.jxl` wallpapers through glycin.
 - Settings app: a Background tab. The gallery stage uses the same background.
-- noctalia draws its own wallpaper. The Conflicts= rule already stops one when the other starts.
+- Another shell may draw its own wallpaper: run one shell at a time.
 - Next: a generative mode.
 
 ### 10. Clipboard manager
