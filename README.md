@@ -55,6 +55,14 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   disconnect, the trash button twice to forget). While it is open, it scans, and
   other devices can find the computer: click a new device to pair, trust and connect
   it, or pair from the other device. A phone asks to check a code, a keyboard to type one.
+- **Screen capture**: a camera button in the quick settings header opens a small page
+  (also `gapplication action dev.nirigtk.Shell capture`). Screenshot opens niri's own screenshot
+  UI. Record Screen asks the ScreenCast portal for a screen or a window, then records it
+  with the desktop sound to `~/Videos/Screencasts/` (MP4: H.264 and Opus). Record Sound
+  records the microphone to `~/Music/Recordings/` (Ogg Opus). While recording, a red dot
+  and the time show in the island, and the camera button turns red; a click on the dot stops. It needs GStreamer
+  (`gst-launch-1.0`, with the `pipewire`, `pulse`, `openh264` and `opus` plugins) and a
+  ScreenCast portal (xdg-desktop-portal-gnome).
 - **Clipboard history**: the last 50 copies, text and images, in an island page
   (Mod+V in `contrib/niri.kdl`). Type to filter, Enter or click to copy one back.
   It needs `wl-clipboard`; without it, the page says so. The history stays in memory only, and copies that password
@@ -74,7 +82,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 |---|---|
 | `crates/config` | The TOML config, shared by the shell and the settings app |
 | `crates/core` | The framework: the island, quick settings and wings hosts, the module API, niri and dark style, shared widgets |
-| `crates/modules` | The features, one folder each: `network/`, `bluetooth/`, `sound/`, `battery/`, `brightness/`, `power_profiles/`, `dark_style/`, `notifications/`, `launcher/`, `clipboard/`, `power/`, `workspaces/`, `tray/`, `background/` |
+| `crates/modules` | The features, one folder each: `network/`, `bluetooth/`, `sound/`, `battery/`, `brightness/`, `power_profiles/`, `dark_style/`, `notifications/`, `launcher/`, `clipboard/`, `power/`, `workspaces/`, `tray/`, `background/`, `capture/` |
 | `crates/shell` | The shell binary: starts the modules |
 | `crates/settings` | The settings app |
 | `crates/gallery` | The gallery: each component on fake data, for design work |

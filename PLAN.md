@@ -48,8 +48,8 @@ The look follows GNOME. The main element is a "dynamic island".
 
 ## Milestones
 
-Status (2026-12-13): milestones 0 to 13 and 15 are built and tested in a nested niri.
-14 (plugins) is in progress, 16 (capture) is planned. See "Done since" for the rest.
+Status (2026-12-13): milestones 0 to 13, 15 and 16 are built and tested in a nested niri.
+14 (plugins) is in progress. See "Done since" for the rest.
 
 Changes from the first plan:
 - The wings are one surface per glass pane, so the blur stays inside the glass panes.
@@ -101,8 +101,10 @@ Order: the gallery first, because it makes the other three easier to build.
 16. **Screen and sound capture** (a module, not a plugin: everyone needs it, and it needs
     nothing else installed) — screenshots through niri's own screenshot actions; screen
     recording through the ScreenCast portal and GStreamer (`pipewiresrc`, already
-    installed with PipeWire); sound recording through PipeWire. A quick-settings tile,
-    and a red badge in the island while recording. Not started.
+    installed with PipeWire); sound recording through PipeWire. A camera button in the quick
+    settings header opens a capture page; a red badge in the island while recording. **Done.** `gst-launch-1.0` runs the
+    recording (no GStreamer bindings); SIGINT stops it, so the file is finished cleanly,
+    also when the shell dies. Not tested: the portal's picker (it needs a click).
 
 ### Done since (not planned as milestones)
 
