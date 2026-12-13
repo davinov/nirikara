@@ -906,6 +906,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "niri-gtk-shell-plugin"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+]
+
+[[package]]
+name = "niri-gtk-shell-plugin-updates"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "niri-gtk-shell-plugin",
+]
+
+[[package]]
 name = "niri-gtk-shell-settings"
 version = "0.1.0"
 dependencies = [
@@ -956,6 +971,7 @@ dependencies = [
  "gtk4-layer-shell",
  "libadwaita",
  "libloading",
+ "niri-gtk-shell-plugin",
  "niri-ipc",
  "niri-shell-config",
  "niri-shell-core",

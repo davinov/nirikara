@@ -125,7 +125,7 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
 
     // The modules' options: rows in the tabs above, or tabs of their own.
     let mut prefs = Prefs::new(c.clone(), e.clone());
-    for m in niri_shell_modules::all() {
+    for m in niri_shell_modules::with_plugins() {
         (m.prefs)(&mut prefs);
     }
     let mut groups: Vec<(&str, &str, adw::PreferencesGroup)> = Vec::new();
@@ -147,7 +147,7 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
         .title("Modules")
         .description("A module that is off does not run at all. A change applies at once.")
         .build();
-    for m in niri_shell_modules::all() {
+    for m in niri_shell_modules::with_plugins() {
         let on = !c.modules.disabled.iter().any(|d| d == m.id);
         let row = switch_row(
             m.title,

@@ -112,6 +112,8 @@ pub struct Gallery {
 /// Every piece the modules add, in the order they register them.
 #[derive(Default, Clone)]
 pub struct Registry {
+    /// The id of the module this registry is for.
+    pub(crate) module: &'static str,
     pub(crate) css: Vec<Css>,
     pub(crate) status_icons: Vec<Make>,
     pub(crate) island_items: Vec<Make>,
@@ -128,6 +130,11 @@ pub struct Registry {
 }
 
 impl Registry {
+    /// The id of the module being started: a plugin module uses it to find its plugin.
+    pub fn module(&self) -> &'static str {
+        self.module
+    }
+
     /// One registry with the pieces of all `regs`, in order.
     pub(crate) fn merge<'a>(regs: impl IntoIterator<Item = &'a Registry>) -> Registry {
         let mut all = Registry::default();

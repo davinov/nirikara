@@ -17,6 +17,7 @@ pub mod network;
 pub mod notifications;
 pub mod polkit;
 pub mod power;
+pub mod plugins;
 pub mod power_profiles;
 pub mod sound;
 pub mod tray;
@@ -24,7 +25,14 @@ pub mod workspaces;
 
 use niri_shell_core::Module;
 
-/// Every module, in the order their pieces appear.
+/// The built-in modules, then the plugins found on this machine.
+pub fn with_plugins() -> Vec<Module> {
+    let mut all = all();
+    all.extend(plugins::all());
+    all
+}
+
+/// Every built-in module, in the order their pieces appear.
 pub fn all() -> Vec<Module> {
     vec![
         network::MODULE,

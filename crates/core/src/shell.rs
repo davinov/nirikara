@@ -178,7 +178,7 @@ impl Shell {
             if !on(m.id) || self.running.borrow().iter().any(|r| r.id == m.id) {
                 continue;
             }
-            let (scope, mut reg) = (Scope::new(), Registry::default());
+            let (scope, mut reg) = (Scope::new(), Registry { module: m.id, ..Registry::default() });
             scope.run(|| {
                 (m.start)(self, &mut reg);
                 reg.css.iter().for_each(|css| self.style.add(css));

@@ -1,0 +1,127 @@
+//! Plugins: modules loaded from files with libpeas. Each plugin found is a module
+//! of its own (id `plugin.<name>`), so it turns on and off like the others. While
+//! it is on, the shell holds one object per extension point it provides, and asks
+//! each for a widget per screen (see the `niri-gtk-shell-plugin` crate).
+
+use gtk::gio::prelude::*;
+use gtk::glib::{self, translate::*};
+use niri_gtk_shell_plugin::{self as api, Point};
+use niri_shell_core::{Module, Registry, Shell};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::{CStr, CString, c_char, c_void};
+use std::rc::Rc;
+
+#[link(name = "peas-2")]
+unsafe extern "C" {
+    fn peas_engine_get_default() -> *mut c_void;
+    fn peas_engine_add_search_path(engine: *mut c_void, module_dir: *const c_char, data_dir: *const c_char);
+    fn peas_engine_load_plugin(engine: *mut c_void, info: *mut c_void) -> glib::ffi::gboolean;
+    fn peas_engine_provides_extension(engine: *mut c_void, info: *mut c_void, t: glib::ffi::GType) -> glib::ffi::gboolean;
+    fn peas_engine_create_extension_with_properties(
+        engine: *mut c_void,
+        info: *mut c_void,
+        t: glib::ffi::GType,
+        n: u32,
+        names: *const *const c_char,
+        values: *const glib::gobject_ffi::GValue,
+    ) -> *mut glib::gobject_ffi::GObject;
+    fn peas_plugin_info_get_module_name(info: *mut c_void) -> *const c_char;
+    fn peas_plugin_info_get_name(info: *mut c_void) -> *const c_char;
+    fn peas_plugin_info_get_external_data(info: *mut c_void, key: *const c_char) -> *const c_char;
+}
+
+thread_local! {
+    /// Module id → the plugin's info (a PeasPluginInfo).
+    static FOUND: RefCell<HashMap<&'static str, glib::Object>> = RefCell::default();
+}
+
+/// Where plugins live: `$NIRI_GTK_SHELL_PLUGINS` (for development), the user's
+/// folder, then the system's. A plugin is a folder with its `.plugin` file and library.
+fn search_paths() -> Vec<std::path::PathBuf> {
+    let mut paths: Vec<_> = std::env::var("NIRI_GTK_SHELL_PLUGINS")
+        .map(|v| std::env::split_paths(&v).collect())
+        .unwrap_or_default();
+    paths.push(glib::user_data_dir().join("niri-gtk-shell/plugins"));
+    paths.push("/usr/lib/niri-gtk-shell/plugins".into());
+    paths
+}
+
+fn engine() -> *mut c_void {
+    // SAFETY: the default engine lives as long as the process.
+    unsafe { peas_engine_get_default() }
+}
+
+fn text(p: *const c_char) -> Option<String> {
+    // SAFETY: libpeas returns NULL or a string it owns.
+    (!p.is_null()).then(|| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
+}
+
+/// Every plugin found, as modules. Reads only the `.plugin` files: nothing is
+/// loaded until the module starts. Plugins for another API version are skipped.
+pub fn all() -> Vec<Module> {
+    api::register();
+    let engine = engine();
+    for p in search_paths() {
+        if let Ok(dir) = CString::new(p.to_string_lossy().as_bytes()) {
+            // SAFETY: both strings live through the call.
+            unsafe { peas_engine_add_search_path(engine, dir.as_ptr(), dir.as_ptr()) };
+        }
+    }
+    // SAFETY: the engine is a GObject that implements GListModel.
+    let list: gtk::gio::ListModel = unsafe { from_glib_none(engine as *mut gtk::gio::ffi::GListModel) };
+    let key = CString::new(api::API_KEY).unwrap();
+    let mut modules = Vec::new();
+    for info in list.iter::<glib::Object>().flatten() {
+        let ptr = info.as_ptr() as *mut c_void;
+        // SAFETY: ptr is a PeasPluginInfo, alive while `info` is.
+        let (name, title, version) = unsafe {
+            (
+                text(peas_plugin_info_get_module_name(ptr)),
+                text(peas_plugin_info_get_name(ptr)),
+                text(peas_plugin_info_get_external_data(ptr, key.as_ptr())),
+            )
+        };
+        let Some(name) = name else { continue };
+        if version.as_deref() != Some(&api::API.to_string()) {
+            eprintln!("plugin {name}: wants API {version:?}, the shell has {}", api::API);
+            continue;
+        }
+        // Leaked once per plugin found: modules have static names.
+        let id: &'static str = Box::leak(format!("plugin.{name}").into_boxed_str());
+        let title: &'static str = Box::leak(title.unwrap_or(name).into_boxed_str());
+        FOUND.with(|f| f.borrow_mut().insert(id, info));
+        modules.push(Module { id, title, start, prefs: |_| {} });
+    }
+    modules
+}
+
+/// Loads the plugin (once), then creates its extension objects. They live in the
+/// module's registry, so turning the module off drops them.
+/// shortcut: a native plugin stays loaded once off (GLib can't unload its types); only its objects go.
+fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
+    let Some(info) = FOUND.with(|f| f.borrow().get(reg.module()).cloned()) else { return };
+    let (engine, ptr) = (engine(), info.as_ptr() as *mut c_void);
+    // SAFETY: ptr is the plugin's PeasPluginInfo, from this engine.
+    if unsafe { peas_engine_load_plugin(engine, ptr) } == 0 {
+        eprintln!("{}: cannot load", reg.module());
+        return;
+    }
+    for point in Point::ALL {
+        let Some(t) = point.type_() else { continue };
+        // SAFETY: the engine returns a new object (transfer full) or NULL.
+        let obj: Option<glib::Object> = unsafe {
+            if peas_engine_provides_extension(engine, ptr, t.into_glib()) == 0 {
+                continue;
+            }
+            let o = peas_engine_create_extension_with_properties(engine, ptr, t.into_glib(), 0, std::ptr::null(), std::ptr::null());
+            (!o.is_null()).then(|| from_glib_full(o))
+        };
+        let Some(obj) = obj else { continue };
+        let make = move |_: &niri_shell_core::Ctx| api::create(point, &obj).unwrap_or_else(|| gtk::Box::default().into());
+        match point {
+            Point::StatusIcon => reg.status_icon(make),
+            Point::QuickTile => reg.quick_tile(make),
+        }
+    }
+}

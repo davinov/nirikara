@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "plugins/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -28,3 +28,4 @@ niri-shell-core = { path = "crates/core" }
 niri-shell-modules = { path = "crates/modules" }
 niri-gtk-shell-settings = { path = "crates/settings" }
 niri-gtk-shell-lock = { path = "crates/lock" }
+niri-gtk-shell-plugin = { path = "crates/plugin" }

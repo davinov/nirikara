@@ -78,6 +78,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 | `crates/shell` | The shell binary: starts the modules |
 | `crates/settings` | The settings app |
 | `crates/gallery` | The gallery: each component on fake data, for design work |
+| `crates/plugin` | The plugin API: GObject interfaces with a C ABI, for plugins and the shell |
+| `plugins/updates` | A plugin: pending system updates (`checkupdates`, Arch) |
 
 A module holds everything about one feature: its service, its status icon,
 tile, island page or wing, its CSS, its settings rows, and its gallery knobs
@@ -94,6 +96,12 @@ disabled = ["tray", "bluetooth"]
 ```
 
 Services expose their state as an `Observable`. UI code subscribes to it.
+
+## Plugins
+
+A plugin is a module loaded from files, with libpeas: you can add one without
+rebuilding the shell. It turns on and off like the built-in modules. See
+[docs/PLUGINS.md](docs/PLUGINS.md) to install one or write one.
 
 ## Requirements
 

@@ -49,7 +49,7 @@ The look follows GNOME. The main element is a "dynamic island".
 ## Milestones
 
 Status (2026-12-13): milestones 0 to 13 and 15 are built and tested in a nested niri.
-14 (plugins) is planned. See "Done since" for the rest.
+14 (plugins) is in progress, 16 (capture) is planned. See "Done since" for the rest.
 
 Changes from the first plan:
 - The wings are one surface per glass pane, so the blur stays inside the glass panes.
@@ -95,9 +95,14 @@ Order: the gallery first, because it makes the other three easier to build.
     a `Scope`: turning it off stops its services, D-Bus names and windows, without
     restarting the shell. **Done.**
 14. **Plugins** — modules loaded from files with libpeas, so anyone can add one on their
-    machine, in Rust, C, Python or JavaScript. Not started. See below.
+    machine, in Rust, C, Python or JavaScript. In progress. See below.
 15. **Polkit agent** — the password prompt when an app asks for admin rights, in the
     island. **Done.** See below.
+16. **Screen and sound capture** (a module, not a plugin: everyone needs it, and it needs
+    nothing else installed) — screenshots through niri's own screenshot actions; screen
+    recording through the ScreenCast portal and GStreamer (`pipewiresrc`, already
+    installed with PipeWire); sound recording through PipeWire. A quick-settings tile,
+    and a red badge in the island while recording. Not started.
 
 ### Done since (not planned as milestones)
 
@@ -233,6 +238,24 @@ rebuilding the shell, like gedit or GNOME Builder do.
   C API directly; how a plugin's API version is checked when the shell updates.
 - Rejected: loading Rust `.so` files directly. Rust has no stable binary interface, so
   every shell update would break every plugin.
+- First plugins:
+  - **System updates**: a badge with the number of pending updates (`checkupdates` on
+    Arch). It depends on the distro, so it fits a plugin. It is the first one, because
+    it needs nothing more on this machine.
+  - **Valent** (KDE Connect): phone battery in the island, find my phone, send a file,
+    phone notifications, through Valent's D-Bus API. Needs Valent installed and paired.
+- Built so far (API 1): the `niri-gtk-shell-plugin` crate registers two interfaces,
+  `NiriShellStatusIcon` and `NiriShellQuickTile` (one `create` method that returns a
+  widget), at run time in Rust, with a C layout; plugins find them by name, so they
+  link nothing from the shell. The shell loads plugins through libpeas's C API (no
+  maintained Rust bindings), one module per plugin. The System Updates plugin works.
+  The guide is `docs/PLUGINS.md`.
+- Next for plugins: more extension points (island page, clock badge, settings rows),
+  a typelib for Python and JavaScript (the interfaces are not in a GIR yet, so only
+  Rust and C plugins work), and Valent.
+- Other ideas: Tailscale or WireGuard tile, Syncthing status, night light
+  (`wlsunset`), weather in the calendar, calendar events (Evolution Data Server),
+  CPU / RAM / temperature, Podman containers, color picker, Pomodoro timer.
 
 ### 15. Polkit agent — done
 

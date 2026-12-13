@@ -23,7 +23,7 @@ fn add_actions(app: &adw::Application, shell: Rc<Shell>) {
 fn main() -> glib::ExitCode {
     let app = adw::Application::new(Some("dev.nirigtk.Shell"), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
     // Startup runs once, in the main instance only.
-    app.connect_startup(|app| add_actions(app, Shell::new(app, &niri_shell_modules::all())));
+    app.connect_startup(|app| add_actions(app, Shell::new(app, &niri_shell_modules::with_plugins())));
     app.connect_command_line(|app, cmdline| {
         let args = cmdline.arguments();
         match args.get(1).and_then(|a| a.to_str()) {

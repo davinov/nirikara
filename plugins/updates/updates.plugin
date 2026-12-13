@@ -1,0 +1,5 @@
+[Plugin]
+Module=updates
+Name=System Updates
+Description=A badge with the number of pending updates (checkupdates, Arch)
+X-Niri-Shell-API=1
