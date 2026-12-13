@@ -26,6 +26,11 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
   later. Both delays are in Settings > Shell > Screen Lock.
+- **Media controls** (MPRIS): while a player is playing or paused, its cover and three
+  bars show at the start of the island. The bars follow the bass, mids and highs of
+  what the speakers play (`parec` reads levels only, nothing is stored). A click
+  opens the media page: cover, title, artist, a progress bar you can drag, previous,
+  play/pause and next, and arrows to switch between players.
 - **Sound devices**: the arrow next to the volume slider opens a page to pick the
   output and the input. A Bluetooth device also gets a profile drop-down: high
   fidelity (A2DP) with each codec it supports (SBC, AAC, LDAC…), or headset mode.
@@ -190,5 +195,4 @@ gapplication action dev.nirigtk.Shell launcher
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
   follow them, unless a `gtk.css` forces fixed colors (see "Switching with noctalia").
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.
-- Media controls.
 - Clipboard: no pinned entries, no removing one entry (only Clear History).

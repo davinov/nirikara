@@ -106,6 +106,7 @@ pub struct Gallery {
 pub struct Registry {
     pub(crate) css: Vec<Css>,
     pub(crate) status_icons: Vec<Make>,
+    pub(crate) island_items: Vec<Make>,
     pub(crate) clock_badges: Vec<Make>,
     pub(crate) quick_header: Vec<Make>,
     pub(crate) quick_buttons: Vec<Make>,
@@ -126,6 +127,12 @@ impl Registry {
     /// An icon in the collapsed island, right of the clock. A click opens quick settings.
     pub fn status_icon(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
         self.status_icons.push(Box::new(make));
+    }
+
+    /// An item at the start of the collapsed island, left of the clock. It
+    /// handles its own clicks (the media item opens the media page).
+    pub fn island_item(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.island_items.push(Box::new(make));
     }
 
     /// A small mark next to the clock. A click opens the calendar.

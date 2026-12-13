@@ -16,6 +16,7 @@ pub fn build(ctx: &Ctx) -> gtk::Widget {
     let icons = gtk::Box::builder().spacing(8).build();
     reg.status_icons.iter().for_each(|make| icons.append(&make(ctx)));
     let root = gtk::Box::builder().spacing(16).css_classes(["island-page"]).build();
+    reg.island_items.iter().for_each(|make| root.append(&make(ctx)));
     root.append(&time);
     root.append(&icons);
 

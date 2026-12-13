@@ -44,14 +44,7 @@ pub fn watch_lines_then(args: &[&str], on_line: impl Fn(&str) -> bool + 'static,
     if crate::is_fake() {
         return;
     }
-    // The watcher dies with the shell, even after a crash. Without this, each
-    // shell exit left a `pactl subscribe` behind, until PulseAudio refused clients.
-    let mut args: Vec<&str> = args.to_vec();
-    if gtk::glib::find_program_in_path("setpriv").is_some() {
-        args.splice(0..0, ["setpriv", "--pdeathsig", "TERM", "--"]);
-    }
-    let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
-    let proc = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE) {
+    let proc = match subprocess(args) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("{}: {e}", args[0]);
@@ -69,4 +62,16 @@ pub fn watch_lines_then(args: &[&str], on_line: impl Fn(&str) -> bool + 'static,
         }
         on_exit();
     });
+}
+
+/// Starts a long-running command with its stdout piped. It dies with the shell,
+/// even after a crash: without this, each shell exit left a `pactl subscribe`
+/// behind, until PulseAudio refused clients.
+pub fn subprocess(args: &[&str]) -> Result<gio::Subprocess, gtk::glib::Error> {
+    let mut args: Vec<&str> = args.to_vec();
+    if gtk::glib::find_program_in_path("setpriv").is_some() {
+        args.splice(0..0, ["setpriv", "--pdeathsig", "TERM", "--"]);
+    }
+    let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
+    gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE)
 }

@@ -1,0 +1,25 @@
+/* Media: a small cover in the idle island (the bars are drawn), and the media page. */
+.media-item .cover {
+  border-radius: 4px;
+}
+
+.media-page .cover {
+  border-radius: 12px;
+  box-shadow: 0 2px 8px alpha(black, 0.25);
+}
+.media-page .artist,
+.media-page .time {
+  opacity: 0.7;
+}
+.media-page .time {
+  font-size: smaller;
+  font-feature-settings: "tnum";
+}
+.media-page .play {
+  min-width: 46px;
+  min-height: 46px;
+}
+.media-page .skip {
+  min-width: 38px;
+  min-height: 38px;
+}
