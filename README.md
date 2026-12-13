@@ -57,8 +57,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   (launcher, clipboard, quick settings, calendar, power menu, lock). niri runs binds, so
   the app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl` and checks the file with
   `niri validate`. Include it once, at the end of `config.kdl`:
-  `include optional=true "niri-gtk-shell-binds.kdl"`. Your niri config is shared by both
-  sessions, so these shortcuts also exist under noctalia, where they do nothing, except Lock.
+  `include optional=true "niri-gtk-shell-binds.kdl"`.
 
 ## Layout
 
@@ -100,7 +99,7 @@ BlueZ, power-profiles-daemon, logind.
 ```
 
 This builds the shell and opens it in a niri window, with its own D-Bus
-session, so it does not touch your real session or fight noctalia for
+session, so it does not touch your real session or fight another shell for
 notifications and the tray. In that window, Mod is Alt:
 
 | Keys | Action |
@@ -150,27 +149,9 @@ sudo cp contrib/pam.d/niri-gtk-shell-lock /etc/pam.d/   # optional: else PAM's "
 cp contrib/niri.kdl ~/.config/niri/niri-gtk-shell.kdl   # then include it from config.kdl
 # The Keyboard tab writes your shortcuts to niri-gtk-shell-binds.kdl: include that too.
 cp contrib/niri-gtk-shell.service ~/.config/systemd/user/
-install -m755 contrib/gtk-css.sh ~/.local/bin/niri-gtk-shell-gtk-css
-mkdir -p ~/.config/systemd/user/noctalia.service.d
-cp contrib/noctalia.service.d/gtk-css.conf ~/.config/systemd/user/noctalia.service.d/
 systemctl --user daemon-reload
+systemctl --user enable --now niri-gtk-shell   # starts with niri from now on
 ```
-
-## Switching with noctalia
-
-Both services conflict, so starting one stops the other:
-
-```sh
-systemctl --user start niri-gtk-shell   # try it (stops noctalia)
-systemctl --user start noctalia         # back to noctalia
-```
-
-noctalia's GTK theme (`~/.config/gtk-{3,4}.0/gtk.css`) pins fixed dark colors on every
-GTK app. When niri-gtk-shell starts, it moves that file aside (`gtk.css.noctalia`); when
-noctalia starts, the drop-in puts it back. Apps read it when they start, so apps
-already open keep their colors until you restart them.
-
-To make it the default at login: `systemctl --user disable noctalia && systemctl --user enable niri-gtk-shell`.
 
 ## If the lock screen crashes
 
@@ -201,6 +182,6 @@ gapplication action dev.nirigtk.Shell launcher
 - Bluetooth: no typed PIN for old devices (use `bluetoothctl`).
 - Lock screen: fingerprint and smart cards, notifications on the lock screen.
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
-  follow them, unless a `gtk.css` forces fixed colors (see "Switching with noctalia").
+  follow them, unless a `~/.config/gtk-{3,4}.0/gtk.css` forces fixed colors.
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.
 - Clipboard: no pinned entries, no removing one entry (only Clear History).
