@@ -151,3 +151,37 @@ pub unsafe fn implement<T: Extension>(module: *mut c_void, point: Point) {
         peas_object_module_register_extension_type(module, iface.into_glib(), t.into_glib());
     }
 }
+
+/// A quick-settings tile, built like the shell's own, so it gets the same style:
+/// a `tile` box with a button (icon, title, subtitle). Add the `active` class to
+/// `root` when it is on.
+pub struct Tile {
+    pub root: gtk::Box,
+    pub button: gtk::Button,
+    pub icon: gtk::Image,
+    pub title: gtk::Label,
+    pub subtitle: gtk::Label,
+}
+
+impl Tile {
+    pub fn new(icon: &str, title: &str) -> Self {
+        let icon = gtk::Image::from_icon_name(icon);
+        let title = gtk::Label::builder().label(title).xalign(0.0).css_classes(["heading"]).build();
+        let subtitle = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["subtitle"])
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(12)
+            .build();
+        let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).build();
+        texts.append(&title);
+        texts.append(&subtitle);
+        let content = gtk::Box::builder().spacing(10).build();
+        content.append(&icon);
+        content.append(&texts);
+        let button = gtk::Button::builder().child(&content).hexpand(true).build();
+        let root = gtk::Box::builder().css_classes(["tile"]).hexpand(true).build();
+        root.append(&button);
+        Self { root, button, icon, title, subtitle }
+    }
+}

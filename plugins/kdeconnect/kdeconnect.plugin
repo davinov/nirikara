@@ -1,0 +1,5 @@
+[Plugin]
+Module=kdeconnect
+Name=KDE Connect
+Description=Your phone through KDE Connect: battery in the island, and a tile to ring it
+X-Niri-Shell-API=1

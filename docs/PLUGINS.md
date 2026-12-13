@@ -19,6 +19,13 @@ mkdir -p ~/.local/share/niri-gtk-shell/plugins/updates
 cp plugins/updates/updates.plugin target/release/libupdates.so ~/.local/share/niri-gtk-shell/plugins/updates/
 ```
 
+This repository has two plugins:
+
+| Plugin | What it does | Needs |
+|---|---|---|
+| `plugins/updates` | An island badge with the number of pending updates | `checkupdates` (pacman-contrib) |
+| `plugins/kdeconnect` | Your phone's battery in the island, and a tile that rings it | `kdeconnectd`, with a paired phone |
+
 Restart the shell to find a new plugin. Each plugin is a module: it shows in
 Settings > Shell > Modules, and turns on and off at once, like a built-in
 module. Its id is `plugin.<name>`, for `[modules] disabled` in the config.
@@ -70,6 +77,11 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 
 `create` is called once per screen, so keep the state in the object, and let
 each widget follow it (bind its properties).
+
+For a tile, the `niri-gtk-shell-plugin` crate has a `Tile` helper that builds the
+same widgets as the shell's own tiles, so it gets the same style. From C, build a
+`GtkBox` with the `tile` class, holding a `GtkButton` with an icon, a `heading`
+label and a `subtitle` label; add the `active` class when the tile is on.
 
 ## Write a plugin in Rust
 
@@ -123,7 +135,8 @@ pub unsafe extern "C" fn peas_register_types(module: *mut std::ffi::c_void) {
 
 One type can implement several points: call `implement` once per point. Then
 the shell creates one object per point. `plugins/updates` is a full example,
-with a service that runs every hour.
+with a service that runs every hour. `plugins/kdeconnect` shows a status icon
+and a tile that share one state, which follows a D-Bus service.
 
 ## Write a plugin in C
 

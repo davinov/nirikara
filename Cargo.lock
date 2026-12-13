@@ -913,6 +913,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "niri-gtk-shell-plugin-kdeconnect"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "niri-gtk-shell-plugin",
+]
+
+[[package]]
 name = "niri-gtk-shell-plugin-updates"
 version = "0.1.0"
 dependencies = [

@@ -248,11 +248,12 @@ rebuilding the shell, like gedit or GNOME Builder do.
   `NiriShellStatusIcon` and `NiriShellQuickTile` (one `create` method that returns a
   widget), at run time in Rust, with a C layout; plugins find them by name, so they
   link nothing from the shell. The shell loads plugins through libpeas's C API (no
-  maintained Rust bindings), one module per plugin. The System Updates plugin works.
-  The guide is `docs/PLUGINS.md`.
+  maintained Rust bindings), one module per plugin. Two plugins work: System Updates,
+  and KDE Connect (phone battery, ring it), which uses `kdeconnectd` instead of
+  Valent, because that is what is paired here. The guide is `docs/PLUGINS.md`.
 - Next for plugins: more extension points (island page, clock badge, settings rows),
   a typelib for Python and JavaScript (the interfaces are not in a GIR yet, so only
-  Rust and C plugins work), and Valent.
+  Rust and C plugins work). KDE Connect next: send a file, phone notifications.
 - Other ideas: Tailscale or WireGuard tile, Syncthing status, night light
   (`wlsunset`), weather in the calendar, calendar events (Evolution Data Server),
   CPU / RAM / temperature, Podman containers, color picker, Pomodoro timer.
