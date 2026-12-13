@@ -1,5 +1,6 @@
-//! BlueZ pairing agent. It is registered, but not as the default agent, so BlueZ
-//! only asks it about pairings the shell starts (it uses the caller's agent).
+//! BlueZ pairing agent. BlueZ asks it about pairings the shell starts (it uses the
+//! caller's agent), and, once it is the default agent, about pairings other devices
+//! start. Those get a prompt only while a Bluetooth page is open.
 
 use super::{Bluetooth, Prompt};
 use gtk::gio;
@@ -48,16 +49,48 @@ pub async fn register(conn: &gio::DBusConnection, bt: Weak<Bluetooth>) -> Result
     .map(|_| ())
 }
 
+/// Makes the agent BlueZ's default, so other devices' pairing requests reach it.
+pub async fn request_default(conn: &gio::DBusConnection) {
+    let path = glib::variant::ObjectPath::try_from(PATH.to_string()).expect("valid path");
+    let args = (path,).to_variant();
+    let call = conn.call_future(
+        Some("org.bluez"),
+        "/org/bluez",
+        "org.bluez.AgentManager1",
+        "RequestDefaultAgent",
+        Some(&args),
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+    );
+    if let Err(e) = call.await {
+        eprintln!("bluetooth: default agent: {e}");
+    }
+}
+
 fn handle(bt: &Bluetooth, method: &str, args: &Variant, call: gio::DBusMethodInvocation) {
     let device = args.try_child_value(0).and_then(|v| v.str().map(str::to_string)).unwrap_or_default();
-    // Only the device the shell is pairing: anything else is refused.
-    let ours = bt.pairing.get().is_some_and(|p| p.path == device);
+    let pairing = bt.pairing.get();
+    // Another device asks while a page is open and nothing else is pairing.
+    let asks = matches!(method, "RequestConfirmation" | "RequestAuthorization" | "DisplayPasskey" | "DisplayPinCode");
+    let incoming = asks && pairing.is_none() && bt.visible();
+    if incoming {
+        bt.begin_incoming(&device);
+    }
+    // Only the device being paired: anything else is refused.
+    let ours = incoming || pairing.as_ref().is_some_and(|p| p.path == device);
+    let from_them = incoming || pairing.is_some_and(|p| p.incoming);
     match method {
         "Release" => call.return_value(None),
         "Cancel" => {
             bt.answer(false);
+            if bt.pairing.get().is_some_and(|p| p.incoming) {
+                bt.pairing.set(None);
+            }
             call.return_value(None);
         }
+        // They started it: the user must allow it.
+        "RequestAuthorization" if ours && from_them => bt.ask(Prompt::Allow(bt.device_name(&device)), call),
         "DisplayPinCode" if ours => {
             let pin: String = args.child_get(1);
             bt.show_prompt(Prompt::Type(pin));
@@ -73,7 +106,11 @@ fn handle(bt: &Bluetooth, method: &str, args: &Variant, call: gio::DBusMethodInv
             bt.ask(Prompt::Confirm(format!("{key:06}")), call);
         }
         // The user chose this device in the shell: that is the authorization.
-        "RequestAuthorization" | "AuthorizeService" if ours => call.return_value(None),
+        "RequestAuthorization" if ours => call.return_value(None),
+        // A paired device asks to use a service (audio, input…): the user paired it.
+        "AuthorizeService" if bt.state.get().devices.iter().any(|d| d.path == device && d.paired) || ours => {
+            call.return_value(None)
+        }
         // shortcut: no PIN or passkey entry (old devices that need a typed code); pair those with bluetoothctl.
         _ => call.return_dbus_error(REJECTED, "not supported"),
     }

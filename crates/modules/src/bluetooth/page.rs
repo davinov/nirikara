@@ -19,6 +19,8 @@ pub fn page(bt: &Rc<Bluetooth>, back: impl Fn() + 'static) -> gtk::Box {
     let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
     page.append(&widgets::header("Bluetooth", back, Some(switch.upcast_ref())));
 
+    let visible_as = gtk::Label::builder().css_classes(["dim-label", "caption"]).xalign(0.0).wrap(true).build();
+    page.append(&visible_as);
     let prompt = prompt_box(&bt);
     page.append(&prompt.root);
 
@@ -72,6 +74,8 @@ pub fn page(bt: &Rc<Bluetooth>, back: impl Fn() + 'static) -> gtk::Box {
     let (r, p) = (redraw.clone(), bt.pairing.clone());
     bt.state.clone().subscribe(move |s| {
         switch.set_active(s.powered);
+        visible_as.set_visible(s.powered && s.discoverable);
+        visible_as.set_label(&format!("Visible to other devices as “{}”", s.name));
         r(s, &p.get());
     });
     let st = bt.state.clone();
@@ -98,6 +102,24 @@ fn row(d: &Device, subtitle: &str) -> adw::ActionRow {
 
 fn paired_row(bt: &Rc<Bluetooth>, d: &Device) -> adw::ActionRow {
     let row = row(d, if d.connected { "Connected" } else { "" });
+    // Two clicks to forget: the first one turns the button into "Forget".
+    let forget = gtk::Button::builder()
+        .icon_name("user-trash-symbolic")
+        .tooltip_text("Forget Device")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular"])
+        .build();
+    let (b, path) = (bt.clone(), d.path.clone());
+    forget.connect_clicked(move |button| {
+        if button.has_css_class("destructive-action") {
+            return b.forget(&path);
+        }
+        button.set_label("Forget");
+        button.remove_css_class("circular");
+        button.remove_css_class("flat");
+        button.add_css_class("destructive-action");
+    });
+    row.add_suffix(&forget);
     let (bt, path, connected) = (bt.clone(), d.path.clone(), d.connected);
     row.connect_activated(move |_| bt.set_connected(&path, !connected));
     row
@@ -160,12 +182,14 @@ impl PromptBox {
     fn show(&self, prompt: Option<&Prompt>) {
         self.root.set_visible(prompt.is_some());
         let (text, code, ask) = match prompt {
-            Some(Prompt::Confirm(c)) => ("Check that the device shows this code:", c.as_str(), true),
-            Some(Prompt::Type(c)) => ("Type this code on the device, then press Enter:", c.as_str(), false),
+            Some(Prompt::Confirm(c)) => ("Check that the device shows this code:".into(), c.as_str(), true),
+            Some(Prompt::Type(c)) => ("Type this code on the device, then press Enter:".into(), c.as_str(), false),
+            Some(Prompt::Allow(name)) => (format!("{name} wants to pair with this computer."), "", true),
             None => return,
         };
-        self.text.set_label(text);
+        self.text.set_label(&text);
         self.code.set_label(code);
+        self.code.set_visible(!code.is_empty());
         self.confirm.set_visible(ask);
     }
 }

@@ -63,6 +63,8 @@ fn sample() -> BluetoothState {
         available: true,
         powered: true,
         discovering: false,
+        discoverable: false,
+        name: "Framework Laptop".into(),
         devices: vec![
             dev("/hci0/dev_1", "Headphones", "audio-headphones", true, true),
             dev("/hci0/dev_2", "Keyboard", "input-keyboard", false, true),
@@ -112,6 +114,7 @@ fn gallery(bt: &Rc<Bluetooth>, reg: &mut Registry) {
             }
         }
         b.discovering = now.discovering && b.powered;
+        b.discoverable = now.discoverable && b.powered;
         b.devices[0].connected = h.is_active();
         st.update(b);
     });
