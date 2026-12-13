@@ -5,7 +5,7 @@ use super::session::{Event, Session};
 use gtk::gio;
 use gtk::glib::{self, Variant, VariantDict};
 use gtk::prelude::*;
-use niri_shell_core::auth::Conversation;
+use niri_shell_core::auth::{self, Conversation};
 use niri_shell_core::{Observable, Shell};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -47,6 +47,8 @@ struct Request {
 struct Active {
     req: Request,
     session: Option<Session>,
+    /// Gallery: the fake PAM run.
+    fake: Option<auth::FakeTry>,
     /// Bumped on each try, so a late event from an old try does nothing.
     try_id: u64,
 }
@@ -106,7 +108,7 @@ impl Agent {
             user: display_name(req.uid),
             ..View::default()
         };
-        self.active.replace(Some(Active { req, session: None, try_id: 0 }));
+        self.active.replace(Some(Active { req, session: None, fake: None, try_id: 0 }));
         self.view.set(Some(view));
         self.start_try();
         if let Some(island) = self.shell.upgrade().and_then(|s| s.focused_island()) {
@@ -123,10 +125,20 @@ impl Agent {
             let Some(a) = active.as_mut() else { return };
             a.try_id = id;
             a.session = None;
+            a.fake = None;
             (a.req.uid, a.req.cookie.clone(), a.req.call.is_none())
         };
         if fake {
-            return self.on_event(id, Event::Prompt("Password:".into(), false));
+            let me = self.me.clone();
+            let t = auth::fake_try(auth::Part::All, move |e| {
+                if let Some(me) = me.upgrade() {
+                    me.on_event(id, e);
+                }
+            });
+            if let Some(a) = self.active.borrow_mut().as_mut() {
+                a.fake = Some(t);
+            }
+            return;
         }
         // Not borrowed here: the session may report an event at once.
         let me = self.me.clone();
@@ -168,19 +180,10 @@ impl Agent {
         self.view.set(Some(v));
         let active = self.active.borrow();
         let Some(a) = active.as_ref() else { return };
-        match &a.session {
-            Some(s) => s.respond(text),
-            None => {
-                // Gallery: "wrong" fails, anything else works.
-                let (id, ok) = (a.try_id, text != "wrong");
-                drop(active);
-                let me = self.me.clone();
-                glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
-                    if let Some(me) = me.upgrade() {
-                        me.on_event(id, Event::Done(ok));
-                    }
-                });
-            }
+        if let Some(s) = &a.session {
+            s.respond(text);
+        } else if let Some(f) = &a.fake {
+            f.answer(text);
         }
     }
 

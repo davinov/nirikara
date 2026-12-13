@@ -25,8 +25,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.
 - **Lock screen**: `niri-gtk-shell-lock`, its own binary. It shows the blurred
   wallpaper, the clock and a password field, and checks the password with PAM. It
-  shows PAM's own questions and messages, so fingerprint or a security key work when
-  PAM has them.
+  shows PAM's own questions and messages, so a security key or a smart card work when
+  PAM has them. With the optional fingerprint PAM file, the finger and the password
+  work at the same time.
   It uses niri's session lock, so the screens stay locked even if it crashes.
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
@@ -154,6 +155,7 @@ cargo install --path crates/shell --root ~/.local
 cargo install --path crates/settings --root ~/.local
 cargo install --path crates/lock --root ~/.local
 sudo cp contrib/pam.d/niri-gtk-shell-lock /etc/pam.d/   # optional: else PAM's "login" service
+sudo cp contrib/pam.d/niri-gtk-shell-lock-fingerprint /etc/pam.d/   # optional: fingerprint beside the password
 cp contrib/niri.kdl ~/.config/niri/niri-gtk-shell.kdl   # then include it from config.kdl
 # The Keyboard tab writes your shortcuts to niri-gtk-shell-binds.kdl: include that too.
 cp contrib/niri-gtk-shell.service ~/.config/systemd/user/
@@ -188,7 +190,9 @@ gapplication action dev.nirigtk.Shell launcher
 ## Not done yet
 
 - Bluetooth: no typed PIN for old devices (use `bluetoothctl`).
-- Lock screen: notifications on the lock screen. PAM runs fingerprint and password one after the other, not side by side.
+- Lock screen: notifications on the lock screen.
+- Polkit prompt: PAM runs a fingerprint step before the password, not side by side
+  (polkit's helper runs one PAM service only).
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
   follow them, unless a `~/.config/gtk-{3,4}.0/gtk.css` forces fixed colors.
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.

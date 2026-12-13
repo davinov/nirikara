@@ -1,0 +1,6 @@
+# Optional PAM service for niri-gtk-shell-lock: the fingerprint, run side by side
+# with the password, so both work at once. Install it only with a reader and fprintd:
+#   sudo cp contrib/pam.d/niri-gtk-shell-lock-fingerprint /etc/pam.d/
+# Then keep pam_fprintd out of the password service (niri-gtk-shell-lock), or the
+# password waits for the finger again.
+auth required pam_fprintd.so

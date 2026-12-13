@@ -275,6 +275,9 @@ impl Shell {
 
     /// The pieces that belong to no module.
     fn register_core(self: &Rc<Self>, reg: &mut Registry) {
+        if crate::is_fake() {
+            crate::auth::gallery(reg);
+        }
         reg.quick_button(|ctx| {
             let ctx = ctx.clone();
             widgets::round_button("emblem-system-symbolic", "Settings", move || {

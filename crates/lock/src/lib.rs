@@ -16,6 +16,8 @@ const ANIMATION_MS: u64 = 400;
 pub struct View {
     pub root: gtk::Widget,
     pub entry: gtk::PasswordEntry,
+    /// The field, a spinner while PAM checks, or nothing while PAM only talks.
+    field: gtk::Stack,
     status: gtk::Label,
 }
 
@@ -45,8 +47,12 @@ impl View {
             .build();
         column.append(&time);
         column.append(&date);
-        entry.set_margin_top(48);
-        column.append(&entry);
+        // Homogeneous: the column keeps its size whatever shows.
+        let field = gtk::Stack::builder().margin_top(48).transition_type(gtk::StackTransitionType::Crossfade).build();
+        field.add_named(&entry, Some("entry"));
+        field.add_named(&gtk::Spinner::builder().spinning(true).width_request(24).height_request(24).build(), Some("busy"));
+        field.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("none"));
+        column.append(&field);
         column.append(&status);
 
         // Black under everything: without a screenshot, the lock fades in from black.
@@ -92,7 +98,7 @@ impl View {
         });
         entry.add_controller(keys);
 
-        Rc::new(Self { root: root.upcast(), entry, status })
+        Rc::new(Self { root: root.upcast(), entry, field, status })
     }
 
     /// Calls `f` with the typed answer when Enter is pressed. The field is cleared.
@@ -107,15 +113,20 @@ impl View {
         });
     }
 
-    /// Shows PAM's conversation: its question in the field, its message below.
+    /// Shows PAM's conversation: its question in the field, its messages below.
     /// shortcut: a question whose answer may show (a user name) is still hidden; no PAM setup asks one at unlock.
-    pub fn set(&self, conv: &Conversation) {
-        let status = if conv.error.is_empty() { &conv.info } else { &conv.error };
-        self.status.set_label(status);
-        let asks = conv.prompt.is_some();
-        self.entry.set_sensitive(asks);
+    /// `side`: the message of the conversation running beside it (the fingerprint).
+    pub fn set(&self, conv: &Conversation, side: &str) {
+        let lines: Vec<&str> = [conv.error.as_str(), conv.info.as_str(), side].into_iter().filter(|s| !s.is_empty()).collect();
+        self.status.set_label(&lines.join("\n"));
+        let page = match (&conv.prompt, conv.busy) {
+            (Some(_), _) => "entry",
+            (None, true) => "busy",
+            (None, false) => "none",
+        };
+        self.field.set_visible_child_name(page);
         self.entry.set_placeholder_text(conv.label().or(Some("Password")));
-        if asks {
+        if page == "entry" {
             self.entry.grab_focus();
         }
     }

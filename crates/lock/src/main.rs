@@ -8,7 +8,7 @@ use gtk4_session_lock::Instance;
 use niri_gtk_shell_lock::{View, auth, shots};
 use niri_shell_config::Config;
 use niri_shell_core::Observable;
-use niri_shell_core::auth::Conversation;
+use niri_shell_core::auth::{Conversation, Event};
 use niri_shell_modules::background::Background;
 use std::cell::RefCell;
 use std::io::Write;
@@ -70,14 +70,22 @@ fn lock(app: &adw::Application, demo: bool, shots: shots::Shots, background: Rc<
     let a = app.clone();
     lock.connect_unlocked(move |_| a.quit());
     // One PAM conversation for every screen: any screen can answer.
-    let unlock = Unlock { views: RefCell::default(), conv: RefCell::default(), current: RefCell::default(), demo };
+    let unlock = Unlock {
+        views: RefCell::default(),
+        conv: RefCell::default(),
+        current: RefCell::default(),
+        side: RefCell::default(),
+        side_try: RefCell::default(),
+        demo,
+    };
     let unlock = Rc::new(unlock);
     unlock.next_try(&lock);
+    unlock.next_side_try(&lock);
     let a = app.clone();
     lock.connect_monitor(move |lock, monitor| {
         let shot = monitor.connector().and_then(|name| shots.get(name.as_str()));
         let view = View::new(&background, shot);
-        view.set(&unlock.conv.borrow());
+        view.set(&unlock.conv.borrow(), &unlock.side.borrow());
         unlock.views.borrow_mut().push(view.clone());
         let u = unlock.clone();
         view.connect_submit(move |answer| u.answer(answer));
@@ -94,13 +102,16 @@ struct Unlock {
     views: RefCell<Vec<Rc<View>>>,
     conv: RefCell<Conversation>,
     current: RefCell<Option<auth::Try>>,
+    /// The fingerprint conversation beside the password one: its message, and its try.
+    side: RefCell<String>,
+    side_try: RefCell<Option<auth::Try>>,
     demo: bool,
 }
 
 impl Unlock {
     /// Starts a PAM try, and shows its messages on every screen until it ends.
     fn next_try(self: &Rc<Self>, lock: &Instance) {
-        let t = auth::start(self.demo);
+        let t = auth::start(auth::PASSWORD, self.demo);
         let events = t.events.clone();
         self.current.replace(Some(t));
         let (this, lock) = (self.clone(), lock.clone());
@@ -109,21 +120,59 @@ impl Unlock {
                 let done = this.conv.borrow_mut().apply(event);
                 this.show();
                 match done {
-                    Some(true) => {
-                        // Every screen animates; one unlock is enough.
-                        let views = this.views.borrow();
-                        views.iter().skip(1).for_each(|v| v.hide(|| {}));
-                        match views.first() {
-                            Some(v) => v.hide(move || lock.unlock()),
-                            None => lock.unlock(),
-                        }
-                        return;
-                    }
+                    Some(true) => return this.unlock(&lock),
                     Some(false) => return this.next_try(&lock),
                     None => {}
                 }
             }
         });
+    }
+
+    /// The fingerprint side, when its PAM service exists. It never asks: it
+    /// only says things, and restarts after a timeout or a bad finger.
+    fn next_side_try(self: &Rc<Self>, lock: &Instance) {
+        if !self.demo && !auth::has_service(auth::FINGERPRINT) {
+            return;
+        }
+        let t = auth::start(auth::FINGERPRINT, self.demo);
+        let events = t.events.clone();
+        self.side_try.replace(Some(t));
+        let (this, lock, started) = (self.clone(), lock.clone(), std::time::Instant::now());
+        glib::spawn_future_local(async move {
+            while let Ok(event) = events.recv().await {
+                match event {
+                    Event::Info(text) | Event::Error(text) => this.side.replace(text),
+                    Event::Prompt(..) => {
+                        eprintln!("lock: {} asks a question; it should only use the reader", auth::FINGERPRINT);
+                        this.side_try.take();
+                        this.side.take();
+                        return this.show();
+                    }
+                    Event::Done(true) => return this.unlock(&lock),
+                    Event::Done(false) => {
+                        // Failing at once: no reader, or fprintd is off. Stop asking.
+                        if started.elapsed() < std::time::Duration::from_secs(1) {
+                            this.side.take();
+                            return this.show();
+                        }
+                        glib::timeout_future(std::time::Duration::from_secs(1)).await;
+                        return this.next_side_try(&lock);
+                    }
+                };
+                this.show();
+            }
+        });
+    }
+
+    /// Every screen animates; one unlock is enough.
+    fn unlock(&self, lock: &Instance) {
+        let views = self.views.borrow();
+        views.iter().skip(1).for_each(|v| v.hide(|| {}));
+        let lock = lock.clone();
+        match views.first() {
+            Some(v) => v.hide(move || lock.unlock()),
+            None => lock.unlock(),
+        }
     }
 
     fn answer(&self, text: String) {
@@ -138,7 +187,7 @@ impl Unlock {
     }
 
     fn show(&self) {
-        let conv = self.conv.borrow();
-        self.views.borrow().iter().for_each(|v| v.set(&conv));
+        let (conv, side) = (self.conv.borrow(), self.side.borrow());
+        self.views.borrow().iter().for_each(|v| v.set(&conv, &side));
     }
 }

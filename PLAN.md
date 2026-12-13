@@ -186,8 +186,9 @@ Work needed in the existing code:
   - After idle time: `ext-idle-notify-v1` (niri supports it). A setting for the delay,
     and another one to turn off the screen (`niri msg action power-off-monitors`).
 - Fingerprint, security keys and smart cards: the lock shows PAM's full conversation
-  (shared with the polkit agent), so they work when PAM has them. PAM runs them one
-  after the other.
+  (shared with the polkit agent), so they work when PAM has them. The fingerprint can
+  run as a second PAM service beside the password (like GNOME), so both work at once.
+  The polkit prompt can't: polkit's helper runs one service only.
 
 ### 12. Keybindings — done
 
@@ -267,8 +268,9 @@ gets its own, like GNOME Shell.
   system's, and keeps a stray click from cancelling it. The power menu's confirmations
   could use it too.
 - Limit: PAM runs its methods one after the other. With `pam_fprintd` first, the
-  prompt waits for the finger (or its timeout) before asking for the password. GNOME
-  runs them side by side with separate PAM services; that can come later.
+  prompt waits for the finger (or its timeout) before asking for the password. polkit's
+  helper runs one PAM service only, so this stays. The lock screen runs the
+  fingerprint as a second service beside the password.
 - Gallery: a story with a fake request, and knobs for a fingerprint message and a wrong
   password.
 
