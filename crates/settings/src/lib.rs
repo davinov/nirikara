@@ -65,7 +65,7 @@ impl Backend {
 
 /// The About page's top: the name, version and what it is, centered.
 fn about_header() -> adw::PreferencesGroup {
-    let name = gtk::Label::builder().label("Nirikara").css_classes(["title-1"]).build();
+    let name = gtk::Label::builder().label("nirikara").css_classes(["title-1"]).build();
     let version = gtk::Label::builder()
         .label(format!("Version {}", env!("CARGO_PKG_VERSION")))
         .css_classes(["dim-label"])
