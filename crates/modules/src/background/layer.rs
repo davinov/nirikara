@@ -169,17 +169,35 @@ impl Background {
         });
     }
 
-    /// The wallpaper as a widget: the color, and the image on top.
+    /// The wallpaper as a widget: the color, and the image on top. A new image
+    /// fades in over the old one, so generative frames blend into smooth motion.
     pub fn widget(&self) -> gtk::Widget {
-        let picture = gtk::Picture::builder().css_classes(["niri-background"]).hexpand(true).vexpand(true).build();
-        let weak = picture.downgrade();
+        let picture = || gtk::Picture::builder().hexpand(true).vexpand(true).build();
+        let (back, front) = (picture(), picture());
+        front.set_can_target(false);
+        let root = gtk::Overlay::builder().child(&back).css_classes(["niri-background"]).build();
+        root.add_overlay(&front);
+        let f = front.clone();
+        let fade = adw::TimedAnimation::builder()
+            .widget(&root)
+            .value_from(1.0)
+            .value_to(0.0)
+            // A frame lasts until the next one: the blend never stops while moving.
+            .duration(FRAME.as_millis() as u32)
+            .easing(adw::Easing::Linear)
+            .target(&adw::CallbackAnimationTarget::new(move |v| f.set_opacity(v)))
+            .build();
+        let (b, f) = (back.downgrade(), front.downgrade());
         self.look.subscribe(move |look| {
-            if let Some(p) = weak.upgrade() {
-                p.set_paintable(look.texture.as_ref());
-                p.set_content_fit(look.fit);
-            }
+            let (Some(back), Some(front)) = (b.upgrade(), f.upgrade()) else { return };
+            // The old image goes on top, then fades out.
+            front.set_paintable(back.paintable().as_ref());
+            front.set_content_fit(back.content_fit());
+            back.set_paintable(look.texture.as_ref());
+            back.set_content_fit(look.fit);
+            adw::prelude::AnimationExt::play(&fade);
         });
-        picture.upcast()
+        root.upcast()
     }
 
     /// A full-screen window on niri's background layer. niri draws it inside each
