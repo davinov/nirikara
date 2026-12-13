@@ -23,7 +23,7 @@ The look follows GNOME. The main element is a "dynamic island".
 | UI | `gtk4`, `libadwaita` crates |
 | Layer surfaces | `gtk4-layer-shell` crate (system lib 1.3.0 is installed) |
 | niri (workspaces, focused window, outputs) | `niri-ipc` crate |
-| D-Bus | `zbus` |
+| D-Bus | GIO's own D-Bus (`gio::DBusConnection`, `gio::DBusProxy`) |
 | Config | TOML in `~/.config/niri-gtk-shell/config.toml`, `serde` + `toml` |
 | Commands from keybinds | `gio::Application` actions over D-Bus: `niri-gtk-shell launcher` calls the running instance. No custom IPC. |
 
@@ -35,19 +35,21 @@ The look follows GNOME. The main element is a "dynamic island".
 | Battery | UPower (D-Bus) |
 | Power profiles | power-profiles-daemon (D-Bus) |
 | Brightness | read `/sys/class/backlight`, write with logind `Session.SetBrightness` (no root, no udev rule) |
-| Wi-Fi, VPN | NetworkManager (D-Bus) |
+| Wi-Fi, VPN | NetworkManager, through `nmcli` |
 | Bluetooth | BlueZ (D-Bus) |
-| Sound | PipeWire through `libpulse-binding` (pipewire-pulse). Fallback: `wpctl` subprocess |
-| Power off / reboot / suspend / lock | logind (D-Bus); lock calls a configurable command (e.g. `swaylock`) |
+| Sound | `pactl` (pipewire-pulse) and `wpctl`; levels from `parec` on the output monitor |
+| Power off / reboot / suspend / lock | logind (D-Bus); lock is `loginctl lock-session`, our lock answers it |
 | Light/dark | GSettings `org.gnome.desktop.interface color-scheme`; the portal forwards it to apps |
-| Notifications | We own `org.freedesktop.Notifications` (zbus server) |
+| Notifications | We own `org.freedesktop.Notifications` (GIO D-Bus server) |
+| Media | MPRIS players (D-Bus) |
+| Clipboard | `wl-paste --watch` and `wl-copy` (wl-clipboard) |
 | Tray | StatusNotifierItem watcher + host (`system-tray` crate, used by ironbar) |
 | Apps for launcher | `gio::AppInfo::all()` + simple fuzzy match |
 
 ## Milestones
 
-Status (2026-12-12): milestones 0 to 6 are built and tested in a nested niri.
-Milestone 7 is prepared (`contrib/`).
+Status (2026-12-13): milestones 0 to 13 are built and tested in a nested niri.
+14 (plugins) and 15 (polkit agent) are planned. See "Done since" for the rest.
 
 Changes from the first plan:
 - The wings are one surface per glass pane, so the blur stays inside the glass panes.
@@ -84,18 +86,36 @@ Each milestone is usable on its own. We stop and test on niri after each one.
 Order: the gallery first, because it makes the other three easier to build.
 
 8. **Gallery** — a "storybook" for the shell's components. See below. **Done.**
-9. **Background** — the wallpaper. Done.
+9. **Background** — the wallpaper. **Done.**
 10. **Clipboard manager** — history in an island page. **Done.**
 11. **Lock screen** — the hardest one, because it is about security. **Done.**
 12. **Keybindings** — edit the shell's shortcuts in the settings app. **Done.**
 13. **Modules** — one folder per feature (service, UI pieces, settings, gallery),
-    registered in a `Registry`; `[modules] disabled` turns one off. **Done.**
+    registered in a `Registry`; `[modules] disabled` turns one off. Each module runs in
+    a `Scope`: turning it off stops its services, D-Bus names and windows, without
+    restarting the shell. **Done.**
 14. **Plugins** — modules loaded from files with libpeas, so anyone can add one on their
     machine, in Rust, C, Python or JavaScript. Not started. See below.
 15. **Polkit agent** — the password prompt when an app asks for admin rights, in the
     island. Not started. See below.
 
-### 8. Gallery
+### Done since (not planned as milestones)
+
+- **Media controls**: MPRIS players. While one plays or is paused, the idle island shows
+  its cover and three bars that follow the bass, mids and highs. A click opens the media
+  page: cover, title, progress, previous / play / next, and arrows for several players.
+- **Sound glow** (module): a soft light from the bottom of each screen while sound plays,
+  drawn by a shader on the Bottom layer, a quarter of the screen high at half
+  resolution. It hides after 1.5 s of silence.
+- **Bluetooth**: scan and pair from the page (with code prompts), forget a device,
+  and be discoverable while the page is open.
+- **Sound devices**: output and input choice, and the Bluetooth profile and codec.
+- **Island**: two glass opacities (at rest, and open), and click zones with a hover
+  and pressed highlight.
+- **Animations**: a login intro (the wallpaper fades in, the island and wings slide in);
+  wings slide in and out when they come and go, other module windows fade.
+
+### 8. Gallery — done
 
 A separate app, `niri-gtk-shell-gallery`, like Storybook or GTK's Widget Factory.
 
@@ -133,9 +153,10 @@ Work needed in the existing code:
 - Images load off the main thread. GTK loads the GNOME `.jxl` wallpapers through glycin.
 - Settings app: a Background tab. The gallery stage uses the same background.
 - Another shell may draw its own wallpaper: run one shell at a time.
-- Next: a generative mode.
+- A generative mode: soft drifting colors with a fold, drawn by a shader on the GPU,
+  with presets (Amber, Night, Indigo) and a dark palette for each. Done.
 
-### 10. Clipboard manager
+### 10. Clipboard manager — done
 
 - Watch: `wl-paste --watch` (niri supports the data-control protocol, `wl-clipboard` is installed).
   On each change, read the list of types, then the text or the image.
@@ -146,7 +167,7 @@ Work needed in the existing code:
 - Persistence: in memory only at first. On disk (`~/.cache/niri-gtk-shell/`) only if you want it:
   see the open questions.
 
-### 11. Lock screen
+### 11. Lock screen — done
 
 - Protocol: `ext-session-lock-v1` (niri supports it) through the `gtk4-session-lock` crate.
   The system library is already installed with `gtk4-layer-shell` 1.3.
@@ -164,9 +185,10 @@ Work needed in the existing code:
   - Before sleep: a logind delay inhibitor, so the screen is locked before suspend.
   - After idle time: `ext-idle-notify-v1` (niri supports it). A setting for the delay,
     and another one to turn off the screen (`niri msg action power-off-monitors`).
-- Not covered: fingerprint and smart cards (PAM can do it later).
+- Not covered yet: fingerprint and smart cards. The polkit agent's PAM conversation
+  (milestone 15) brings them, and the lock screen will share it.
 
-### 12. Keybindings
+### 12. Keybindings — done
 
 niri reads the keybinds, not the shell. So the settings app writes them in a niri file.
 
@@ -244,18 +266,17 @@ gets its own, like GNOME Shell.
 - Gallery: a story with a fake request, and knobs for a fingerprint message and a wrong
   password.
 
-## Open questions
-
-- Clipboard history on disk, so it survives a restart? It can hold secrets that password
-  managers do not mark. Default proposal: memory only.
-- Lock screen idle delay: proposal 5 minutes, then screens off after 30 more seconds.
-- Keybindings: only the shell's actions (proposal), or all niri binds too?
-
 ## Out of scope for now
 
-Media player controls, desktop widgets, calendar events.
+Desktop widgets, calendar events.
 
 ## Decisions
 
 - Workspaces in the left wing: yes.
 - One island per output. Popups and OSD show on the focused output only.
+- Clipboard history stays in memory only: it can hold secrets that password managers
+  do not mark.
+- Lock screen idle delay: 5 minutes by default, then screens off after 30 more seconds.
+  Both are settings.
+- Keybindings: only the shell's actions. niri's own binds stay in `config.kdl`.
+- niri owns its own settings (blur, hot corners, gaps): the shell does not copy them.
