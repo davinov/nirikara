@@ -204,8 +204,8 @@ scripts/install.sh
 ```
 
 It builds nirikara and installs it for your user: the binaries in `~/.local/bin`, the
-plugins in `~/.local/share/nirikara/plugins/`, the niri rules in
-`~/.config/niri/nirikara.kdl`, and a systemd unit (kept if you already have one).
+plugins in `~/.local/share/nirikara/plugins/`, the settings app's launcher entry, the
+niri rules in `~/.config/niri/nirikara.kdl`, and a systemd unit (kept if you already have one).
 Run it again to update: it restarts the shell if it runs. It never uses sudo. At the
 end it prints what is left, for example:
 

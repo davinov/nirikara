@@ -17,6 +17,13 @@ for b in nirikara nirikara-settings nirikara-lock; do
 done
 echo "Installed the shell, settings and lock in $bin"
 
+# The settings app's launcher entry and icon. Exec gets the full path:
+# ~/.local/bin is not always on the session's PATH.
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$apps"
+sed "s|^Exec=nirikara-settings|Exec=$bin/nirikara-settings|" "$root/contrib/dev.nirikara.Settings.desktop" > "$apps/dev.nirikara.Settings.desktop"
+echo "Installed the settings app's entry in $apps"
+
 # Each plugin: its .plugin file, and the library its Module= line names.
 for info in "$root"/plugins/*/*.plugin; do
     module=$(sed -n 's/^Module=//p' "$info")
