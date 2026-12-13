@@ -18,6 +18,9 @@ pub struct Config {
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/nirikara-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
+    /// Each plugin's own options (`[plugins.kdeconnect]`). Plugins read and write
+    /// them through their API; here they only round-trip, whatever their types.
+    pub plugins: std::collections::BTreeMap<String, toml::Table>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -321,6 +324,9 @@ mod tests {
             },
             overview_blur: false,
         };
+        let mut kdeconnect = toml::Table::new();
+        kdeconnect.insert("island".into(), "always".into());
+        c.plugins.insert("kdeconnect".into(), kdeconnect);
         let text = toml::to_string_pretty(&c).unwrap();
         assert_eq!(Config::parse(&text).unwrap(), c);
     }

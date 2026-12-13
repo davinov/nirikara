@@ -262,8 +262,10 @@ Built (API 1):
   link nothing from the shell and need only the same API version, not the same
   compiler or crates. Each interface has one `create` method that returns a widget:
   `NirikaraStatusIcon` (island), `NirikaraIslandPage` (a page its status icon
-  opens), `NirikaraQuickTile` (quick settings), and
-  `NirikaraGalleryKnobs` (gallery only). A `Tile` helper builds tiles like the shell's.
+  opens), `NirikaraQuickTile` (quick settings), `NirikaraPrefs` (a row on the
+  plugin's settings page), and `NirikaraGalleryKnobs` (gallery only). A `Tile`
+  helper builds tiles like the shell's. A plugin's options live in `config.toml`,
+  under `[plugins.<module>]`.
 - **Gallery**: it loads plugins too. `is_gallery()` tells a plugin to run no service
   and show fake data; its knobs go in the Hardware tab.
 - **Plugins in this repository**: System Updates (`checkupdates`, Arch), and KDE

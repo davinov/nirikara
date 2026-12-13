@@ -7,3 +7,4 @@ description = "The plugin API of nirikara: GObject interfaces with a C ABI"
 
 [dependencies]
 gtk.workspace = true
+toml.workspace = true

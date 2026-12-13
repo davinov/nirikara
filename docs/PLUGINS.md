@@ -78,6 +78,7 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 | `NirikaraIslandPage` | A page in the island, opened by a click on the plugin's status icon. Give it the `island-page` and `panel` style classes, and about 360 px of width. It is also an app action named `plugin.<module>`: activate it again to close the page (after launching an app, for example). |
 | `NirikaraQuickTile` | In quick settings, with the other tiles. |
 | `NirikaraGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
+| `NirikaraPrefs` | One row (like an `AdwComboRow`) in an Options group of the plugin's page in the settings app. It is created in the settings app, not in the shell: its object must not start the plugin's service. |
 
 `create` is called once per screen, so keep the state in the object, and let
 each widget follow it (bind its properties).
@@ -86,6 +87,21 @@ For a tile, the `nirikara-plugin` crate has a `Tile` helper that builds the
 same widgets as the shell's own tiles, so it gets the same style. From C, build a
 `GtkBox` with the `tile` class, holding a `GtkButton` with an icon, a `heading`
 label and a `subtitle` label; add the `active` class when the tile is on.
+
+## Options
+
+A plugin's options live in the shell's config file, in its own table:
+
+```toml
+[plugins.kdeconnect]
+island = "low"
+```
+
+In Rust, `nirikara_plugin::options` reads and writes them: `get(module, key)`,
+`set(module, key, value)`, and `watch(f)`, which calls `f` when the file changes.
+The `NirikaraPrefs` row calls `set`; the shell's copy of the plugin `watch`es and
+`get`s. In the gallery they go to a file in the session's runtime folder instead,
+so the gallery never changes the real config.
 
 ## Write a plugin in Rust
 

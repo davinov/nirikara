@@ -17,6 +17,9 @@
 //! - `NirikaraQuickTile`: a tile in quick settings.
 //! - `NirikaraGalleryKnobs`: rows for the gallery's Hardware tab, which set the
 //!   plugin's fake state. Created once, and only in the gallery.
+//! - `NirikaraPrefs`: one row (an `AdwPreferencesRow`, like `AdwComboRow`) for the
+//!   plugin's page in the settings app. Created there, not in the shell, so its
+//!   object must not start the plugin's service. Store the value with [`options`].
 //!
 //! In the gallery ([`is_gallery`]), a plugin must not touch the system: it shows
 //! fake data instead of running its service.
@@ -48,10 +51,11 @@ pub enum Point {
     IslandPage,
     QuickTile,
     GalleryKnobs,
+    Prefs,
 }
 
 impl Point {
-    pub const ALL: [Point; 4] = [Point::StatusIcon, Point::IslandPage, Point::QuickTile, Point::GalleryKnobs];
+    pub const ALL: [Point; 5] = [Point::StatusIcon, Point::IslandPage, Point::QuickTile, Point::GalleryKnobs, Point::Prefs];
 
     pub fn type_name(self) -> &'static str {
         match self {
@@ -59,6 +63,7 @@ impl Point {
             Point::IslandPage => "NirikaraIslandPage",
             Point::QuickTile => "NirikaraQuickTile",
             Point::GalleryKnobs => "NirikaraGalleryKnobs",
+            Point::Prefs => "NirikaraPrefs",
         }
     }
 
@@ -204,5 +209,97 @@ impl Tile {
         let root = gtk::Box::builder().css_classes(["tile"]).hexpand(true).build();
         root.append(&button);
         Self { root, button, icon, title, subtitle }
+    }
+}
+
+/// A plugin's own options, in the shell's config file, in its own table:
+/// `[plugins.<module>]` in `~/.config/nirikara/config.toml`. The settings app
+/// writes them (through the plugin's `NirikaraPrefs` row); the shell's copy of the
+/// plugin [`watch`](options::watch)es the file. In the gallery they live in a file
+/// of the session's runtime folder, so the gallery never changes the real config.
+pub mod options {
+    use gtk::gio;
+    use gtk::glib;
+    use gtk::prelude::*;
+    use std::path::PathBuf;
+
+    fn path() -> PathBuf {
+        match super::is_gallery() {
+            true => glib::user_runtime_dir().join("nirikara-gallery").join("plugins.toml"),
+            false => glib::user_config_dir().join("nirikara").join("config.toml"),
+        }
+    }
+
+    /// The whole file. `Err` when it exists but does not parse: then nothing is
+    /// written, so a broken file is never replaced by one with only our table.
+    fn load() -> Result<toml::Table, String> {
+        match std::fs::read_to_string(path()) {
+            Ok(text) => text.parse().map_err(|e: toml::de::Error| e.to_string()),
+            Err(_) => Ok(toml::Table::new()),
+        }
+    }
+
+    /// The value of `key` as text, or `None` when it is not set.
+    pub fn get(module: &str, key: &str) -> Option<String> {
+        let all = load().ok()?;
+        all.get("plugins")?.get(module)?.get(key)?.as_str().map(str::to_string)
+    }
+
+    pub fn set(module: &str, key: &str, value: &str) {
+        let saved = load().and_then(|mut all| {
+            let table = |v: &mut toml::Value| v.as_table_mut().map(|_| ()).ok_or("not a table".to_string());
+            let plugins = all.entry("plugins").or_insert_with(|| toml::Table::new().into());
+            table(plugins)?;
+            let mine = plugins.as_table_mut().unwrap().entry(module).or_insert_with(|| toml::Table::new().into());
+            table(mine)?;
+            mine.as_table_mut().unwrap().insert(key.into(), value.into());
+            let path = path();
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            // Write then rename, like the shell, so no one reads a half-written file.
+            let tmp = path.with_extension("toml.tmp");
+            std::fs::write(&tmp, toml::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+        });
+        if let Err(e) = saved {
+            eprintln!("{module}: cannot save option {key}: {e}");
+        }
+    }
+
+    /// Calls `f` when the file changes. Keep the monitor: dropping it stops the calls.
+    pub fn watch(f: impl Fn() + 'static) -> Option<gio::FileMonitor> {
+        let path = path();
+        // inotify needs the folder to exist to see the file appear.
+        let _ = path.parent().map(std::fs::create_dir_all);
+        let monitor = gio::File::for_path(path).monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE).ok()?;
+        monitor.connect_changed(move |_, _, _, _| f());
+        Some(monitor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::options;
+
+    #[test]
+    fn options_keep_the_rest_of_the_config() {
+        let dir = std::env::temp_dir().join(format!("nirikara-plugin-test-{}", std::process::id()));
+        let file = dir.join("nirikara").join("config.toml");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "[clock]\nformat = \"%H:%M\"\n").unwrap();
+        // SAFETY: set before glib reads it, and no other thread uses the environment.
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", &dir) };
+        assert_eq!(options::get("phone", "island"), None);
+        options::set("phone", "island", "always");
+        assert_eq!(options::get("phone", "island").as_deref(), Some("always"));
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.starts_with("[clock]\nformat = \"%H:%M\""), "{text}");
+        assert!(text.contains("[plugins.phone]\nisland = \"always\""), "{text}");
+        // A broken file is never replaced.
+        std::fs::write(&file, "[clock\n").unwrap();
+        options::set("phone", "island", "never");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "[clock\n");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

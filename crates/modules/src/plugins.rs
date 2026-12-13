@@ -95,9 +95,35 @@ pub fn all() -> Vec<Module> {
         let title: &'static str = Box::leak(title.unwrap_or(name).into_boxed_str());
         let description: &'static str = Box::leak(description.unwrap_or_default().into_boxed_str());
         FOUND.with(|f| f.borrow_mut().insert(id, (info, title)));
-        modules.push(Module { id, title, icon: "application-x-addon-symbolic", description, start, prefs: |_| {} });
+        modules.push(Module { id, title, icon: "application-x-addon-symbolic", description, start, prefs });
     }
     modules
+}
+
+/// Loads the plugin (once), and returns its object for `point`, if it has one.
+fn extension(id: &str, point: Point) -> Option<glib::Object> {
+    let (info, _) = FOUND.with(|f| f.borrow().get(id).cloned())?;
+    let (engine, ptr, t) = (engine(), info.as_ptr() as *mut c_void, point.type_()?);
+    // SAFETY: ptr is the plugin's PeasPluginInfo, from this engine; the engine
+    // returns a new object (transfer full) or NULL.
+    unsafe {
+        if peas_engine_load_plugin(engine, ptr) == 0 {
+            eprintln!("{id}: cannot load");
+            return None;
+        }
+        if peas_engine_provides_extension(engine, ptr, t.into_glib()) == 0 {
+            return None;
+        }
+        let o = peas_engine_create_extension_with_properties(engine, ptr, t.into_glib(), 0, std::ptr::null(), std::ptr::null());
+        (!o.is_null()).then(|| from_glib_full(o))
+    }
+}
+
+/// The settings app: the plugin's own row, in an Options group of its page.
+fn prefs(p: &mut nirikara_core::prefs::Prefs) {
+    if let Some(row) = extension(p.module, Point::Prefs).and_then(|obj| api::create(Point::Prefs, &obj)) {
+        p.row("shell", "Options", &row);
+    }
 }
 
 /// Loads the plugin (once), then creates its extension objects. They live in the
@@ -115,7 +141,8 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
     let mut objects = Vec::new();
     for point in Point::ALL {
         let Some(t) = point.type_() else { continue };
-        if point == Point::GalleryKnobs && !api::is_gallery() {
+        // The settings app makes the Prefs row (see `prefs`).
+        if point == Point::Prefs || point == Point::GalleryKnobs && !api::is_gallery() {
             continue;
         }
         // SAFETY: the engine returns a new object (transfer full) or NULL.
@@ -153,7 +180,7 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
                 reg.gallery_story(title, move |i| i.show(page));
             }
             Point::QuickTile => reg.quick_tile(make),
-            Point::GalleryKnobs => unreachable!(),
+            Point::GalleryKnobs | Point::Prefs => unreachable!(),
         }
     }
 }
