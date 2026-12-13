@@ -19,6 +19,8 @@ pub const GLASS_HEIGHT: i32 = 34;
 const MOVE_US: f64 = 150_000.0;
 /// Length of the login slide-in.
 const INTRO_US: f64 = 650_000.0;
+/// Length of a glass pane's slide out, and of a window's fade.
+const OUT_US: f64 = 220_000.0;
 
 /// The gap to `edge`: none when attached.
 fn margin(edge: Edge, attached: bool) -> i32 {
@@ -86,7 +88,7 @@ pub fn margin_mover(window: &gtk::Window, edges: &'static [Edge]) -> impl Fn(boo
 
 /// Login intro: `window` starts past the screen's `edge`, then slides in to its
 /// place after `delay_ms`, with a small overshoot. It starts when the window shows.
-pub fn slide_in(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32) {
+pub fn slide_in(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32) -> gtk::TickCallbackId {
     // Off screen until the first frame tells the window's real size.
     window.set_margin(edge, -1000);
     let (to, delay) = (margin(edge, attached), f64::from(delay_ms) * 1000.0);
@@ -106,7 +108,62 @@ pub fn slide_in(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32)
         let ease = 1.0 + (c1 + 1.0) * u.powi(3) + c1 * u.powi(2);
         w.set_margin(edge, from + ((to - from) as f64 * ease).round() as i32);
         if t < 1.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
-    });
+    })
+}
+
+/// Runs `step(t)` on each frame for `us`, with `t` from 0 to 1, then `done`.
+/// A hidden window gets no frames: it jumps to the end.
+fn animate(
+    window: &gtk::Window,
+    us: f64,
+    step: impl Fn(&gtk::Window, f64) + 'static,
+    done: impl FnOnce(&gtk::Window) + 'static,
+) -> Option<gtk::TickCallbackId> {
+    if !window.get_visible() {
+        step(window, 1.0);
+        done(window);
+        return None;
+    }
+    let (start, done) = (Cell::new(None), RefCell::new(Some(done)));
+    Some(window.add_tick_callback(move |w, clock| {
+        let now = clock.frame_time();
+        let first = *start.get().get_or_insert(now);
+        start.set(Some(first));
+        let t = ((now - first) as f64 / us).min(1.0);
+        step(w, t);
+        if t < 1.0 {
+            return glib::ControlFlow::Continue;
+        }
+        if let Some(f) = done.take() {
+            f(w);
+        }
+        glib::ControlFlow::Break
+    }))
+}
+
+/// The reverse of [`slide_in`]: the glass pane leaves past the screen's `edge`, then `done`.
+pub fn slide_out(
+    window: &gtk::Window,
+    edge: Edge,
+    done: impl FnOnce(&gtk::Window) + 'static,
+) -> Option<gtk::TickCallbackId> {
+    let from = window.margin(edge);
+    let step = move |w: &gtk::Window, t: f64| {
+        let size = match edge {
+            Edge::Left | Edge::Right => w.width(),
+            _ => w.height(),
+        };
+        // Ease in: it speeds up as it leaves.
+        let to = -size;
+        w.set_margin(edge, from + ((to - from) as f64 * t.powi(3)).round() as i32);
+    };
+    animate(window, OUT_US, step, done)
+}
+
+/// Fades a full-screen window in (`true`) or out, then `done`.
+pub fn fade(window: &gtk::Window, show: bool, done: impl FnOnce(&gtk::Window) + 'static) {
+    let step = move |w: &gtk::Window, t: f64| w.set_opacity(if show { t } else { 1.0 - t });
+    animate(window, OUT_US, step, done);
 }
 
 /// Where an attached glass pane touches the screen.
@@ -119,6 +176,15 @@ pub enum Side {
 }
 
 impl Side {
+    /// The edge a glass pane slides in from and out to.
+    pub fn slide_edge(self) -> Edge {
+        match self {
+            Side::Top => Edge::Top,
+            Side::Left => Edge::Left,
+            Side::TopRight => Edge::Right,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Side::Top => "top",

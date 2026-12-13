@@ -6,6 +6,8 @@ use crate::module::Ctx;
 use gtk::gdk;
 use gtk::prelude::*;
 use gtk4_layer_shell::{Edge, LayerShell};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 pub fn glass() -> gtk::Box {
     gtk::Box::builder().spacing(2).css_classes(["glass", "wing"]).build()
@@ -21,7 +23,9 @@ fn edges(side: Side) -> &'static [Edge] {
     }
 }
 
-pub fn window(ctx: &Ctx, monitor: &gdk::Monitor, side: Side, glass: &gtk::Widget) -> gtk::Window {
+/// The wing's layer window. It slides in from its edge when its glass pane
+/// shows, and out when it hides. `delay_ms`: slide in at creation too.
+pub fn window(ctx: &Ctx, monitor: &gdk::Monitor, side: Side, glass: &gtk::Widget, delay_ms: Option<u32>) -> gtk::Window {
     let attached = ctx.shell.config.get().appearance.attached;
     let window = layer::window(&ctx.shell.app, monitor, edges(side), attached);
     if side == Side::Left {
@@ -39,14 +43,43 @@ pub fn window(ctx: &Ctx, monitor: &gdk::Monitor, side: Side, glass: &gtk::Widget
             layer::set_attached(&w, side, c.appearance.attached);
         }
     });
+    let edge = side.slide_edge();
+    let anim: Rc<RefCell<Option<gtk::TickCallbackId>>> = Rc::default();
+    // Set while this code changes the glass pane's visibility itself.
+    let ours = Rc::new(Cell::new(false));
     // Weak: a strong ref would show the window again after a rebuild destroyed it.
-    let w = window.downgrade();
+    let (w, shell) = (window.downgrade(), ctx.shell.clone());
     glass.connect_visible_notify(move |p| {
-        if let Some(w) = w.upgrade() {
-            w.set_visible(p.get_visible());
+        let Some(w) = w.upgrade().filter(|_| !ours.get()) else { return };
+        if let Some(id) = anim.take() {
+            id.remove();
         }
+        if p.get_visible() {
+            w.set_visible(true);
+            let attached = shell.config.get().appearance.attached;
+            anim.replace(Some(layer::slide_in(&w, edge, attached, 0)));
+            return;
+        }
+        // Keep the glass pane drawn while it slides out, then hide it for real.
+        // shortcut: a module that shows it again during the slide is missed
+        // until its next change; track the module's wish if that shows up.
+        ours.set(true);
+        p.set_visible(true);
+        ours.set(false);
+        let (p, ours) = (p.downgrade(), ours.clone());
+        anim.replace(layer::slide_out(&w, edge, move |w| {
+            w.set_visible(false);
+            if let Some(p) = p.upgrade() {
+                ours.set(true);
+                p.set_visible(false);
+                ours.set(false);
+            }
+        }));
     });
     // get_visible, not is_visible: is_visible is false while the window is hidden.
     window.set_visible(glass.get_visible());
+    if let Some(delay) = delay_ms.filter(|_| glass.get_visible()) {
+        layer::slide_in(&window, edge, attached, delay);
+    }
     window
 }

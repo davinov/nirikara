@@ -28,6 +28,7 @@ struct Output {
 struct ModuleWindows {
     id: &'static str,
     windows: Vec<gtk::Window>,
+    wings: Vec<(gtk::Window, layer::Edge)>,
     /// Their widgets' subscriptions end with it.
     _scope: Rc<Scope>,
 }
@@ -38,7 +39,9 @@ impl Output {
             s.window.destroy();
             s.catcher.destroy();
         }
-        self.modules.iter().flat_map(|m| &m.windows).for_each(|w| w.destroy());
+        for m in &self.modules {
+            m.windows.iter().chain(m.wings.iter().map(|(w, _)| w)).for_each(|w| w.destroy());
+        }
     }
 }
 
@@ -194,13 +197,16 @@ impl Shell {
     /// After a module change: only the changed modules' windows come and go, and
     /// the islands refill in place when needed. Nothing else is rebuilt.
     fn update_outputs(self: &Rc<Self>, change: &Change) {
-        let attached = self.config.get().appearance.attached;
         for o in self.outputs.borrow_mut().iter_mut() {
             let Some(monitor) = o.monitor.clone() else { continue };
             o.modules.retain(|m| {
                 let stop = change.stopped.contains(&m.id);
                 if stop {
-                    m.windows.iter().for_each(|w| w.destroy());
+                    // Leave with a short animation, then go.
+                    m.windows.iter().for_each(|w| layer::fade(w, false, |w| w.destroy()));
+                    for (w, edge) in &m.wings {
+                        layer::slide_out(w, *edge, |w| w.destroy());
+                    }
                 }
                 !stop
             });
@@ -209,25 +215,27 @@ impl Shell {
             }
             let ctx = Ctx { shell: self.clone(), island: Rc::downgrade(&o.island), connector: o.connector.clone() };
             for r in self.running.borrow().iter().filter(|r| change.started.contains(&r.id)) {
-                o.modules.push(self.module_windows(r, &ctx, &monitor, None, attached));
+                let windows = self.module_windows(r, &ctx, &monitor, Some(&mut 0));
+                // A window still clear fades itself in (the wallpaper waits for its image).
+                windows.windows.iter().filter(|w| w.opacity() > 0.0).for_each(|w| layer::fade(w, true, |_| ()));
+                o.modules.push(windows);
             }
             let order = |id: &str| self.modules.iter().position(|m| m.id == id);
             o.modules.sort_by_key(|m| order(m.id));
         }
     }
 
-    /// One module's windows on one screen. `intro`: the wing count so far, to
-    /// stagger the login slide-in.
+    /// One module's windows on one screen. `slide`: the wings slide in, after
+    /// this delay in ms; it grows for each wing, to stagger them.
     fn module_windows(
         self: &Rc<Self>,
         r: &Running,
         ctx: &Ctx,
         monitor: &gdk::Monitor,
-        intro: Option<&mut u32>,
-        attached: bool,
+        mut slide: Option<&mut u32>,
     ) -> ModuleWindows {
         let scope = Scope::new();
-        let windows = scope.run(|| {
+        let (windows, wings) = scope.run(|| {
             let mut windows = Vec::new();
             for make in &r.reg.screen_windows {
                 for w in make(monitor) {
@@ -235,23 +243,14 @@ impl Shell {
                     windows.push(w);
                 }
             }
-            let mut intro = intro;
+            let mut wings = Vec::new();
             for (side, make) in &r.reg.wings {
-                let w = wings::window(ctx, monitor, *side, &make(ctx));
-                if let Some(k) = intro.as_deref_mut() {
-                    let edge = match side {
-                        layer::Side::Top => layer::Edge::Top,
-                        layer::Side::Left => layer::Edge::Left,
-                        layer::Side::TopRight => layer::Edge::Right,
-                    };
-                    layer::slide_in(&w, edge, attached, 700 + 100 * *k);
-                    *k += 1;
-                }
-                windows.push(w);
+                let delay = slide.as_deref_mut().map(|d| std::mem::replace(d, *d + 100));
+                wings.push((wings::window(ctx, monitor, *side, &make(ctx), delay), side.slide_edge()));
             }
-            windows
+            (windows, wings)
         });
-        ModuleWindows { id: r.id, windows, _scope: scope }
+        ModuleWindows { id: r.id, windows, wings, _scope: scope }
     }
 
     /// One app action per interactive page, for keybinds. Pages of stopped
@@ -342,12 +341,13 @@ impl Shell {
     ) -> Output {
         let connector = monitor.connector().map(|c| c.to_string());
         let ctx = Ctx { shell: self.clone(), island: Rc::downgrade(&island), connector: connector.clone() };
-        let mut wings = 0;
+        // Login intro: the wings slide in after the wallpaper's fade.
+        let mut delay = 700;
         let modules = self
             .running
             .borrow()
             .iter()
-            .map(|r| self.module_windows(r, &ctx, monitor, intro.then_some(&mut wings), attached))
+            .map(|r| self.module_windows(r, &ctx, monitor, intro.then_some(&mut delay)))
             .collect();
         if let Some(s) = &island.surface {
             if intro {

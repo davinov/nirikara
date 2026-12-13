@@ -30,19 +30,17 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let bg = Background::new(&shell.config);
     let app = shell.app.clone();
     let b = bg.clone();
-    let weak = Rc::downgrade(shell);
+    let config = shell.config.clone();
     reg.screen_windows(move |monitor| {
         let windows = vec![b.window(&app, monitor, false), b.window(&app, monitor, true)];
-        if let Some(shell) = weak.upgrade().filter(|s| s.intro()) {
-            let c = shell.config.get().background;
-            fade_in(&windows, &b.look, c.mode == niri_shell_config::Mode::Image && !c.image.is_empty());
-        }
+        let c = config.get().background;
+        fade_in(&windows, &b.look, c.mode == niri_shell_config::Mode::Image && !c.image.is_empty());
         windows
     });
     reg.stage_background(move || bg.widget());
 }
 
-/// Login intro: the windows stay clear until the image is loaded (at most 1.5 s),
+/// The windows stay clear until the image is loaded (at most 1.5 s),
 /// then fade in from niri's own backdrop. So the color alone never flashes.
 fn fade_in(windows: &[gtk::Window], look: &Observable<Look>, has_image: bool) {
     windows.iter().for_each(|w| w.set_opacity(0.0));
