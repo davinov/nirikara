@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// Full monitor apps, first found wins.
-const APPS: &[&str] = &["org.gnome.Resources.desktop", "net.nokyan.Resources.desktop", "io.missioncenter.MissionCenter.desktop", "org.gnome.SystemMonitor.desktop"];
+pub(super) const APPS: &[&str] = &["org.gnome.Resources.desktop", "net.nokyan.Resources.desktop", "io.missioncenter.MissionCenter.desktop", "org.gnome.SystemMonitor.desktop"];
 /// Rows in the apps card.
 const TOP: usize = 3;
 
@@ -26,19 +26,29 @@ pub fn build(reading: &Rc<Observable<Reading>>, shell: &Weak<Shell>, ctx: &Ctx) 
             s.open_settings_at(Some("monitor"));
         }
     }));
-    let all = gio::AppInfo::all();
-    if let Some(app) = APPS.iter().find_map(|id| all.iter().find(|a| a.id().as_deref() == Some(*id)).cloned()) {
+    let chosen = {
+        let sh = shell.clone();
+        move || app(&sh.upgrade().map(|s| s.config.get().monitor.app).unwrap_or_default())
+    };
+    if let Some(first) = chosen() {
         let c = ctx.clone();
-        let tip = format!("Open {}", app.name());
-        head.append(&widgets::round_button("adw-external-link-symbolic", &tip, move || {
+        let choose = chosen.clone();
+        let open = widgets::round_button("adw-external-link-symbolic", &format!("Open {}", first.name()), move || {
             c.collapse();
+            let Some(app) = choose() else { return };
             if nirikara_core::is_fake() {
                 return eprintln!("monitor: open {} (gallery: not opened)", app.name());
             }
             if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
                 eprintln!("monitor: {e}");
             }
-        }));
+        });
+        // The app can change in the settings: name it when the tooltip shows.
+        open.connect_query_tooltip(move |_, _, _, _, tip| {
+            tip.set_text(chosen().map(|a| format!("Open {}", a.name())).as_deref());
+            true
+        });
+        head.append(&open);
     }
     root.append(&head);
 
@@ -246,4 +256,12 @@ impl Ring {
             old.pause();
         }
     }
+}
+
+/// The app the page opens: `choice` (a .desktop id) when it is installed, else
+/// the first installed of [`APPS`].
+pub(super) fn app(choice: &str) -> Option<gio::AppInfo> {
+    let all = gio::AppInfo::all();
+    let find = |id: &str| all.iter().find(|a| a.id().as_deref() == Some(id)).cloned();
+    find(choice).or_else(|| APPS.iter().find_map(|id| find(id)))
 }

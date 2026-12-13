@@ -152,6 +152,25 @@ fn card(a: &Alert, shell: &Weak<Shell>) -> gtk::Box {
 /// Settings > Modules > System Monitor: one row per alert, with its limit and time.
 fn prefs(p: &mut Prefs) {
     let m = p.config.monitor.clone();
+    // The installed monitor apps, after "Automatic" (the empty id).
+    let all = gtk::gio::AppInfo::all();
+    let apps: Vec<(String, String)> = std::iter::once((String::new(), "Automatic".to_string()))
+        .chain(page::APPS.iter().filter_map(|id| all.iter().find(|a| a.id().as_deref() == Some(*id)).map(|a| (id.to_string(), a.name().to_string()))))
+        .collect();
+    let names: Vec<&str> = apps.iter().map(|a| a.1.as_str()).collect();
+    let row = adw::ComboRow::builder()
+        .title("App")
+        .subtitle("Opened by the page's link. Automatic: Resources, or another one installed")
+        .model(&gtk::StringList::new(&names))
+        .selected(apps.iter().position(|a| a.0 == m.app).unwrap_or(0) as u32)
+        .build();
+    let set = p.set(|c, id: String| c.monitor.app = id);
+    row.connect_selected_notify(move |r| {
+        if let Some(a) = apps.get(r.selected() as usize) {
+            set(a.0.clone());
+        }
+    });
+    p.row("shell", "Page", &row);
     type Field = fn(&mut nirikara_config::Monitor) -> &mut nirikara_config::Alert;
     let rules: [(&str, &str, f64, f64, Field); 4] = [
         ("An App Uses a Lot of CPU", "% of one core", 10.0, 1600.0, |m| &mut m.app_cpu),

@@ -64,7 +64,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **System monitor**: a Monitor page in the island, opened from a button in the quick
   settings header or with `gapplication action dev.nirikara.Shell monitor`: rings for CPU, memory, temperature and disk, the network
   and battery drain, and the three busiest apps, each with a button to end it. A button
-  opens Resources (or GNOME System Monitor, or Mission Center). Alerts show in the
+  opens Resources (or GNOME System Monitor, or Mission Center), or the app chosen in its
+  settings. Alerts show in the
   island only when something matters: an app busy for 2 minutes, memory or disk almost
   full, a very hot CPU. Each one has Ignore, "Don't Warn Again", and End App or Show.
   The limits are in Settings > Modules > System Monitor. It reads `/proc` and `/sys`

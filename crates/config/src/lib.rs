@@ -173,6 +173,9 @@ pub struct Monitor {
     pub disk: Alert,
     /// Apps never warned about ("Don't warn about this app again").
     pub ignored_apps: Vec<String>,
+    /// The app the Monitor page's link opens: a .desktop id. Empty: the first
+    /// one installed of Resources, Mission Center and GNOME System Monitor.
+    pub app: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -198,6 +201,7 @@ impl Default for Monitor {
             temperature: Alert { limit: 95.0, minutes: 1, ..Alert::default() },
             disk: Alert { limit: 5.0, ..Alert::default() },
             ignored_apps: Vec::new(),
+            app: String::new(),
         }
     }
 }
