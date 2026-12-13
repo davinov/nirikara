@@ -4,7 +4,7 @@
 
 mod calendar;
 mod card;
-mod fake;
+mod gallery;
 mod service;
 
 pub use service::*;
@@ -22,7 +22,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let svc = Notifications::new();
     reg.css(css!("notifications/style.css"));
     if niri_shell_core::is_fake() {
-        fake::gallery(shell, &svc, reg);
+        gallery::add(shell, &svc, reg);
     }
     route_popups(shell, &svc);
 

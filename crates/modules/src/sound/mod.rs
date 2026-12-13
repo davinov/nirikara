@@ -1,7 +1,7 @@
 //! Sound: volume and mute, through PipeWire (wpctl).
 //! Status icon, volume slider, and the OSD on each change.
 
-mod fake;
+mod gallery;
 mod service;
 
 pub use service::*;
@@ -27,7 +27,7 @@ pub fn icon(s: Option<AudioState>) -> &'static str {
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let audio = Audio::new();
     if niri_shell_core::is_fake() {
-        fake::gallery(&audio, reg);
+        gallery::add(&audio, reg);
     }
 
     // The first call of subscribe is the current state, not a change.

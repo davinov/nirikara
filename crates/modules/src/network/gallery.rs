@@ -18,7 +18,7 @@ fn sample() -> NetworkState {
     }
 }
 
-pub fn gallery(net: &Rc<Network>, reg: &mut Registry) {
+pub fn add(net: &Rc<Network>, reg: &mut Registry) {
     net.state.set(sample());
     let state = net.state.clone();
     let row = section("Wi-Fi");

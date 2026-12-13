@@ -27,7 +27,7 @@ fn notification(summary: &str, body: &str, critical: bool) -> Notification {
     }
 }
 
-pub fn gallery(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
+pub fn add(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
     // Two old notifications in the list, with no popup.
     for (summary, body) in [("Build finished", "cargo build took 12 s"), ("Meeting", "Stand-up in 10 minutes")] {
         svc.add(notification(summary, body, false), false);

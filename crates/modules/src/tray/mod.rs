@@ -1,7 +1,7 @@
 //! System tray (StatusNotifierItem): a pill in the top-right corner,
 //! one button per app, with its menu.
 
-mod fake;
+mod gallery;
 mod service;
 mod wing;
 
@@ -17,7 +17,7 @@ pub const MODULE: Module = Module { id: "tray", title: "System Tray", start, pre
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let tray = Tray::new();
     if niri_shell_core::is_fake() {
-        fake::gallery(&tray, reg);
+        gallery::add(&tray, reg);
     }
     reg.wing(Side::TopRight, move |_| {
         let pill = wings::pill();

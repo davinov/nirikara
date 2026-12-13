@@ -6,7 +6,7 @@ use niri_shell_core::Registry;
 use niri_shell_core::knobs::{Apply, on_enable, on_spin, on_switch, section, spin_row, switch_row};
 use std::rc::Rc;
 
-pub fn gallery(audio: &Rc<Audio>, reg: &mut Registry) {
+pub fn add(audio: &Rc<Audio>, reg: &mut Registry) {
     audio.state.set(Some(AudioState { volume: 0.6, muted: false }));
     let row = section("Sound");
     let volume = spin_row("Volume", 1.0, 0.05, 0.6);

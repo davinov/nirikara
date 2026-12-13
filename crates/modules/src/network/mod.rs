@@ -1,7 +1,7 @@
 //! Network: Wi-Fi, wired and VPN, through NetworkManager.
 //! Status icon, Wi-Fi and VPN tiles, and their sub-pages.
 
-mod fake;
+mod gallery;
 mod icons;
 mod service;
 mod vpn_page;
@@ -20,7 +20,7 @@ pub const MODULE: Module = Module { id: "network", title: "Network", start, pref
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let net = Network::new();
     if niri_shell_core::is_fake() {
-        fake::gallery(&net, reg);
+        gallery::add(&net, reg);
     }
 
     let n = net.clone();

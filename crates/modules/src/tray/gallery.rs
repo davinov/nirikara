@@ -60,7 +60,7 @@ fn tray_items(count: usize) -> Vec<TrayItem> {
         .collect()
 }
 
-pub fn gallery(tray: &Rc<Tray>, reg: &mut Registry) {
+pub fn add(tray: &Rc<Tray>, reg: &mut Registry) {
     tray.items.set(tray_items(3));
     let items = tray.items.clone();
     let row = spin("Tray Icons", 0.0, 5.0, 1.0, 3.0, move |v| items.set(tray_items(v as usize)));
