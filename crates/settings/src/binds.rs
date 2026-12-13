@@ -1,0 +1,158 @@
+//! The shell's keybindings, as a niri config file. niri reads binds, not the
+//! shell, so the settings app writes them to `~/.config/niri/niri-gtk-shell.kdl`,
+//! which the user includes from their `config.kdl`.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+/// (action, title, command). Shell pages go through `gapplication action` (about 10 ms).
+pub const ACTIONS: &[(&str, &str, &[&str])] = &[
+    ("launcher", "App Launcher", &["gapplication", "action", "dev.nirigtk.Shell", "launcher"]),
+    ("clipboard", "Clipboard History", &["gapplication", "action", "dev.nirigtk.Shell", "clipboard"]),
+    ("quick-settings", "Quick Settings", &["gapplication", "action", "dev.nirigtk.Shell", "quick-settings"]),
+    ("calendar", "Calendar and Notifications", &["gapplication", "action", "dev.nirigtk.Shell", "calendar"]),
+    ("power-menu", "Power Menu", &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
+    // Through logind, so it locks with whichever shell runs.
+    ("lock", "Lock Screen", &["loginctl", "lock-session"]),
+];
+
+pub const FILE_NAME: &str = "niri-gtk-shell.kdl";
+
+pub fn path() -> PathBuf {
+    niri_dir().join(FILE_NAME)
+}
+
+fn niri_dir() -> PathBuf {
+    gtk::glib::user_config_dir().join("niri")
+}
+
+/// Keys as niri writes them: names joined by `+`. Checked because they go into KDL.
+pub fn valid(keys: &str) -> bool {
+    !keys.is_empty()
+        && keys.split('+').all(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+}
+
+/// The file's text. Unknown actions and invalid keys are left out.
+pub fn render(binds: &BTreeMap<String, String>) -> String {
+    let mut out = String::from(
+        "// Written by niri-gtk-shell-settings (Keyboard tab). Changes made here are lost.\n\
+         // Include it at the end of config.kdl: include optional=true \"niri-gtk-shell.kdl\"\nbinds {\n",
+    );
+    for (id, title, cmd) in ACTIONS {
+        let Some(keys) = binds.get(*id).filter(|k| valid(k)) else { continue };
+        let args: Vec<String> = cmd.iter().map(|a| format!("\"{a}\"")).collect();
+        out += &format!("    {keys} hotkey-overlay-title=\"{title}\" {{ spawn {}; }}\n", args.join(" "));
+    }
+    out + "}\n"
+}
+
+/// Writes the file if niri accepts it. Returns niri's error otherwise.
+pub fn write(binds: &BTreeMap<String, String>) -> Result<(), String> {
+    let path = path();
+    let new = path.with_extension("kdl.new");
+    std::fs::create_dir_all(niri_dir()).map_err(|e| e.to_string())?;
+    std::fs::write(&new, render(binds)).map_err(|e| e.to_string())?;
+    let check = std::process::Command::new("niri").args(["validate", "-c"]).arg(&new).output();
+    match check {
+        Ok(out) if out.status.success() => std::fs::rename(&new, &path).map_err(|e| e.to_string()),
+        Ok(out) => {
+            let _ = std::fs::remove_file(&new);
+            Err(last_error(&String::from_utf8_lossy(&out.stderr)))
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&new);
+            Err(format!("niri: {e}"))
+        }
+    }
+}
+
+fn last_error(log: &str) -> String {
+    log.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("niri refused the binds").trim().to_string()
+}
+
+/// The niri config files besides ours: config.kdl and the files it includes.
+fn user_files() -> Vec<(String, String)> {
+    let dir = niri_dir();
+    let mut files = Vec::new();
+    let Ok(main) = std::fs::read_to_string(dir.join("config.kdl")) else { return files };
+    for line in main.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("include")
+            && let Some(name) = rest.split('"').nth(1)
+            && name != FILE_NAME
+            && let Ok(text) = std::fs::read_to_string(dir.join(name))
+        {
+            files.push((name.to_string(), text));
+        }
+    }
+    files.insert(0, ("config.kdl".to_string(), main));
+    files
+}
+
+/// Whether config.kdl includes our file.
+pub fn included() -> bool {
+    user_files()
+        .first()
+        .is_some_and(|(_, main)| main.lines().any(|l| l.trim_start().starts_with("include") && l.contains(FILE_NAME)))
+}
+
+/// Keys bound in the user's niri files, lowercase, to the file that binds them.
+pub fn taken() -> BTreeMap<String, String> {
+    let mut taken = BTreeMap::new();
+    for (name, text) in user_files() {
+        for line in text.lines() {
+            let first = line.trim().split([' ', '{']).next().unwrap_or("");
+            if first.contains('+') && valid(first) && !line.trim_start().starts_with("//") {
+                taken.entry(normalize(first)).or_insert(name.clone());
+            }
+        }
+    }
+    taken
+}
+
+/// Lowercase, `Mod` as `Super` (niri's Mod is Super outside a nested session),
+/// modifiers sorted, so equal shortcuts compare equal.
+pub fn normalize(keys: &str) -> String {
+    let mut parts: Vec<String> = keys.split('+').map(|k| k.to_lowercase()).collect();
+    let key = parts.pop().unwrap_or_default();
+    for p in &mut parts {
+        if p == "mod" || p == "win" {
+            *p = "super".into();
+        } else if p == "control" {
+            *p = "ctrl".into();
+        }
+    }
+    parts.sort();
+    parts.push(key);
+    parts.join("+")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_known_actions_with_valid_keys() {
+        let binds = BTreeMap::from([
+            ("launcher".to_string(), "Super+Space".to_string()),
+            ("lock".to_string(), "Super+Alt+L".to_string()),
+            ("clipboard".to_string(), "Super+\"; spawn \"rm".to_string()),
+            ("unknown".to_string(), "Super+U".to_string()),
+        ]);
+        let kdl = render(&binds);
+        assert!(kdl.contains(
+            "Super+Space hotkey-overlay-title=\"App Launcher\" { spawn \"gapplication\" \"action\" \"dev.nirigtk.Shell\" \"launcher\"; }"
+        ));
+        assert!(
+            kdl.contains("Super+Alt+L hotkey-overlay-title=\"Lock Screen\" { spawn \"loginctl\" \"lock-session\"; }")
+        );
+        assert!(!kdl.contains("rm"));
+        assert!(!kdl.contains("Super+U"));
+    }
+
+    #[test]
+    fn normalizes_shortcuts() {
+        assert_eq!(normalize("Mod+Shift+V"), normalize("shift+super+v"));
+        assert_ne!(normalize("Mod+V"), normalize("Alt+V"));
+    }
+}

@@ -31,6 +31,12 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every
   GTK app. These are the GNOME settings, so GNOME and the shell share them.
+- **Keyboard shortcuts**: the settings app's Keyboard tab sets the shell's shortcuts
+  (launcher, clipboard, quick settings, calendar, power menu, lock). niri runs binds, so
+  the app writes them to `~/.config/niri/niri-gtk-shell.kdl` and checks the file with
+  `niri validate`. Include it once, at the end of `config.kdl`:
+  `include optional=true "niri-gtk-shell.kdl"`. Your niri config is shared by both
+  sessions, so these shortcuts also exist under noctalia, where they do nothing, except Lock.
 
 ## Layout
 

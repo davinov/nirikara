@@ -14,6 +14,9 @@ pub struct Config {
     pub background: Background,
     pub notifications: Notifications,
     pub commands: Commands,
+    /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
+    /// The settings app writes them to `~/.config/niri/niri-gtk-shell.kdl`.
+    pub keybindings: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

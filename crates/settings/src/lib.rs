@@ -2,7 +2,9 @@
 //! settings; the gallery passes fake storage through [`Backend`].
 
 mod accent;
+mod binds;
 mod fonts;
+mod keyboard;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -21,6 +23,8 @@ pub struct Backend {
     pub gnome: Option<gio::Settings>,
     /// Shown in the About group.
     pub file: String,
+    /// Writes the keybindings to niri's config folder. False in the gallery.
+    pub niri_binds: bool,
 }
 
 pub const GNOME_SCHEMA: &str = "org.gnome.desktop.interface";
@@ -44,6 +48,7 @@ impl Backend {
             }),
             gnome,
             file: Config::path().display().to_string(),
+            niri_binds: true,
         }
     }
 }
@@ -168,10 +173,12 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
         stack.add_titled_with_icon(p, Some(name), title, icon);
     }
     stack.add_titled_with_icon(&shell, Some("shell"), "Shell", "view-grid-symbolic");
+    let keys = keyboard::page(&c.keybindings, e, backend.niri_binds);
+    stack.add_titled_with_icon(&keys, Some("keyboard"), "Keyboard", "input-keyboard-symbolic");
     let header =
         adw::HeaderBar::builder().show_start_title_buttons(in_window).show_end_title_buttons(in_window).build();
     header.set_title_widget(Some(
-        &adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build(),
+        &adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Narrow).build(),
     ));
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);

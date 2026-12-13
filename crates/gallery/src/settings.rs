@@ -47,6 +47,7 @@ pub fn open(stage: &Stage) {
         }),
         gnome: gnome(shell),
         file: "In memory (gallery)".into(),
+        niri_binds: false,
     };
     stage.show_window(&content(backend, false));
 }
