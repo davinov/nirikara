@@ -48,8 +48,8 @@ The look follows GNOME. The main element is a "dynamic island".
 
 ## Milestones
 
-Status (2026-12-13): milestones 0 to 13 are built and tested in a nested niri.
-14 (plugins) and 15 (polkit agent) are planned. See "Done since" for the rest.
+Status (2026-12-13): milestones 0 to 13 and 15 are built and tested in a nested niri.
+14 (plugins) is planned. See "Done since" for the rest.
 
 Changes from the first plan:
 - The wings are one surface per glass pane, so the blur stays inside the glass panes.
@@ -249,8 +249,8 @@ gets its own, like GNOME Shell.
 - A **polkit module**. It registers itself as the session's agent
   (`RegisterAuthenticationAgent`) and exports `org.freedesktop.PolicyKit1.AuthenticationAgent`.
   Turned off, it unregisters, so another agent can take over.
-- **It never checks anything itself.** For each request it runs polkit's setuid
-  `polkit-agent-helper-1` with the request's cookie. The helper runs PAM (`polkit-1`
+- **It never checks anything itself.** For each request it starts polkit's
+  `polkit-agent-helper-1` with the request's cookie, through polkit's agent library. The helper runs PAM (`polkit-1`
   service) and tells polkit the result. The agent only shows PAM's messages and passes
   the answers along.
 - **A generic PAM conversation**, shared with the lock screen: any number of prompts
@@ -271,8 +271,9 @@ gets its own, like GNOME Shell.
   prompt waits for the finger (or its timeout) before asking for the password. polkit's
   helper runs one PAM service only, so this stays. The lock screen runs the
   fingerprint as a second service beside the password.
-- Gallery: a story with a fake request, and knobs for a fingerprint message and a wrong
-  password.
+- Gallery: an Authentication story with a fake request. The Hardware tab's Login
+  section (fingerprint reader, security key, smart card) sets the steps of a fake PAM
+  run, used by this story and the Lock screen story. "wrong" fails.
 
 ## Out of scope for now
 
