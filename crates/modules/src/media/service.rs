@@ -122,9 +122,18 @@ impl Media {
             let (w, b) = (weak.clone(), bus.clone());
             let id = identity.clone();
             dbus::on_props_changed(&proxy, move |p| {
-                if let Some(this) = w.upgrade() {
-                    this.set(read(&b, &id, p));
+                let Some(this) = w.upgrade() else { return };
+                if p.cached_property("Metadata").is_some() {
+                    return this.set(read(&b, &id, p));
                 }
+                // The first read came too early (see `refill`): read everything again.
+                let (w, b, id, p) = (w.clone(), b.clone(), id.clone(), p.clone());
+                nirikara_core::spawn(async move {
+                    refill(&p).await;
+                    if let Some(this) = w.upgrade() {
+                        this.set(read(&b, &id, &p));
+                    }
+                });
             });
             let pos = this.position.clone();
             let w = weak.clone();
@@ -134,6 +143,10 @@ impl Media {
                     pos.set(v.get::<(i64,)>().map(|v| v.0).unwrap_or(0));
                 }
             });
+            if proxy.cached_property("Metadata").is_none() {
+                refill(&proxy).await;
+            }
+            let Some(this) = weak.upgrade() else { return };
             this.proxies.borrow_mut().insert(bus.clone(), proxy.clone());
             this.set(read(&bus, &identity, &proxy));
         });
@@ -251,6 +264,21 @@ impl Media {
             f(p);
         }
         self.set_players(players);
+    }
+}
+
+/// Reads all of the player's properties into the proxy's cache. A player such as
+/// Firefox takes its bus name before its object answers: the proxy's first read
+/// then gets nothing, and later changes carry only what changed, not the title.
+async fn refill(proxy: &gio::DBusProxy) {
+    let Some(name) = proxy.name_owner() else { return };
+    let reply = proxy
+        .connection()
+        .call_future(Some(&name), PATH, "org.freedesktop.DBus.Properties", "GetAll", Some(&(IFACE,).to_variant()), None, gio::DBusCallFlags::NONE, 2000)
+        .await;
+    match reply.ok().and_then(|v| v.get::<(HashMap<String, glib::Variant>,)>()) {
+        Some((props,)) => props.into_iter().for_each(|(k, v)| proxy.set_cached_property(&k, Some(&v))),
+        None => eprintln!("media: cannot read {}", proxy.name().unwrap_or_default()),
     }
 }
 
