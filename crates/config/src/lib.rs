@@ -72,6 +72,8 @@ pub enum Mode {
 pub struct Generative {
     /// 2 to 6 colors, as `#rrggbb`.
     pub colors: Vec<String>,
+    /// The same, shown when dark style is on.
+    pub colors_dark: Vec<String>,
     /// 1.0 is a slow drift; 0.0 stands still.
     pub speed: f64,
     /// Strength of the waves and the fold, 0.0 (flat) to 2.0.
@@ -80,9 +82,15 @@ pub struct Generative {
 
 impl Default for Generative {
     fn default() -> Self {
-        // GNOME's amber: yellow, orange, red, pink, blue.
+        // GNOME's amber: yellow, orange, red, pink, blue; darker and bluer at night.
         let colors = ["#f8c825", "#f77f0c", "#e3242b", "#c051c8", "#3d82e0"];
-        Self { colors: colors.map(String::from).to_vec(), speed: 1.0, swirl: 1.0 }
+        let colors_dark = ["#c64fcf", "#d51a25", "#2a3fb5", "#6a2ca0", "#2f6ee0"];
+        Self {
+            colors: colors.map(String::from).to_vec(),
+            colors_dark: colors_dark.map(String::from).to_vec(),
+            speed: 1.0,
+            swirl: 1.0,
+        }
     }
 }
 
@@ -221,7 +229,12 @@ mod tests {
             image: "/tmp/a.jxl".into(),
             fit: Fit::Center,
             color: "#ff7800".into(),
-            generative: Generative { colors: vec!["#000000".into(), "#ffffff".into()], speed: 0.5, swirl: 1.5 },
+            generative: Generative {
+                colors: vec!["#000000".into(), "#ffffff".into()],
+                colors_dark: vec!["#111111".into(), "#222222".into()],
+                speed: 0.5,
+                swirl: 1.5,
+            },
             overview_blur: false,
         };
         let text = toml::to_string_pretty(&c).unwrap();

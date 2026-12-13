@@ -16,7 +16,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   whole surface with round corners, so a light haze shows in the curves and in the
   corners on the edge. Set `blur false` in the niri rule for no haze.
 - **Background**: an image and a color, or a generative background: soft colors that
-  drift slowly, with a fold, like GNOME's amber wallpaper. Its colors (with presets),
+  drift slowly, with a fold, like GNOME's amber wallpaper. Its colors (with presets, and a second palette for dark style),
   speed and swirl are in the settings' Background tab. A GPU shader draws it at 30
   frames a second; the shell then uses about 4% of one core in a release build. It also shows, blurred, behind the workspaces in the overview, with the
   `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.

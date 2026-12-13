@@ -1,4 +1,4 @@
-//! Background tab, generative mode: the colors, a few presets, the speed and the swirl.
+//! Background tab, generative mode: the light and dark colors, a few presets, the speed and the swirl.
 
 use super::prefs::hex;
 use adw::prelude::*;
@@ -8,93 +8,148 @@ use niri_shell_core::prefs::{Edit, set, spin_row};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-const PRESETS: &[(&str, &[&str])] = &[
-    ("Amber", &["#f8c825", "#f77f0c", "#e3242b", "#c051c8", "#3d82e0"]),
-    ("Amber Dark", &["#c64fcf", "#d51a25", "#2a3fb5", "#6a2ca0", "#2f6ee0"]),
-    ("Lagoon", &["#0b3d91", "#1f7a8c", "#4fd1c5", "#2b6cb0", "#9be7ff"]),
-    ("Moss", &["#1b4332", "#2d6a4f", "#95d5b2", "#40916c", "#e9c46a"]),
-    // Dark blues, like GNOME's default dark wallpapers.
-    ("Night", &["#0b1a3a", "#1a5fb4", "#12305f", "#3584e4", "#241f31"]),
-    ("Indigo", &["#2e1a6b", "#5b3fd6", "#8f5bd8", "#3a2a9e", "#c061cb"]),
+/// Each preset: a palette for light style, and one for dark style.
+const PRESETS: &[(&str, [&[&str]; 2])] = &[
+    (
+        "Amber",
+        [
+            &["#f8c825", "#f77f0c", "#e3242b", "#c051c8", "#3d82e0"],
+            &["#c64fcf", "#d51a25", "#2a3fb5", "#6a2ca0", "#2f6ee0"],
+        ],
+    ),
+    (
+        "Lagoon",
+        [
+            &["#0b3d91", "#1f7a8c", "#4fd1c5", "#2b6cb0", "#9be7ff"],
+            &["#06213f", "#0b3d91", "#12606e", "#1f7a8c", "#0a2a4a"],
+        ],
+    ),
+    (
+        "Moss",
+        [
+            &["#95d5b2", "#52b788", "#e9c46a", "#40916c", "#d8f3dc"],
+            &["#081c15", "#1b4332", "#2d6a4f", "#40916c", "#52796f"],
+        ],
+    ),
+    // Blues, like GNOME's default wallpapers.
+    (
+        "Night",
+        [
+            &["#a8c8f0", "#3584e4", "#62a0ea", "#1a5fb4", "#dce6f5"],
+            &["#0b1a3a", "#1a5fb4", "#12305f", "#3584e4", "#241f31"],
+        ],
+    ),
+    (
+        "Indigo",
+        [
+            &["#b8a6f0", "#8f5bd8", "#dc8add", "#7c6ee6", "#e6dcfa"],
+            &["#2e1a6b", "#5b3fd6", "#8f5bd8", "#3a2a9e", "#c061cb"],
+        ],
+    ),
 ];
 const MIN_COLORS: usize = 2;
 const MAX_COLORS: usize = 6;
 
+type Palette = Rc<RefCell<Vec<String>>>;
+
+/// A row of color buttons, with − and + to remove or add one. `changed` runs after each edit.
+fn palette_row(title: &str, colors: &Palette, changed: Rc<dyn Fn()>) -> (adw::ActionRow, Rc<dyn Fn()>) {
+    let swatches = gtk::Box::builder().spacing(6).valign(gtk::Align::Center).build();
+    let row = adw::ActionRow::builder().title(title).build();
+    row.add_suffix(&swatches);
+    let colors = colors.clone();
+    let show = Rc::new(move || {
+        niri_shell_core::widgets::clear(&swatches);
+        let list = colors.borrow().clone();
+        for (i, c) in list.iter().enumerate() {
+            let button = gtk::ColorDialogButton::builder()
+                .dialog(&gtk::ColorDialog::builder().with_alpha(false).build())
+                .rgba(&gdk::RGBA::parse(c.as_str()).unwrap_or(gdk::RGBA::BLACK))
+                .build();
+            let (colors, changed) = (colors.clone(), changed.clone());
+            button.connect_rgba_notify(move |b| {
+                if let Some(slot) = colors.borrow_mut().get_mut(i) {
+                    *slot = hex(&b.rgba());
+                }
+                changed();
+            });
+            swatches.append(&button);
+        }
+        let less = gtk::Button::builder().icon_name("list-remove-symbolic").tooltip_text("One Color Less").build();
+        let more = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("One Color More").build();
+        for b in [&less, &more] {
+            b.add_css_class("flat");
+            b.add_css_class("circular");
+            swatches.append(b);
+        }
+        less.set_sensitive(list.len() > MIN_COLORS);
+        more.set_sensitive(list.len() < MAX_COLORS);
+        let (c, ch) = (colors.clone(), changed.clone());
+        less.connect_clicked(move |_| {
+            c.borrow_mut().pop();
+            ch();
+        });
+        let (c, ch) = (colors.clone(), changed.clone());
+        more.connect_clicked(move |_| {
+            let last = c.borrow().last().cloned().unwrap_or_else(|| "#808080".into());
+            c.borrow_mut().push(last);
+            ch();
+        });
+    });
+    (row, show)
+}
+
 pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
-    let colors = Rc::new(RefCell::new(g.colors.clone()));
-    let save = Rc::new(set(e, |c, v: Vec<String>| c.background.generative.colors = v));
+    let light: Palette = Rc::new(RefCell::new(g.colors.clone()));
+    let dark: Palette = Rc::new(RefCell::new(g.colors_dark.clone()));
+    let save = set(e, |c, (light, dark): (Vec<String>, Vec<String>)| {
+        c.background.generative.colors = light;
+        c.background.generative.colors_dark = dark;
+    });
 
     let mut names: Vec<&str> = PRESETS.iter().map(|(n, _)| *n).collect();
     names.push("Custom");
     let preset = adw::ComboRow::builder().title("Preset").model(&gtk::StringList::new(&names)).build();
-    let swatches = gtk::Box::builder().spacing(6).valign(gtk::Align::Center).build();
-    let row = adw::ActionRow::builder().title("Colors").build();
-    row.add_suffix(&swatches);
-
-    // Shows the colors as buttons, and the preset they match.
-    type Show = Rc<dyn Fn()>;
-    let show: Rc<RefCell<Option<Show>>> = Rc::default();
-    let changed = {
-        let (colors, save, show) = (colors.clone(), save.clone(), show.clone());
-        Rc::new(move || {
-            save(colors.borrow().clone());
-            if let Some(f) = show.borrow().clone() {
-                f();
-            }
-        })
-    };
-    let s: Show = {
-        let (colors, swatches, preset, changed) = (colors.clone(), swatches.clone(), preset.clone(), changed.clone());
-        Rc::new(move || {
-            niri_shell_core::widgets::clear(&swatches);
-            let list = colors.borrow().clone();
-            for (i, c) in list.iter().enumerate() {
-                let button = gtk::ColorDialogButton::builder()
-                    .dialog(&gtk::ColorDialog::builder().with_alpha(false).build())
-                    .rgba(&gdk::RGBA::parse(c.as_str()).unwrap_or(gdk::RGBA::BLACK))
-                    .build();
-                let (colors, changed) = (colors.clone(), changed.clone());
-                button.connect_rgba_notify(move |b| {
-                    if let Some(slot) = colors.borrow_mut().get_mut(i) {
-                        *slot = hex(&b.rgba());
-                    }
-                    changed();
-                });
-                swatches.append(&button);
-            }
-            let less = gtk::Button::builder().icon_name("list-remove-symbolic").tooltip_text("One Color Less").build();
-            let more = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("One Color More").build();
-            for b in [&less, &more] {
-                b.add_css_class("flat");
-                b.add_css_class("circular");
-                swatches.append(b);
-            }
-            less.set_sensitive(list.len() > MIN_COLORS);
-            more.set_sensitive(list.len() < MAX_COLORS);
-            let (c, ch) = (colors.clone(), changed.clone());
-            less.connect_clicked(move |_| {
-                c.borrow_mut().pop();
-                ch();
-            });
-            let (c, ch) = (colors.clone(), changed.clone());
-            more.connect_clicked(move |_| {
-                let last = c.borrow().last().cloned().unwrap_or_else(|| "#808080".into());
-                c.borrow_mut().push(last);
-                ch();
-            });
-            let index = PRESETS.iter().position(|(_, p)| p.iter().eq(list.iter())).unwrap_or(PRESETS.len());
+    // Selects the preset both palettes match, or Custom.
+    let match_preset = {
+        let (light, dark, preset) = (light.clone(), dark.clone(), preset.clone());
+        move || {
+            let same = |p: &[&str], c: &Palette| p.iter().eq(c.borrow().iter());
+            let index =
+                PRESETS.iter().position(|(_, [l, d])| same(l, &light) && same(d, &dark)).unwrap_or(PRESETS.len());
             if preset.selected() as usize != index {
                 preset.set_selected(index as u32);
             }
+        }
+    };
+
+    // The rows redraw themselves after an edit, so they are wired through a cell.
+    type Show = Rc<dyn Fn()>;
+    let shows: Rc<RefCell<Vec<Show>>> = Rc::default();
+    let changed: Show = {
+        let (light, dark, shows, m) = (light.clone(), dark.clone(), shows.clone(), match_preset.clone());
+        Rc::new(move || {
+            save((light.borrow().clone(), dark.borrow().clone()));
+            for f in shows.borrow().clone() {
+                f();
+            }
+            m();
         })
     };
-    show.replace(Some(s.clone()));
-    s();
+    let (light_row, show_light) = palette_row("Colors", &light, changed.clone());
+    let (dark_row, show_dark) = palette_row("Dark Colors", &dark, changed.clone());
+    dark_row.set_subtitle("When dark style is on");
+    shows.replace(vec![show_light.clone(), show_dark.clone()]);
+    show_light();
+    show_dark();
+    match_preset();
 
     preset.connect_selected_notify(move |r| {
-        let Some((_, p)) = PRESETS.get(r.selected() as usize) else { return };
-        if !p.iter().eq(colors.borrow().iter()) {
-            colors.replace(p.iter().map(|c| c.to_string()).collect());
+        let Some((_, [l, d])) = PRESETS.get(r.selected() as usize) else { return };
+        let to_vec = |p: &[&str]| p.iter().map(|c| c.to_string()).collect::<Vec<_>>();
+        if *light.borrow() != to_vec(l) || *dark.borrow() != to_vec(d) {
+            light.replace(to_vec(l));
+            dark.replace(to_vec(d));
             changed();
         }
     });
@@ -110,7 +165,13 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         .title("Generative")
         .description("Soft colors that drift slowly, like GNOME's amber wallpaper")
         .build();
-    for w in [preset.upcast_ref::<gtk::Widget>(), row.upcast_ref(), speed.upcast_ref(), swirl.upcast_ref()] {
+    for w in [
+        preset.upcast_ref::<gtk::Widget>(),
+        light_row.upcast_ref(),
+        dark_row.upcast_ref(),
+        speed.upcast_ref(),
+        swirl.upcast_ref(),
+    ] {
         group.add(w);
     }
     group

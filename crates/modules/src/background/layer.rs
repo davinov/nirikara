@@ -43,6 +43,7 @@ impl Background {
             &css,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+        let style = adw::StyleManager::default();
         let this = Rc::new(Self {
             look: Observable::new(Look { texture: None, fit: gtk::ContentFit::Cover, generative: None }),
             css,
@@ -50,6 +51,13 @@ impl Background {
         });
         let (weak, c) = (Rc::downgrade(&this), config.clone());
         config.subscribe(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.reload(&c);
+            }
+        });
+        // The generative colors follow dark style.
+        let (weak, c) = (Rc::downgrade(&this), config.clone());
+        style.connect_dark_notify(move |_| {
             if let Some(this) = weak.upgrade() {
                 this.reload(&c);
             }
@@ -77,7 +85,8 @@ impl Background {
         };
         if bg.mode == Mode::Generative {
             let g = &bg.generative;
-            let generative = Some(Params::new(&g.colors, g.swirl, g.speed));
+            let colors = if adw::StyleManager::default().is_dark() { &g.colors_dark } else { &g.colors };
+            let generative = Some(Params::new(colors, g.swirl, g.speed));
             self.look.update(Look { texture: None, fit, generative });
             return;
         }
