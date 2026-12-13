@@ -114,8 +114,8 @@ Order: the gallery first, because it makes the other three easier to build.
 - **Media controls**: MPRIS players. While one plays or is paused, the idle island shows
   its cover and three bars that follow the bass, mids and highs. A click opens the media
   page: cover, title, progress, previous / play / next, and arrows for several players.
-- **System monitor** (module): a button in the quick settings header opens a Monitor page (rings for CPU, memory, temperature and
-  disk; network; battery drain; the busiest apps, grouped by the app that started them,
+- **System monitor** (module): a button in the quick settings header opens a Monitor
+  page (rings for CPU, memory, temperature and disk; network; battery drain; the busiest apps, grouped by the app that started them,
   with End) and a button to Resources. Alerts grow the island only when something
   matters, after a set time, once until the cause goes away. Readings from `/proc` and
   `/sys`, no daemon. Each alert has its switch, limit and duration in the module's
@@ -225,7 +225,7 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
   one row per shell action (launcher, clipboard, quick settings, calendar, screen capture,
   system monitor, power menu, lock). An action that belongs to a module also shows on
   that module's page, and leaves the binds file while the module is off.
-  Click a row, press the new keys, done. A button clears a shortcut.
+  Click a row, press the new keys, done. Backspace clears a shortcut, Escape cancels.
 - Binds call `gapplication action dev.nirigtk.Shell <action>` (about 10 ms).
 - Conflicts: the settings app shows a warning when the keys are already bound in `config.kdl`.
 - The file is written on each change, then `niri validate` checks it. If niri refuses it,
