@@ -1,24 +1,43 @@
 //! A nirikara plugin: the phone paired with KDE Connect (`kdeconnectd`).
-//! - Status icon: the phone's battery, while the phone is reachable. A click
-//!   opens the phone page.
+//! - Quick tile: the phone and its battery; a click opens the phone page.
+//! - Status icon: the phone's battery, by default only while it is low (the
+//!   "Show in Island" option). A click opens the phone page.
 //! - Island page: battery and signal, actions (ring, send the clipboard, browse
 //!   files), and a button that opens the KDE Connect app.
 //!
-//! Both read one shared [`Phone`] state, which follows the daemon over D-Bus.
+//! They read one shared [`Phone`] state, which follows the daemon over D-Bus.
 //! In the gallery, nothing talks to the daemon: knobs set a fake phone.
 
 use gtk::glib::{self, subclass::prelude::*};
 use gtk::{gio, prelude::*};
 use adw::prelude::*;
-use nirikara_plugin::{Extension, Point, implement, is_gallery};
+use nirikara_plugin::{Extension, Point, Tile, implement, is_gallery, options};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::rc::{Rc, Weak};
 
 const BUS: &str = "org.kde.kdeconnect";
 const ROOT: &str = "/modules/kdeconnect";
+/// The plugin's module name, for its options.
+const MODULE: &str = "kdeconnect";
 /// The page's app action: the plugin's module id (see the plugin API).
 const PAGE: &str = "plugin.kdeconnect";
+/// The "Show in Island" option: (value, label). The first is the default.
+const SHOW: [(&str, &str); 3] = [("low", "When Battery Is Low"), ("always", "Always"), ("never", "Never")];
+/// Low battery, in percent.
+const LOW: i32 = 20;
+
+/// The "Show in Island" option's value.
+fn show_in_island() -> String {
+    options::get(MODULE, "island").filter(|v| SHOW.iter().any(|s| s.0 == v)).unwrap_or_else(|| SHOW[0].0.into())
+}
+
+/// Opens (or closes) the phone page.
+fn toggle_page() {
+    if let Some(shell) = gio::Application::default() {
+        shell.activate_action(PAGE, None);
+    }
+}
 /// The KDE Connect app, for everything the page does not show.
 const APP: &str = "org.kde.kdeconnect.app.desktop";
 
@@ -88,6 +107,8 @@ struct Phone {
     watchers: RefCell<Vec<Watcher>>,
     conn: Option<gio::DBusConnection>,
     subs: RefCell<Vec<gio::SignalSubscription>>,
+    /// Watches the plugin's options: a change shows them again.
+    options: RefCell<Option<gio::FileMonitor>>,
 }
 
 thread_local! {
@@ -107,8 +128,16 @@ impl Phone {
             watchers: RefCell::default(),
             conn,
             subs: RefCell::default(),
+            options: RefCell::default(),
         });
         PHONE.with(|p| p.replace(Rc::downgrade(&phone)));
+        let weak = Rc::downgrade(&phone);
+        phone.options.replace(options::watch(move || {
+            if let Some(p) = weak.upgrade() {
+                let s = p.state.borrow();
+                p.watchers.borrow().iter().for_each(|f| f(&s));
+            }
+        }));
         if let Some(conn) = &phone.conn {
             // Any change in the daemon (devices, reachability, battery): read again.
             for (iface, path) in [("org.kde.kdeconnect.daemon", Some(ROOT)), ("org.freedesktop.DBus.Properties", None)] {
@@ -271,6 +300,7 @@ macro_rules! extension {
 
 extension!(PhoneIcon, icon_imp, "KdeConnectPhoneIcon");
 extension!(PhonePage, page_imp, "KdeConnectPhonePage");
+extension!(PhoneTile, tile_imp, "KdeConnectPhoneTile");
 extension!(PhoneKnobs, knobs_imp, "KdeConnectPhoneKnobs");
 
 /// The gallery's fake phone.
@@ -329,12 +359,78 @@ impl Extension for PhoneIcon {
             let (r, l) = (row.downgrade(), label.downgrade());
             phone.watch(move |s| {
                 let (Some(row), Some(label)) = (r.upgrade(), l.upgrade()) else { return };
-                row.set_visible(!s.id.is_empty());
+                let low = s.charge >= 0 && s.charge <= LOW && !s.charging;
+                let show = match show_in_island().as_str() {
+                    "always" => true,
+                    "never" => false,
+                    _ => low,
+                };
+                row.set_visible(!s.id.is_empty() && show);
                 row.set_tooltip_text(Some(&summary(s)));
                 label.set_label(&if s.charge >= 0 { format!("{} %", s.charge) } else { String::new() });
                 label.set_visible(s.charge >= 0);
             });
         }
+        row.upcast()
+    }
+}
+
+impl Extension for PhoneTile {
+    fn create(&self) -> gtk::Widget {
+        let tile = Tile::new("phone-symbolic", "Phone");
+        tile.button.connect_clicked(|_| toggle_page());
+        if let Some(phone) = self.phone() {
+            let (b, t, sub) = (tile.button.downgrade(), tile.title.downgrade(), tile.subtitle.downgrade());
+            phone.watch(move |s| {
+                let (Some(b), Some(t), Some(sub)) = (b.upgrade(), t.upgrade(), sub.upgrade()) else { return };
+                let connected = !s.id.is_empty();
+                b.set_sensitive(connected);
+                t.set_label(if connected { &s.name } else { "Phone" });
+                sub.set_label(&match connected {
+                    true => battery(s).unwrap_or_default(),
+                    false => "Not connected".into(),
+                });
+            });
+        }
+        tile.root.upcast()
+    }
+}
+
+/// The settings app's row. Not an `extension!`: it must not start the D-Bus service.
+mod prefs_imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct PhonePrefs;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for PhonePrefs {
+        const NAME: &'static str = "KdeConnectPhonePrefs";
+        type Type = super::PhonePrefs;
+    }
+
+    impl ObjectImpl for PhonePrefs {}
+}
+
+glib::wrapper! {
+    pub struct PhonePrefs(ObjectSubclass<prefs_imp::PhonePrefs>);
+}
+
+impl Extension for PhonePrefs {
+    fn create(&self) -> gtk::Widget {
+        let labels: Vec<&str> = SHOW.iter().map(|s| s.1).collect();
+        let row = adw::ComboRow::builder()
+            .title("Show in Island")
+            .subtitle("The phone's battery, next to the other icons")
+            .model(&gtk::StringList::new(&labels))
+            .build();
+        let current = show_in_island();
+        row.set_selected(SHOW.iter().position(|s| s.0 == current).unwrap_or(0) as u32);
+        row.connect_selected_notify(|r| {
+            if let Some(s) = SHOW.get(r.selected() as usize) {
+                options::set(MODULE, "island", s.0);
+            }
+        });
         row.upcast()
     }
 }
@@ -379,9 +475,7 @@ impl Extension for PhonePage {
                 .build();
             open.connect_clicked(move |_| {
                 // Activating the page's action again closes it.
-                if let Some(shell) = gio::Application::default() {
-                    shell.activate_action(PAGE, None);
-                }
+                toggle_page();
                 if is_gallery() {
                     return eprintln!("kdeconnect: open the app (gallery: not opened)");
                 }
@@ -469,6 +563,8 @@ pub unsafe extern "C" fn peas_register_types(module: *mut c_void) {
     unsafe {
         implement::<PhoneIcon>(module, Point::StatusIcon);
         implement::<PhonePage>(module, Point::IslandPage);
+        implement::<PhoneTile>(module, Point::QuickTile);
+        implement::<PhonePrefs>(module, Point::Prefs);
         implement::<PhoneKnobs>(module, Point::GalleryKnobs);
     }
 }

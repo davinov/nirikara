@@ -269,8 +269,9 @@ Built (API 1):
 - **Gallery**: it loads plugins too. `is_gallery()` tells a plugin to run no service
   and show fake data; its knobs go in the Hardware tab.
 - **Plugins in this repository**: System Updates (`checkupdates`, Arch), and KDE
-  Connect (phone battery; a page to ring it, send the clipboard, browse its files,
-  or open the KDE Connect app), through `kdeconnectd`.
+  Connect (a tile with the phone's battery, and an island icon by default only when
+  it is low; a page to ring it, send the clipboard, browse its files, or open the
+  KDE Connect app), through `kdeconnectd`.
   Valent has its own D-Bus API; KDE Connect is what is paired here.
 
 Next:

@@ -1,5 +1,5 @@
 [Plugin]
 Module=kdeconnect
 Name=KDE Connect
-Description=Your phone through KDE Connect: its battery in the island, and a page to ring it, send the clipboard or browse its files
+Description=Your phone through KDE Connect: a tile with its battery, and a page to ring it, send the clipboard or browse its files
 X-Niri-Shell-API=1
