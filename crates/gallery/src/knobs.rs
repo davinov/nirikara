@@ -18,14 +18,14 @@ fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {
     let row = dark.clone();
     shell.appearance.dark.subscribe(move |on| row.set_active(*on));
     let config = shell.config.clone();
-    let opacity = spin("Pill Opacity", 0.0, 1.0, 0.05, config.get().appearance.opacity, move |v| {
+    let opacity = spin("Glass Opacity", 0.0, 1.0, 0.05, config.get().appearance.opacity, move |v| {
         let mut c = config.get();
         c.appearance.opacity = v;
         config.update(c);
     });
     opacity.set_digits(2);
     let config = shell.config.clone();
-    let open = spin("Opacity When Open", 0.0, 1.0, 0.05, config.get().appearance.opacity_open, move |v| {
+    let open = spin("Glass Opacity When Open", 0.0, 1.0, 0.05, config.get().appearance.opacity_open, move |v| {
         let mut c = config.get();
         c.appearance.opacity_open = v;
         config.update(c);

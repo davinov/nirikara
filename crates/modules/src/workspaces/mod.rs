@@ -1,4 +1,4 @@
-//! Workspaces: a vertical pill on the left edge, stacked like niri's.
+//! Workspaces: a vertical glass pane on the left edge, stacked like niri's.
 //! One dot per workspace of the screen; the active one is taller.
 
 use adw::prelude::*;
@@ -17,7 +17,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         gallery(shell, reg);
     }
     reg.wing(Side::Left, |ctx| {
-        let root = wings::pill();
+        let root = wings::glass();
         root.set_orientation(gtk::Orientation::Vertical);
         root.add_css_class("workspaces");
         let (r, niri, connector) = (root.clone(), ctx.shell.niri.clone(), ctx.connector.clone());

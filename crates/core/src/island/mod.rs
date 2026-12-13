@@ -1,5 +1,5 @@
-//! The dynamic island: one pill per monitor at the top center.
-//! It is a `gtk::Stack` whose size animates between pages, so the pill
+//! The dynamic island: one glass pane per monitor at the top center.
+//! It is a `gtk::Stack` whose size animates between pages, so the glass pane
 //! seems to grow from the clock into an OSD, a popup or a panel.
 //! The core pages are below; modules add the others (launcher, calendar…).
 
@@ -37,7 +37,7 @@ struct ModulePage {
 }
 
 pub struct Island {
-    /// The pill content. A layer window holds it, or the gallery.
+    /// The glass pane content. A layer window holds it, or the gallery.
     pub root: gtk::Widget,
     /// `None` when the island is embedded (gallery).
     pub surface: Option<Surface>,
@@ -57,7 +57,7 @@ impl Island {
     pub fn new(shell: &Rc<Shell>, monitor: &gdk::Monitor) -> Rc<Self> {
         let attached = shell.config.get().appearance.attached;
         let window = layer::window(&shell.app, monitor, &[Edge::Top], attached);
-        window.set_exclusive_zone(layer::PILL_HEIGHT);
+        window.set_exclusive_zone(layer::GLASS_HEIGHT);
 
         let catcher = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right], false);
         catcher.set_namespace(Some(layer::CATCHER_NAMESPACE));
@@ -122,7 +122,7 @@ impl Island {
 
     fn build(shell: &Rc<Shell>, surface: Option<Surface>, connector: Option<String>) -> Rc<Self> {
         let stack = gtk::Stack::builder()
-            .css_classes(["pill", "island"])
+            .css_classes(["glass", "island"])
             .hhomogeneous(false)
             .vhomogeneous(false)
             .interpolate_size(true)

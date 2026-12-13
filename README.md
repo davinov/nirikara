@@ -8,11 +8,11 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   quick settings. It grows to show volume and brightness
   changes and new notifications. It opens into quick settings, the calendar and
   notification list, the app launcher, the clipboard history and the power menu.
-- **Left wing**: workspaces of this monitor, as a vertical pill on the left edge, like niri's vertical list.
+- **Left wing**: workspaces of this monitor, as a vertical glass pane on the left edge, like niri's vertical list.
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
-- **Floating or attached**: the pills float near the screen edges, or touch them
+- **Floating or attached**: the glass panes float near the screen edges, or touch them
   ("Attached to Screen Edges" in the settings); the tray then sits in the top-right
-  corner. The switch animates. Attached pills curve into the edge. niri blurs the
+  corner. The switch animates. Attached glass panes curve into the edge. niri blurs the
   whole surface with round corners, so a light haze shows in the curves and in the
   corners on the edge. Set `blur false` in the niri rule for no haze.
 - **Background**: an image and a color, or a generative background: soft colors that

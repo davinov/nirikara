@@ -1,4 +1,4 @@
-/* Workspaces: a vertical pill on the left edge, like niri's vertical list.
+/* Workspaces: a vertical glass pane on the left edge, like niri's vertical list.
    32 px wide, so niri's blur corner radius (16) still fits. */
 .wing.workspaces {
   min-width: 32px;

@@ -163,7 +163,7 @@ impl Registry {
         self.pages.push(PageDef { name, interactive, make: Box::new(make) });
     }
 
-    /// A wing: a pill on its own layer surface. The surface shows while the pill is visible.
+    /// A wing: a glass pane on its own layer surface. The surface shows while the glass pane is visible.
     pub fn wing(&mut self, side: Side, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
         self.wings.push((side, Box::new(make)));
     }

@@ -1,4 +1,4 @@
-//! System tray (StatusNotifierItem): a pill in the top-right corner,
+//! System tray (StatusNotifierItem): a glass pane in the top-right corner,
 //! one button per app, with its menu.
 
 mod gallery;
@@ -20,11 +20,11 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         gallery::add(&tray, reg);
     }
     reg.wing(Side::TopRight, move |_| {
-        let pill = wings::pill();
-        wing::build(&tray, &pill);
+        let glass = wings::glass();
+        wing::build(&tray, &glass);
         // Hidden when no app has a tray icon.
-        let p = pill.clone();
+        let p = glass.clone();
         tray.items.subscribe(move |items| p.set_visible(!items.is_empty()));
-        pill.upcast()
+        glass.upcast()
     });
 }

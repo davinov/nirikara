@@ -6,15 +6,15 @@ pub use gtk4_layer_shell::Edge;
 use gtk4_layer_shell::{KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 
-/// Namespace matched by the niri `layer-rule` that adds blur. Attached pills
+/// Namespace matched by the niri `layer-rule` that adds blur. Attached glass panes
 /// keep it too, so the switch can animate (a new namespace means a new window).
 pub const NAMESPACE: &str = "niri-gtk-shell";
 /// Not blurred: the click catcher must stay invisible.
 pub const CATCHER_NAMESPACE: &str = "niri-gtk-shell-catcher";
-/// Gap between the screen edge and the pills.
+/// Gap between the screen edge and the glass panes.
 pub const MARGIN: i32 = 6;
-/// Height of a collapsed pill. Keep in sync with `.pill` in style.css.
-pub const PILL_HEIGHT: i32 = 34;
+/// Height of a collapsed glass pane. Keep in sync with `.glass` in style.css.
+pub const GLASS_HEIGHT: i32 = 34;
 /// Length of the attached/floating move. Keep in sync with the transitions in style.css.
 const MOVE_US: f64 = 150_000.0;
 
@@ -82,7 +82,7 @@ pub fn margin_mover(window: &gtk::Window, edges: &'static [Edge]) -> impl Fn(boo
     }
 }
 
-/// Where an attached pill touches the screen.
+/// Where an attached glass pane touches the screen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
     Top,
@@ -101,13 +101,13 @@ impl Side {
     }
 }
 
-/// `pill` with two small "ears". When attached, they curve the pill into the
+/// `glass` with two small "ears". When attached, they curve the glass pane into the
 /// screen edges of `side` (concave corners); otherwise they take no space.
-pub fn with_ears(pill: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
+pub fn with_ears(glass: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
     let grid = gtk::Grid::builder().css_classes(["ears", &format!("ears-{}", side.name())]).build();
     let start = gtk::Box::builder().css_classes(["ear", "ear-start"]).build();
     let end = gtk::Box::builder().css_classes(["ear", "ear-end"]).build();
-    // (column, row) of the pill and the ear after it.
+    // (column, row) of the glass pane and the ear after it.
     let ((pc, pr), (ec, er)) = match side {
         Side::Top => ((1, 0), (2, 0)),
         Side::Left => ((0, 1), (0, 2)),
@@ -122,12 +122,12 @@ pub fn with_ears(pill: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
         }
     }
     grid.attach(&start, 0, 0, 1, 1);
-    grid.attach(pill, pc, pr, 1, 1);
+    grid.attach(glass, pc, pr, 1, 1);
     grid.attach(&end, ec, er, 1, 1);
     grid.upcast()
 }
 
-/// Attaches the pill in `wrapper` (from [`with_ears`]): square corners and
+/// Attaches the glass pane in `wrapper` (from [`with_ears`]): square corners and
 /// ears on the edges of `side`.
 pub fn set_attached(wrapper: &impl IsA<gtk::Widget>, side: Side, attached: bool) {
     let class = format!("attached-{}", side.name());

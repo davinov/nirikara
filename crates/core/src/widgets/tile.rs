@@ -1,4 +1,4 @@
-//! A GNOME quick-settings tile: a toggle pill with an optional arrow
+//! A GNOME quick-settings tile: a rounded toggle with an optional arrow
 //! that opens a sub-page.
 
 use gtk::prelude::*;

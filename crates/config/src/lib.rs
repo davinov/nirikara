@@ -35,12 +35,12 @@ pub struct Modules {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Appearance {
-    /// Background opacity of the pills, 0.0 to 1.0. Lower shows more blur.
+    /// Background opacity of the glass panes, 0.0 to 1.0. Lower shows more blur.
     pub opacity: f64,
     /// The island's opacity while it shows something (panels, OSD, notifications),
     /// so text stays easy to read. Never below `opacity`.
     pub opacity_open: f64,
-    /// Pills touch the screen edge instead of floating near it.
+    /// Glass panes touch the screen edge instead of floating near it.
     pub attached: bool,
 }
 

@@ -2,9 +2,9 @@ window.shell {
   background: none;
 }
 
-/* Every visible surface is one pill. niri blurs the whole surface and
+/* Every visible surface is one glass pane. niri blurs the whole surface and
    rounds it with the layer-rule geometry-corner-radius (16). */
-.pill {
+.glass {
   border-radius: 16px;
   min-height: 34px;
   box-shadow: inset 0 0 0 1px alpha(currentColor, 0.08);
@@ -14,18 +14,18 @@ window.shell {
 }
 
 /* Attached: square corners on the screen edge, and concave "ears" that curve
-   the pill into the edge. Keep the radius in sync with the niri rule. */
-.ears.attached-top .pill.island,
-.ears.attached-top > .pill.wing {
+   the glass pane into the edge. Keep the radius in sync with the niri rule. */
+.ears.attached-top .glass.island,
+.ears.attached-top > .glass.wing {
   border-radius: 0 0 16px 16px;
-  /* The inner border would draw a line between the pill and its ears. */
+  /* The inner border would draw a line between the glass pane and its ears. */
   box-shadow: none;
 }
-.ears.attached-left > .pill.wing {
+.ears.attached-left > .glass.wing {
   border-radius: 0 16px 16px 0;
   box-shadow: none;
 }
-.ears.attached-top-right > .pill.wing {
+.ears.attached-top-right > .glass.wing {
   border-radius: 0 0 0 16px;
   box-shadow: none;
 }
@@ -45,16 +45,16 @@ window.shell {
 .ears-top > .ear-start,
 .ears-top-right > .ear-start,
 .ears-top-right > .ear-end {
-  background: radial-gradient(circle at 0% 100%, transparent 15.5px, var(--pill-bg-color) 16.5px);
+  background: radial-gradient(circle at 0% 100%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
 .ears-top > .ear-end {
-  background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--pill-bg-color) 16.5px);
+  background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
 .ears-left > .ear-start {
-  background: radial-gradient(circle at 100% 0%, transparent 15.5px, var(--pill-bg-color) 16.5px);
+  background: radial-gradient(circle at 100% 0%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
 .ears-left > .ear-end {
-  background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--pill-bg-color) 16.5px);
+  background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--glass-bg-color) 16.5px);
 }
 
 .island-page {

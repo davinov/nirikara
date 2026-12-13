@@ -3,7 +3,7 @@
 // the rule only matches our surfaces.
 
 // Blur behind the island and the wings. The radius matches the CSS (16px).
-// Attached pills (Settings > Attached to Screen Edges) use this rule too, so the
+// Attached glass panes (Settings > Attached to Screen Edges) use this rule too, so the
 // switch can animate: their corners on the screen edge are blurred round, and a
 // light haze shows there and in the curves. Use `blur false` for no haze.
 layer-rule {

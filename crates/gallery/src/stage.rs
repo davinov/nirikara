@@ -24,15 +24,15 @@ fn align(side: Side) -> (gtk::Align, gtk::Align) {
     }
 }
 
-/// Like the real shell: an attached pill loses its margin on the edges it touches.
-fn set_margins(pill: &gtk::Widget, side: Side, attached: bool) {
+/// Like the real shell: an attached glass pane loses its margin on the edges it touches.
+fn set_margins(pane: &gtk::Widget, side: Side, attached: bool) {
     let (top, left, right) = if attached { (0, 0, 0) } else { (6, 8, 8) };
     match side {
-        Side::Top => pill.set_margin_top(top),
-        Side::Left => pill.set_margin_start(left),
+        Side::Top => pane.set_margin_top(top),
+        Side::Left => pane.set_margin_start(left),
         Side::TopRight => {
-            pill.set_margin_top(top);
-            pill.set_margin_end(right);
+            pane.set_margin_top(top);
+            pane.set_margin_end(right);
         }
     }
 }
@@ -50,25 +50,25 @@ impl Stage {
         let overlay = gtk::Overlay::builder().child(&wallpaper).build();
 
         let island = shell.embed_island();
-        let mut pills = vec![(island.root.clone(), Side::Top)];
+        let mut panes = vec![(island.root.clone(), Side::Top)];
         let ctx = Ctx { shell: shell.clone(), island: Rc::downgrade(&island), connector: None };
         for (side, make) in &reg.wings {
-            let pill = make(&ctx);
-            let wrapper = layer::with_ears(&pill, *side);
-            // Like the layer window: shown while the pill is.
-            pill.bind_property("visible", &wrapper, "visible").sync_create().build();
-            pills.push((wrapper, *side));
+            let glass = make(&ctx);
+            let wrapper = layer::with_ears(&glass, *side);
+            // Like the layer window: shown while the glass pane is.
+            glass.bind_property("visible", &wrapper, "visible").sync_create().build();
+            panes.push((wrapper, *side));
         }
-        for (pill, side) in &pills {
+        for (pane, side) in &panes {
             let (h, v) = align(*side);
-            pill.set_halign(h);
-            pill.set_valign(v);
-            overlay.add_overlay(pill);
+            pane.set_halign(h);
+            pane.set_valign(v);
+            overlay.add_overlay(pane);
         }
         shell.config.subscribe(move |c| {
-            for (pill, side) in &pills {
-                set_margins(pill, *side, c.appearance.attached);
-                layer::set_attached(pill, *side, c.appearance.attached);
+            for (pane, side) in &panes {
+                set_margins(pane, *side, c.appearance.attached);
+                layer::set_attached(pane, *side, c.appearance.attached);
             }
         });
         Rc::new(Stage { shell: shell.clone(), island, overlay, window: RefCell::new(None) })
@@ -82,7 +82,7 @@ impl Stage {
         }
     }
 
-    /// Shows `content` over the whole screen, pills included, like the lock screen.
+    /// Shows `content` over the whole screen, glass panes included, like the lock screen.
     pub fn show_cover(&self, content: &impl IsA<gtk::Widget>) {
         self.overlay.add_overlay(content);
         self.window.replace(Some(content.as_ref().clone()));

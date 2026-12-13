@@ -82,11 +82,11 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
     }
     // Two linked values: Open never goes below Idle. Moving one past the other pushes it.
     let opacity =
-        spin_row("Opacity", 0.0, 1.0, 0.05, c.appearance.opacity, set(e, |c, v: f64| c.appearance.opacity = v));
-    opacity.set_subtitle("Pills at rest. Lower values show more of the blur");
+        spin_row("Glass Opacity", 0.0, 1.0, 0.05, c.appearance.opacity, set(e, |c, v: f64| c.appearance.opacity = v));
+    opacity.set_subtitle("The island and wings at rest. Lower values show more of the blur");
     opacity.set_digits(2);
     let open = spin_row(
-        "Opacity When Open",
+        "Glass Opacity When Open",
         0.0,
         1.0,
         0.05,
