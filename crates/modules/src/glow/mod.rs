@@ -16,6 +16,10 @@ pub const MODULE: Module = Module { id: "glow", title: "Sound Glow", start, pref
 
 /// Its own name, so the niri blur rule for the glass does not match it.
 const NAMESPACE: &str = "niri-gtk-shell-glow";
+/// A band above this level is sound, not silence.
+const LOUD: f32 = 0.02;
+/// The glow fades out after this much silence.
+const QUIET: std::time::Duration = std::time::Duration::from_millis(1500);
 /// Share of the screen height the glow can rise to.
 const HEIGHT: f64 = 0.25;
 /// The shader draws at 1/2 of the resolution, a quarter of the pixels. The glow
@@ -194,14 +198,22 @@ fn window(
         glib::Propagation::Stop
     });
 
+    // Last time the meter heard sound. A stream can play silence (a paused
+    // video, a call on mute): then the glow goes away too.
+    let heard: Rc<Cell<Option<Instant>>> = Rc::default();
+    let on = {
+        let (p, h) = (playing.clone(), heard.clone());
+        move || p.get() && h.get().is_some_and(|t| t.elapsed() < QUIET)
+    };
+
     // Each frame while shown: ease the values, redraw, and hide once faded out.
-    let (p, l, win) = (playing.clone(), levels.clone(), w.downgrade());
+    let (l, win, is_on) = (levels.clone(), w.downgrade(), on.clone());
     area.add_tick_callback(move |a, _| {
         let target = l.bands.get();
         let mut b = shown.get();
         b.iter_mut().zip(target).for_each(|(v, t)| *v += (t - *v) * 0.12);
         shown.set(b);
-        let on = p.get();
+        let on = is_on();
         let next = fade.get() + if on { 0.03 } else { -0.02 };
         fade.set(next.clamp(0.0, 1.0));
         a.queue_render();
@@ -210,10 +222,14 @@ fn window(
         }
         glib::ControlFlow::Continue
     });
+    // Shows the window again when sound comes back.
     let win = w.downgrade();
-    playing.subscribe(move |on| {
-        if *on {
-            win.upgrade().into_iter().for_each(|w| w.set_visible(true));
+    levels.bands.subscribe(move |b| {
+        if b.iter().any(|v| *v > LOUD) {
+            heard.set(Some(Instant::now()));
+            if on() {
+                win.upgrade().into_iter().for_each(|w| w.set_visible(true));
+            }
         }
     });
     w
