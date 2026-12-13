@@ -16,9 +16,14 @@ bin="$root/target/debug/niri-gtk-shell"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
+# The nested window is a screen of its own, at scale 1 by default: on a HiDPI
+# screen everything looks tiny. Use the scale of the screen it opens on.
+scale=$(niri msg -j focused-output 2>/dev/null | grep -o '"scale":[0-9.]*' | cut -d: -f2)
+
 cat "$root/contrib/niri.kdl" > "$dir/config.kdl"
 cat >> "$dir/config.kdl" <<KDL
 hotkey-overlay { skip-at-startup; }
+output "winit" { scale ${scale:-1}; }
 prefer-no-csd
 // GTK_A11Y=none: there is no accessibility bus in the private D-Bus session.
 spawn-sh-at-startup "GTK_A11Y=none NIRI_GTK_SHELL_NESTED=1 $bin"
