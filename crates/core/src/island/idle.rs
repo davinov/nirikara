@@ -23,10 +23,7 @@ pub fn build(ctx: &Ctx) -> gtk::Widget {
         let w = make(ctx);
         match page {
             Some(page) => zone(&w, ctx.island.clone(), page),
-            None => {
-                w.add_css_class("island-zone");
-                w.set_cursor_from_name(Some("pointer"));
-            }
+            None => w.add_css_class("island-zone"),
         }
         root.append(&w);
     }

@@ -28,7 +28,6 @@ pub const QUICK_SETTINGS: &str = "quick-settings";
 /// and it shows a highlight on hover and while pressed.
 pub fn zone(widget: &impl IsA<gtk::Widget>, island: Weak<Island>, page: &'static str) {
     widget.add_css_class("island-zone");
-    widget.set_cursor_from_name(Some("pointer"));
     let click = gtk::GestureClick::new();
     click.connect_pressed(|g, _, _, _| {
         g.widget().into_iter().for_each(|w| w.set_state_flags(gtk::StateFlags::ACTIVE, false));
