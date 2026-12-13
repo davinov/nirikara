@@ -61,9 +61,9 @@ impl Program {
     }
 }
 
-/// The area draws `params` while it holds some, and moves while their speed is above 0.
-/// Without GL it hides itself, and the background color shows.
-pub fn area(params: Rc<RefCell<Option<Params>>>) -> gtk::GLArea {
+/// The area draws `params` while it holds some, and moves while their speed is above 0
+/// and `moving()` says so. Without GL it hides itself, and the background color shows.
+pub fn area(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + 'static) -> gtk::GLArea {
     let area = gtk::GLArea::builder().hexpand(true).vexpand(true).can_target(false).build();
     area.set_allowed_apis(gdk::GLAPI::GL);
     let program: Rc<RefCell<Option<Program>>> = Rc::default();
@@ -107,7 +107,7 @@ pub fn area(params: Rc<RefCell<Option<Params>>>) -> gtk::GLArea {
     let weak = area.downgrade();
     glib::timeout_add_local(FRAME, move || {
         let Some(a) = weak.upgrade() else { return glib::ControlFlow::Break };
-        if a.is_mapped() && params.borrow().as_ref().is_some_and(|p| p.speed > 0.0) {
+        if a.is_mapped() && params.borrow().as_ref().is_some_and(|p| p.speed > 0.0) && moving() {
             a.queue_render();
         }
         glib::ControlFlow::Continue

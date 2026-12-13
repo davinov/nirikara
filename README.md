@@ -37,7 +37,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   drift slowly, with a fold (like GNOME's amber wallpaper) or with see-through glass
   hexagons over them. Its colors (with presets, and a second palette for dark style),
   speed and swirl are in Settings > Background. A GPU shader draws it at 30
-  frames a second; the shell then uses about 4% of one core in a release build. It also shows, blurred, behind the workspaces in the overview, with the
+  frames a second; the shell then uses about 4% of one core in a release build. It stops
+  moving in power-saver mode, and on a screen whose focused window covers it whole
+  (fullscreen); it keeps its last frame. It also shows, blurred, behind the workspaces in the overview, with the
   `nirikara-backdrop` rule from `contrib/niri.kdl`.
 - **Lock screen**: `nirikara-lock`, its own binary. It shows the blurred
   wallpaper, the clock and a password field, and checks the password with PAM. It

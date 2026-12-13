@@ -27,8 +27,31 @@ pub struct Look {
     pub generative: Option<Params>,
 }
 
+/// When the generative background stops moving (it keeps its last frame).
+#[derive(Default)]
+pub struct Pause {
+    /// power-profiles-daemon is in power-saver mode.
+    pub power_saver: bool,
+    /// niri's overview is open: every background shows.
+    pub overview: bool,
+    /// Screens whose focused window covers the whole screen.
+    pub covered: std::collections::HashSet<String>,
+}
+
+impl Pause {
+    /// Whether the background of `connector` (or its overview copy) may move.
+    fn moving(&self, connector: Option<&str>, backdrop: bool) -> bool {
+        if self.power_saver {
+            return false;
+        }
+        // The overview copy shows only in the overview.
+        self.overview || (!backdrop && !connector.is_some_and(|c| self.covered.contains(c)))
+    }
+}
+
 pub struct Background {
     pub look: Rc<Observable<Look>>,
+    pub pause: Rc<RefCell<Pause>>,
     /// The color, as a display-wide rule for `.niri-background`.
     css: gtk::CssProvider,
     /// The last image asked for, and its texture (`None` if it failed to load).
@@ -48,6 +71,7 @@ impl Background {
             look: Observable::new(Look { texture: None, fit: gtk::ContentFit::Cover, generative: None }),
             css,
             loaded: RefCell::new(None),
+            pause: Rc::default(),
         });
         let (weak, c) = (Rc::downgrade(&this), config.clone());
         config.subscribe(move |_| {
@@ -123,13 +147,19 @@ impl Background {
     /// The wallpaper as a widget: the color, the image on top, or the GPU-drawn
     /// generative background. A new image fades in over the old one.
     pub fn widget(&self) -> gtk::Widget {
+        self.widget_for(None, false)
+    }
+
+    /// [`Self::widget`] for one screen's background, or its overview copy.
+    fn widget_for(&self, connector: Option<String>, backdrop: bool) -> gtk::Widget {
         let picture = || gtk::Picture::builder().hexpand(true).vexpand(true).build();
         let (back, front) = (picture(), picture());
         front.set_can_target(false);
         let root = gtk::Overlay::builder().child(&back).css_classes(["niri-background"]).build();
         root.add_overlay(&front);
         let params = Rc::new(RefCell::new(None));
-        let area = shader::area(params.clone());
+        let pause = self.pause.clone();
+        let area = shader::area(params.clone(), move || pause.borrow().moving(connector.as_deref(), backdrop));
         root.add_overlay(&area);
         let f = front.clone();
         let fade = adw::TimedAnimation::builder()
@@ -160,7 +190,7 @@ impl Background {
     /// workspace; with `backdrop`, the niri rule moves it behind them, for the overview.
     pub fn window(&self, app: &adw::Application, monitor: &gdk::Monitor, backdrop: bool) -> gtk::Window {
         // Resizable, so it takes the full output size niri gives it.
-        let picture = self.widget();
+        let picture = self.widget_for(monitor.connector().map(String::from), backdrop);
         if backdrop {
             // Blurred, like GNOME's overview. niri cannot blur it: nothing is behind it.
             picture.add_css_class("backdrop");
@@ -187,5 +217,20 @@ mod tests {
     fn colors_are_parsed_not_pasted() {
         assert!(gdk::RGBA::parse("red; } * { color: red").is_err());
         assert_eq!(gdk::RGBA::parse("#ff7800").unwrap().to_string(), "rgb(255,120,0)");
+    }
+
+    #[test]
+    fn pauses_when_saving_power_or_covered() {
+        let mut p = super::Pause::default();
+        assert!(p.moving(Some("DP-1"), false));
+        assert!(!p.moving(Some("DP-1"), true), "the overview copy waits for the overview");
+        p.covered.insert("DP-1".into());
+        assert!(!p.moving(Some("DP-1"), false));
+        assert!(p.moving(Some("HDMI-1"), false));
+        assert!(p.moving(None, false), "the gallery and lock screen have no screen");
+        p.overview = true;
+        assert!(p.moving(Some("DP-1"), false) && p.moving(Some("DP-1"), true));
+        p.power_saver = true;
+        assert!(!p.moving(Some("DP-1"), false) && !p.moving(None, false));
     }
 }

@@ -10,7 +10,7 @@ mod shader;
 
 pub use layer::{Background, Look};
 
-use gtk::glib;
+use gtk::{gdk, glib};
 use gtk::prelude::*;
 use nirikara_core::prefs::Prefs;
 use nirikara_core::{Module, Observable, Registry, Shell};
@@ -28,6 +28,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         shell.config.update(c);
     }
     let bg = Background::new(&shell.config);
+    watch_pause(shell, &bg);
     let app = shell.app.clone();
     let b = bg.clone();
     let config = shell.config.clone();
@@ -38,6 +39,41 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         windows
     });
     reg.stage_background(move || bg.widget());
+}
+
+/// Keeps `bg.pause` up to date: power-saver mode, the overview, and the
+/// screens a window covers whole (a fullscreen window, or one as big as the screen).
+fn watch_pause(shell: &Rc<Shell>, bg: &Rc<Background>) {
+    let profiles = crate::power_profiles::PowerProfiles::new();
+    let pause = bg.pause.clone();
+    profiles.active.subscribe(move |p| pause.borrow_mut().power_saver = p.as_deref() == Some("power-saver"));
+    // Kept alive by the subscription: the service stops with the module.
+    let _keep = profiles.clone();
+    let pause = bg.pause.clone();
+    shell.niri.state.subscribe(move |s| {
+        let _ = &_keep;
+        let monitors = gdk::Display::default().map(|d| d.monitors());
+        let size = |connector: &str| {
+            let m = monitors.as_ref()?;
+            (0..m.n_items()).filter_map(|i| m.item(i).and_downcast::<gdk::Monitor>()).find(|m| m.connector().as_deref() == Some(connector)).map(|m| m.geometry())
+        };
+        let covered = s
+            .workspaces
+            .iter()
+            .filter(|w| w.is_active)
+            .filter_map(|w| {
+                let output = w.output.as_deref()?;
+                let win = s.windows.iter().find(|x| Some(x.id) == w.active_window_id)?;
+                let screen = size(output)?;
+                // A pixel of slack: niri sizes in fractional logical pixels.
+                let whole = win.size.0 + 1.0 >= f64::from(screen.width()) && win.size.1 + 1.0 >= f64::from(screen.height());
+                whole.then(|| output.to_string())
+            })
+            .collect();
+        let mut p = pause.borrow_mut();
+        p.overview = s.overview;
+        p.covered = covered;
+    });
 }
 
 /// The windows stay clear until the image is loaded (at most 1.5 s),
