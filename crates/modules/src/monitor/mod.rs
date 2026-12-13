@@ -4,6 +4,7 @@
 //! the page shows.
 
 mod alerts;
+mod gallery;
 mod page;
 mod sample;
 
@@ -12,7 +13,7 @@ use alerts::{Alert, Watch};
 use nirikara_core::module::Page;
 use nirikara_core::prefs::{Prefs, spin_row};
 use nirikara_core::{Module, Observable, Registry, Shell, css};
-use sample::{App, Reading, Sampler};
+use sample::{Reading, Sampler};
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
@@ -26,7 +27,10 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let reading = Observable::new(Reading::default());
     let open = Rc::new(Cell::new(false));
     match nirikara_core::is_fake() {
-        true => reading.update(gallery_reading()),
+        true => {
+            reading.update(gallery::reading());
+            gallery::add(&reading, reg);
+        }
         false => nirikara_core::spawn(run(Rc::downgrade(shell), reading.clone(), open.clone())),
     }
 
@@ -46,7 +50,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.gallery_story("System monitor", |i| i.show(PAGE));
     let sh = Rc::downgrade(shell);
     reg.gallery_story("Monitor alert", move |i| {
-        let app = gallery_reading().apps.remove(0);
+        let app = gallery::reading().apps.remove(0);
         let a = Alert { key: "app:Firefox".into(), title: "Firefox is very busy".into(), body: "95% of a core for 2 minutes".into(), icon: app.icon, pids: app.pids };
         i.show_popup(&card(&a, &sh), 0);
     });
@@ -204,23 +208,4 @@ fn summary(rule: &nirikara_config::Alert, unit: &str) -> String {
     };
     let gap = if unit.starts_with(['%', '°']) { "" } else { " " };
     format!("{:.0}{gap}{unit}{after}", rule.limit)
-}
-
-/// A busy afternoon, for the gallery.
-fn gallery_reading() -> Reading {
-    let app = |name: &str, icon: &str, cpu: f64| App { name: name.into(), icon: Some(icon.into()), cpu, pids: vec![1] };
-    Reading {
-        cpu: 41.0,
-        cores: 16,
-        mem_used: 6_100_000_000,
-        mem_total: 16_000_000_000,
-        temp: Some(52.0),
-        net_down: 2_400_000.0,
-        net_up: 120_000.0,
-        disk_free: 142_000_000_000,
-        disk_total: 512_000_000_000,
-        battery_watts: Some(9.8),
-        battery_hours: Some(4.33),
-        apps: vec![app("Firefox", "firefox", 18.0), app("Text Editor", "org.gnome.TextEditor", 9.0), app("Music", "audio-x-generic", 4.0)],
-    }
 }
