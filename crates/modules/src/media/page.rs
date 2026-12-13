@@ -176,7 +176,7 @@ pub fn page(media: &Rc<Media>) -> niri_shell_core::module::Page {
             });
         }
     };
-    niri_shell_core::module::Page { widget: root.upcast(), on_show: Some(Box::new(on_show)) }
+    niri_shell_core::module::Page { widget: root.upcast(), on_show: Some(Box::new(on_show)), on_hide: None }
 }
 
 fn small_button(icon: &str, tooltip: &str) -> gtk::Button {

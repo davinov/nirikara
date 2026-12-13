@@ -15,6 +15,16 @@ layer-rule {
     }
 }
 
+// While the island asks for a password (polkit), the rest of every screen is
+// dimmed and blurred behind this surface.
+layer-rule {
+    match namespace="^niri-gtk-shell-modal$"
+    background-effect {
+        blur true
+        xray false
+    }
+}
+
 // The background is drawn twice: inside the workspaces, and blurred behind
 // them for the overview (this rule).
 layer-rule {

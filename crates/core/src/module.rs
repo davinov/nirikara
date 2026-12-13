@@ -65,6 +65,8 @@ pub struct Page {
     pub widget: gtk::Widget,
     /// Called each time the page opens, to reset it.
     pub on_show: Option<Box<dyn Fn()>>,
+    /// Called each time the page closes, for any reason (Escape, another page).
+    pub on_hide: Option<Box<dyn Fn()>>,
 }
 
 #[derive(Clone)]
@@ -73,6 +75,8 @@ pub(crate) struct PageDef {
     /// Interactive pages take the keyboard and stay open; the others
     /// (a notification popup) close by themselves and never cover them.
     pub interactive: bool,
+    /// Modal pages dim every screen and do not close on a click outside.
+    pub modal: bool,
     pub make: Rc<dyn Fn(&Ctx) -> Page>,
 }
 
@@ -209,7 +213,13 @@ impl Registry {
     /// An island page. Interactive pages also get a D-Bus action of the same
     /// name, for keybinds: `gapplication action dev.nirigtk.Shell <name>`.
     pub fn page(&mut self, name: &'static str, interactive: bool, make: impl Fn(&Ctx) -> Page + 'static) {
-        self.pages.push(PageDef { name, interactive, make: Rc::new(make) });
+        self.pages.push(PageDef { name, interactive, modal: false, make: Rc::new(make) });
+    }
+
+    /// A modal island page: while it shows, every screen is dimmed, a click
+    /// outside does nothing, and no other page can replace it. Escape closes it.
+    pub fn modal_page(&mut self, name: &'static str, make: impl Fn(&Ctx) -> Page + 'static) {
+        self.pages.push(PageDef { name, interactive: true, modal: true, make: Rc::new(make) });
     }
 
     /// A wing: a glass pane on its own layer surface. The surface shows while the glass pane is visible.

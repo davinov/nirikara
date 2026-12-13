@@ -25,7 +25,13 @@ fn edges(side: Side) -> &'static [Edge] {
 
 /// The wing's layer window. It slides in from its edge when its glass pane
 /// shows, and out when it hides. `delay_ms`: slide in at creation too.
-pub fn window(ctx: &Ctx, monitor: &gdk::Monitor, side: Side, glass: &gtk::Widget, delay_ms: Option<u32>) -> gtk::Window {
+pub fn window(
+    ctx: &Ctx,
+    monitor: &gdk::Monitor,
+    side: Side,
+    glass: &gtk::Widget,
+    delay_ms: Option<u32>,
+) -> gtk::Window {
     let attached = ctx.shell.config.get().appearance.attached;
     let window = layer::window(&ctx.shell.app, monitor, edges(side), attached);
     if side == Side::Left {

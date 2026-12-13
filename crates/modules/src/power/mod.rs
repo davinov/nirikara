@@ -52,7 +52,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.page(PAGE, true, |ctx| {
         let power = page::Power::new(&ctx.shell, ctx.island.clone());
         let p = power.clone();
-        Page { widget: power.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())) }
+        Page { widget: power.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())), on_hide: None }
     });
     reg.gallery_story("Power menu", |i| i.show(PAGE));
 }

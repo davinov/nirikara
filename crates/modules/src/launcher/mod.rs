@@ -20,6 +20,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
                 l.reset();
                 l.focus();
             })),
+            on_hide: None,
         }
     });
     reg.gallery_story("Launcher", |i| i.show("launcher"));

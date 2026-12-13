@@ -298,7 +298,8 @@ impl Shell {
     /// Island pages that keybinds can open.
     pub fn actions(&self) -> Vec<&'static str> {
         let reg = self.registry();
-        let pages = reg.pages.iter().filter(|p| p.interactive).map(|p| p.name);
+        // Modal pages open when their module asks, never from a keybind.
+        let pages = reg.pages.iter().filter(|p| p.interactive && !p.modal).map(|p| p.name);
         std::iter::once(island::QUICK_SETTINGS).chain(pages).collect()
     }
 

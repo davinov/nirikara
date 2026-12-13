@@ -54,7 +54,9 @@ pub struct Surface {
 
 struct ModulePage {
     interactive: bool,
+    modal: bool,
     on_show: Option<Box<dyn Fn()>>,
+    on_hide: Option<Box<dyn Fn()>>,
 }
 
 pub struct Island {
@@ -63,6 +65,9 @@ pub struct Island {
     /// `None` when the island is embedded (gallery).
     pub surface: Option<Surface>,
     me: Weak<Island>,
+    shell: Weak<Shell>,
+    /// Another screen shows a modal page: this screen is dimmed too.
+    dimmed: Cell<bool>,
     stack: gtk::Stack,
     page: RefCell<String>,
     /// Bumped on every page change, so an old auto-collapse timer does nothing.
@@ -124,7 +129,8 @@ impl Island {
         let click = gtk::GestureClick::new();
         let weak = this.me.clone();
         click.connect_pressed(move |_, _, _, _| {
-            if let Some(this) = weak.upgrade() {
+            // A modal page stays: only Escape or its own buttons close it.
+            if let Some(this) = weak.upgrade().filter(|t| !t.modal()) {
                 this.collapse();
             }
         });
@@ -173,6 +179,8 @@ impl Island {
             root: layer::with_ears(&frame, layer::Side::Top),
             surface,
             me: me.clone(),
+            shell: Rc::downgrade(shell),
+            dimmed: Cell::new(false),
             stack: stack.clone(),
             page: RefCell::new(IDLE.into()),
             generation: Cell::new(0),
@@ -211,7 +219,13 @@ impl Island {
             for def in &shell.registry().pages {
                 let page = (def.make)(&ctx);
                 self.stack.add_named(&page.widget, Some(def.name));
-                pages.insert(def.name, ModulePage { interactive: def.interactive, on_show: page.on_show });
+                let p = ModulePage {
+                    interactive: def.interactive,
+                    modal: def.modal,
+                    on_show: page.on_show,
+                    on_hide: page.on_hide,
+                };
+                pages.insert(def.name, p);
             }
             self.pages.replace(pages);
         });
@@ -223,6 +237,17 @@ impl Island {
         page == QUICK_SETTINGS || self.pages.borrow().get(page).is_some_and(|p| p.interactive)
     }
 
+    /// A modal page shows, here or on another screen.
+    fn modal(&self) -> bool {
+        self.dimmed.get() || self.pages.borrow().get(self.page.borrow().as_str()).is_some_and(|p| p.modal)
+    }
+
+    /// Dims this screen while another screen shows a modal page.
+    fn set_dimmed(&self, on: bool) {
+        self.dimmed.set(on);
+        self.sync_surface();
+    }
+
     fn is(&self, page: &str) -> bool {
         *self.page.borrow() == page
     }
@@ -230,6 +255,12 @@ impl Island {
     /// Shows a page by name. A page from a disabled module does nothing.
     pub fn show(&self, page: &str) {
         if self.stack.child_by_name(page).is_none() {
+            return;
+        }
+        let old = self.page.borrow().clone();
+        // A modal page stays until it closes: nothing else replaces it.
+        let modal_shown = self.pages.borrow().get(old.as_str()).is_some_and(|p| p.modal);
+        if modal_shown && page != old && page != IDLE {
             return;
         }
         self.generation.set(self.generation.get() + 1);
@@ -243,21 +274,48 @@ impl Island {
             true => self.root.remove_css_class("island-open"),
             false => self.root.add_css_class("island-open"),
         }
-        if let Some(s) = &self.surface {
-            if self.interactive(page) {
-                // Above the catcher (top layer), and owner of the keyboard.
-                s.window.set_layer(Layer::Overlay);
-                s.window.set_keyboard_mode(KeyboardMode::Exclusive);
-                s.catcher.set_visible(true);
-            } else {
-                s.catcher.set_visible(false);
-                s.window.set_keyboard_mode(KeyboardMode::None);
-                s.window.set_layer(Layer::Top);
+        self.sync_surface();
+        let modal = self.pages.borrow().get(page).is_some_and(|p| p.modal);
+        if modal != modal_shown
+            && let Some(shell) = self.shell.upgrade()
+        {
+            for other in shell.islands().iter().filter(|i| !std::ptr::eq(i.as_ref(), self)) {
+                other.set_dimmed(modal);
             }
+        }
+        if old != page
+            && let Some(f) = self.pages.borrow().get(old.as_str()).and_then(|p| p.on_hide.as_ref())
+        {
+            f();
         }
         if let Some(f) = self.pages.borrow().get(page).and_then(|p| p.on_show.as_ref()) {
             f();
         }
+    }
+
+    /// The layer, keyboard and catcher for the page shown.
+    fn sync_surface(&self) {
+        let Some(s) = &self.surface else { return };
+        let page = self.page.borrow().clone();
+        if self.interactive(&page) {
+            // Above the catcher (top layer), and owner of the keyboard.
+            s.window.set_layer(Layer::Overlay);
+            s.window.set_keyboard_mode(KeyboardMode::Exclusive);
+        } else {
+            s.window.set_keyboard_mode(KeyboardMode::None);
+            s.window.set_layer(Layer::Top);
+        }
+        let modal = self.modal();
+        if modal != s.catcher.has_css_class("modal") {
+            // The namespace changes only while the surface is unmapped.
+            s.catcher.set_visible(false);
+            s.catcher.set_namespace(Some(if modal { layer::MODAL_NAMESPACE } else { layer::CATCHER_NAMESPACE }));
+            match modal {
+                true => s.catcher.add_css_class("modal"),
+                false => s.catcher.remove_css_class("modal"),
+            }
+        }
+        s.catcher.set_visible(modal || self.interactive(&page));
     }
 
     /// Opens a quick settings sub-page (`"main"` goes back).
@@ -313,6 +371,13 @@ impl Island {
         self.show(POPUP);
         if timeout_ms > 0 {
             self.collapse_later(timeout_ms);
+        }
+    }
+
+    /// Collapses the island if it shows `page`.
+    pub fn close(&self, page: &str) {
+        if self.is(page) {
+            self.collapse();
         }
     }
 

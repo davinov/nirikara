@@ -11,6 +11,8 @@ use std::cell::{Cell, RefCell};
 pub const NAMESPACE: &str = "niri-gtk-shell";
 /// Not blurred: the click catcher must stay invisible.
 pub const CATCHER_NAMESPACE: &str = "niri-gtk-shell-catcher";
+/// The catcher while a modal page shows: niri blurs what is behind it.
+pub const MODAL_NAMESPACE: &str = "niri-gtk-shell-modal";
 /// Gap between the screen edge and the glass panes.
 pub const MARGIN: i32 = 6;
 /// Height of a collapsed glass pane. Keep in sync with `.glass` in style.css.

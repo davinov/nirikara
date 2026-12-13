@@ -45,7 +45,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     });
 
     let sh = shell.clone();
-    reg.page("calendar", true, move |_| Page { widget: calendar::build(&sh, &svc), on_show: None });
+    reg.page("calendar", true, move |_| Page { widget: calendar::build(&sh, &svc), on_show: None, on_hide: None });
 }
 
 /// A new notification shows on the focused island, unless Do Not Disturb is on.

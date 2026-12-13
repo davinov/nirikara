@@ -144,6 +144,11 @@ window.shell {
 window.shell.catcher {
   background: rgba(0, 0, 0, 0.01);
 }
+/* A modal page shows: the screens behind it are dimmed (and blurred by niri). */
+window.shell.catcher.modal {
+  background: rgba(0, 0, 0, 0.35);
+  animation: intro-fade 200ms ease-out;
+}
 
 /* Login intro: the wallpaper fades in from niri's own backdrop. */
 .intro-fade {

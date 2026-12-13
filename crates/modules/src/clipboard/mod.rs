@@ -24,7 +24,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.page("clipboard", true, move |ctx| {
         let page = page::Page::new(&history, ctx.island.clone());
         let p = page.clone();
-        Page { widget: page.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())) }
+        Page { widget: page.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())), on_hide: None }
     });
     reg.gallery_story("Clipboard", |i| i.show("clipboard"));
 }
