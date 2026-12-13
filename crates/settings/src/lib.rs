@@ -183,6 +183,9 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
         switch_row("Attached to Screen Edges", c.appearance.attached, set(e, |c, on: bool| c.appearance.attached = on));
     attached.set_subtitle("The island and wings touch the edge instead of floating");
     appearance.push(attached.upcast());
+    let dark = switch_row("Always Dark", c.appearance.always_dark, set(e, |c, on: bool| c.appearance.always_dark = on));
+    dark.set_subtitle("Like GNOME, the shell stays dark in light style too");
+    appearance.push(dark.upcast());
     let refs: Vec<&gtk::Widget> = appearance.iter().collect();
     page.add(&group("Appearance", None, &refs));
     if let Some(gs) = &gnome {

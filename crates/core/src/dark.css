@@ -1,0 +1,25 @@
+/* "Always Dark" (style.rs loads this while it is on): like GNOME Shell, the
+   shell stays dark in light style too. Its windows and glass panes (also in
+   the gallery) get libadwaita's dark colors (libadwaita 1.8). Apps and the
+   wallpaper still follow the style. */
+window.shell,
+.glass {
+  --window-bg-color: #222226;
+  --window-fg-color: white;
+  --view-bg-color: #1d1d20;
+  --view-fg-color: white;
+  --card-bg-color: rgb(255 255 255 / 8%);
+  --card-fg-color: white;
+  --card-shade-color: rgb(0 0 6 / 36%);
+  --dialog-bg-color: #36363a;
+  --dialog-fg-color: white;
+  --popover-bg-color: #36363a;
+  --popover-fg-color: white;
+  --popover-shade-color: rgb(0 0 6 / 25%);
+  --shade-color: rgb(0 0 6 / 25%);
+  --active-toggle-bg-color: rgb(255 255 255 / 20%);
+  --active-toggle-fg-color: white;
+  --standalone-color-oklab: max(l, 0.85) a b;
+  --accent-color: oklab(from var(--accent-bg-color) var(--standalone-color-oklab));
+  color: var(--window-fg-color);
+}

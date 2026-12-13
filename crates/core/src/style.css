@@ -1,5 +1,7 @@
 window.shell {
   background: none;
+  /* Without GTK's "background" class, the text color must be set here. */
+  color: var(--window-fg-color);
 }
 
 /* Every visible surface is one glass pane. backdrop-filter makes GTK ask niri

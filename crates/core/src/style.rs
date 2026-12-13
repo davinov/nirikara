@@ -66,16 +66,19 @@ impl Style {
     }
 
     /// `idle` for every glass pane, `open` for the island while it shows something.
-    pub fn set_opacity(&self, idle: f64, open: f64) {
+    /// `dark`: the shell stays dark in light style too.
+    pub fn set_appearance(&self, idle: f64, open: f64, dark: bool) {
         let pct = |o: f64| (o.clamp(0.0, 1.0) * 100.0).round();
         let (idle, open) = (pct(idle), pct(open.max(idle)));
         let mix = |p| format!("color-mix(in srgb, var(--window-bg-color) {p}%, transparent)");
         self.dynamic.load_from_string(&format!(
             ":root {{ --glass-bg-color: {}; }}
              .island-open {{ --glass-bg-color: {}; }}
-             .glass {{ background-color: var(--glass-bg-color); }}",
+             .glass {{ background-color: var(--glass-bg-color); }}
+             {}",
             mix(idle),
-            mix(open)
+            mix(open),
+            if dark { include_str!("dark.css") } else { "" }
         ));
     }
 }
