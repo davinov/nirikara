@@ -4,8 +4,8 @@
 use std::f64::consts::TAU;
 
 pub const MAX_COLORS: usize = 6;
-/// The glass pattern's hexagons. Keep in sync with `u_hex` in the shader.
-pub const HEXAGONS: usize = 5;
+/// The glass pattern's hexagons, at most. Keep in sync with `u_hex` in the shader.
+pub const MAX_HEXAGONS: usize = 7;
 /// Speed 1.0 in the config: one blob crosses the screen in a few minutes.
 const TIME_SCALE: f64 = 0.35;
 
@@ -16,13 +16,15 @@ pub struct Params {
     pub colors: Vec<[f32; 3]>,
     pub swirl: f32,
     pub speed: f64,
-    /// Glass hexagons instead of the fold.
-    pub glass: bool,
+    /// Glass hexagons instead of the fold: how many (0 for the fold), and their size.
+    pub hexagons: usize,
+    pub size: f64,
 }
 
 impl Params {
     /// Colors as `#rrggbb`; invalid ones are skipped. Fewer than 2 falls back to greys.
-    pub fn new(colors: &[String], swirl: f64, speed: f64, glass: bool) -> Self {
+    /// `hexagons` 0 draws the fold; otherwise 3 to 7 glass hexagons.
+    pub fn new(colors: &[String], swirl: f64, speed: f64, hexagons: u32, size: f64) -> Self {
         let mut colors: Vec<[f32; 3]> = colors
             .iter()
             .filter_map(|c| parse_hex(c))
@@ -32,7 +34,13 @@ impl Params {
         if colors.len() < 2 {
             colors = vec![oklab([0.2; 3]).map(|v| v as f32), oklab([0.5; 3]).map(|v| v as f32)];
         }
-        Self { colors, swirl: swirl.clamp(0.0, 2.0) as f32, speed: speed.clamp(0.0, 10.0), glass }
+        Self {
+            colors,
+            swirl: swirl.clamp(0.0, 2.0) as f32,
+            speed: speed.clamp(0.0, 10.0),
+            hexagons: if hexagons == 0 { 0 } else { (hexagons as usize).clamp(3, MAX_HEXAGONS) },
+            size: size.clamp(0.5, 1.5),
+        }
     }
 }
 
@@ -42,8 +50,9 @@ pub struct Frame {
     pub bottom: Vec<[f32; 2]>,
     pub phase: [f32; 4],
     pub wave: f32,
-    /// Each hexagon: center x and y (0..1, x is scaled by the aspect), radius, angle.
-    pub hex: [[f32; 4]; HEXAGONS],
+    /// Each hexagon, back to front: center x and y (0..1, x is scaled by the
+    /// aspect), radius, angle. Only the first `Params::hexagons` are drawn.
+    pub hex: [[f32; 4]; MAX_HEXAGONS],
 }
 
 /// Wall-clock time drives it, so the lock screen and the desktop show the same frame.
@@ -70,28 +79,29 @@ pub fn frame(p: &Params, t: f64) -> Frame {
         bottom: centers(3.1),
         phase: [wrap(0.3 * t), wrap(0.4 * t), wrap(0.25 * t), wrap(0.35 * t)],
         wave: wrap(0.2 * t),
-        hex: hexagons(t),
+        hex: hexagons(p.hexagons, p.size, t),
     }
 }
 
-/// Hexagons spread over the screen, from the back to the front (the shader
-/// draws the back ones fainter and softer). Each drifts on a small loop, the
-/// front ones farther, and turns back and forth.
-fn hexagons(t: f64) -> [[f32; 4]; HEXAGONS] {
-    // x, y, radius, angle at rest.
-    const REST: [[f64; 4]; HEXAGONS] = [
-        [0.80, 0.25, 0.13, 0.30],
-        [0.22, 0.20, 0.15, 0.05],
-        [0.62, 0.70, 0.18, 0.55],
-        [0.12, 0.68, 0.21, 0.20],
-        [0.45, 0.40, 0.24, 0.40],
-    ];
+/// `n` hexagons spread over the screen, from the back to the front (the shader
+/// draws the back ones fainter and softer). They sit on a spiral: the front ones
+/// near the middle, the back ones around. Each drifts on a small loop, the front
+/// ones farther, and turns back and forth.
+fn hexagons(n: usize, size: f64, t: f64) -> [[f32; 4]; MAX_HEXAGONS] {
+    // Fewer hexagons are bigger, so they cover about as much.
+    let scale = size * (5.0 / n.max(1) as f64).sqrt();
     std::array::from_fn(|i| {
-        let [x, y, r, a] = REST[i];
-        let (ph, near) = (i as f64 * 2.399, 0.5 + i as f64 / (HEXAGONS - 1) as f64);
-        let x = x + 0.05 * near * (0.07 * t + ph).sin();
-        let y = y + 0.05 * near * (0.05 * t + ph * 1.3).cos();
-        let a = a + 0.25 * (0.04 * t + ph).sin();
+        if i >= n {
+            return [0.0; 4];
+        }
+        let near = i as f64 / (n - 1).max(1) as f64;
+        let spot = (n - 1 - i) as f64;
+        let (dist, turn) = (0.42 * ((spot + 0.5) / n as f64).sqrt(), spot * 2.399 + 0.6);
+        let ph = i as f64 * 2.399;
+        let x = 0.5 + dist * turn.cos() + 0.05 * (0.5 + near) * (0.07 * t + ph).sin();
+        let y = 0.5 + dist * turn.sin() + 0.05 * (0.5 + near) * (0.05 * t + ph * 1.3).cos();
+        let r = scale * (0.13 + 0.11 * near);
+        let a = i as f64 * 0.7 + 0.25 * (0.04 * t + ph).sin();
         [x as f32, y as f32, r as f32, a.rem_euclid(TAU) as f32]
     })
 }
@@ -133,20 +143,35 @@ mod tests {
 
     #[test]
     fn params_skip_bad_colors_and_cap_the_count() {
-        let p = Params::new(&["#f8c825".into(), "bad".into(), "#3d82e0".into()], 5.0, 1.0, false);
+        let p = Params::new(&["#f8c825".into(), "bad".into(), "#3d82e0".into()], 5.0, 1.0, 0, 1.0);
         assert_eq!(p.colors.len(), 2);
         assert_eq!(p.swirl, 2.0);
         let many = vec!["#000000".to_string(); 9];
-        assert_eq!(Params::new(&many, 1.0, 1.0, false).colors.len(), MAX_COLORS);
+        assert_eq!(Params::new(&many, 1.0, 1.0, 0, 1.0).colors.len(), MAX_COLORS);
+        assert_eq!(Params::new(&many, 1.0, 1.0, 20, 1.0).hexagons, MAX_HEXAGONS);
     }
 
     #[test]
     fn frames_move_and_stay_in_range() {
-        let p = Params::new(&["#f8c825".into(), "#3d82e0".into()], 1.0, 1.0, true);
+        let p = Params::new(&["#f8c825".into(), "#3d82e0".into()], 1.0, 1.0, 5, 1.0);
         let (a, b) = (frame(&p, 1.7e9), frame(&p, 1.7e9 + 5.0));
         assert_ne!(a.top, b.top);
         assert_ne!(a.hex, b.hex);
         assert!(a.top.iter().chain(&a.bottom).flatten().all(|v| (0.0..=1.0).contains(v)));
         assert!(a.phase.iter().all(|v| (0.0..=std::f32::consts::TAU).contains(v)));
+    }
+
+    #[test]
+    fn hexagons_stay_on_screen_and_apart() {
+        for n in 3..=MAX_HEXAGONS {
+            let h = hexagons(n, 1.0, 1.7e9);
+            for (i, a) in h[..n].iter().enumerate() {
+                assert!((0.0..=1.0).contains(&a[0]) && (0.0..=1.0).contains(&a[1]), "{n}: {a:?}");
+                for b in &h[i + 1..n] {
+                    assert!((a[0] - b[0]).hypot(a[1] - b[1]) > 0.08, "{n}: {a:?} {b:?}");
+                }
+            }
+            assert!(h[n..].iter().all(|a| *a == [0.0; 4]));
+        }
     }
 }

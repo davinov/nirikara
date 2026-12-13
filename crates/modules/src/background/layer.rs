@@ -87,7 +87,8 @@ impl Background {
         if bg.mode == Mode::Generative {
             let g = &bg.generative;
             let colors = if adw::StyleManager::default().is_dark() { &g.colors_dark } else { &g.colors };
-            let generative = Some(Params::new(colors, g.swirl, g.speed, g.pattern == Pattern::Glass));
+            let hexagons = if g.pattern == Pattern::Glass { g.hexagons } else { 0 };
+            let generative = Some(Params::new(colors, g.swirl, g.speed, hexagons, g.size));
             self.look.update(Look { texture: None, fit, generative });
             return;
         }

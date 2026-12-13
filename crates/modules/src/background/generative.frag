@@ -10,17 +10,24 @@ uniform vec2 u_bottom[6];  // and of the lower layer
 uniform float u_swirl;     // 0 flat, 1 normal, 2 strong
 uniform vec4 u_phase;      // the waves' phases
 uniform float u_wave;      // the fold's phase
-uniform int u_glass;       // 1: glass hexagons instead of the fold
-uniform vec4 u_hex[5];     // hexagons, back to front: center (x scaled by aspect), radius, angle
+uniform int u_glass;       // 0: the fold; otherwise how many glass hexagons
+uniform vec4 u_hex[7];     // hexagons, back to front: center (x scaled by aspect), radius, angle
 
 out vec4 frag;
 
 vec3 field_top(vec2 p, float aspect) {
-    vec3 acc = vec3(0.0);
-    float sum = 1e-9;
+    // Weights are relative to the nearest center, so the nearest color always
+    // counts fully: far from every center, the weights would fade to black.
+    float near = 1e9;
     for (int i = 0; i < u_count; i++) {
         vec2 d = p - vec2(u_top[i].x * aspect, u_top[i].y);
-        float w = exp(-dot(d, d) / 0.14);
+        near = min(near, dot(d, d));
+    }
+    vec3 acc = vec3(0.0);
+    float sum = 0.0;
+    for (int i = 0; i < u_count; i++) {
+        vec2 d = p - vec2(u_top[i].x * aspect, u_top[i].y);
+        float w = exp(-(dot(d, d) - near) / 0.14);
         acc += w * u_colors[i];
         sum += w;
     }
@@ -28,11 +35,18 @@ vec3 field_top(vec2 p, float aspect) {
 }
 
 vec3 field_bottom(vec2 p, float aspect) {
-    vec3 acc = vec3(0.0);
-    float sum = 1e-9;
+    // Weights are relative to the nearest center, so the nearest color always
+    // counts fully: far from every center, the weights would fade to black.
+    float near = 1e9;
     for (int i = 0; i < u_count; i++) {
         vec2 d = p - vec2(u_bottom[i].x * aspect, u_bottom[i].y);
-        float w = exp(-dot(d, d) / 0.14);
+        near = min(near, dot(d, d));
+    }
+    vec3 acc = vec3(0.0);
+    float sum = 0.0;
+    for (int i = 0; i < u_count; i++) {
+        vec2 d = p - vec2(u_bottom[i].x * aspect, u_bottom[i].y);
+        float w = exp(-(dot(d, d) - near) / 0.14);
         acc += w * u_colors[i];
         sum += w;
     }
@@ -83,8 +97,8 @@ vec3 glass(vec2 p, vec2 w, float aspect) {
     vec3 lab = field_top(w, aspect);
     float px = 1.5 / u_size.y;
     vec2 light = normalize(vec2(-0.6, -0.8));
-    for (int i = 0; i < 5; i++) {
-        float near = float(i) / 4.0;            // 0 at the back, 1 at the front
+    for (int i = 0; i < u_glass; i++) {
+        float near = float(i) / float(max(u_glass - 1, 1)); // 0 at the back, 1 at the front
         float soft = px + (1.0 - near) * 0.012; // out of focus at the back
         float r = u_hex[i].z;
         vec2 center = vec2(u_hex[i].x * aspect, u_hex[i].y);
@@ -129,7 +143,7 @@ void main() {
     vec2 w = vec2(
         p.x + s * 0.18 * sin(2.1 * p.y + 1.3 * sin(1.7 * p.x + u_phase.x) + u_phase.y),
         p.y + s * 0.18 * sin(1.9 * p.x + 1.1 * sin(2.3 * p.y - u_phase.z) - u_phase.w));
-    if (u_glass == 1) {
+    if (u_glass > 0) {
         frag = vec4(srgb_from_linear(linear_from_oklab(glass(p, w, aspect))), 1.0);
         return;
     }

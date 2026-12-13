@@ -94,6 +94,10 @@ pub struct Generative {
     pub speed: f64,
     /// Strength of the waves and the fold, 0.0 (flat) to 2.0.
     pub swirl: f64,
+    /// Glass pattern: how many hexagons, 3 to 7.
+    pub hexagons: u32,
+    /// Glass pattern: their size, 0.5 to 1.5.
+    pub size: f64,
 }
 
 impl Default for Generative {
@@ -107,6 +111,8 @@ impl Default for Generative {
             colors_dark: colors_dark.map(String::from).to_vec(),
             speed: 1.0,
             swirl: 1.0,
+            hexagons: 5,
+            size: 1.0,
         }
     }
 }
@@ -304,6 +310,8 @@ mod tests {
                 colors_dark: vec!["#111111".into(), "#222222".into()],
                 speed: 0.5,
                 swirl: 1.5,
+                hexagons: 3,
+                size: 0.8,
             },
             overview_blur: false,
         };

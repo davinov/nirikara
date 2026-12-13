@@ -47,7 +47,7 @@ impl Program {
             gl::Uniform1f(swirl, p.swirl);
             gl::Uniform4f(phase, f.phase[0], f.phase[1], f.phase[2], f.phase[3]);
             gl::Uniform1f(wave, f.wave);
-            gl::Uniform1i(glass, p.glass as i32);
+            gl::Uniform1i(glass, p.hexagons as i32);
             gl::Uniform4fv(hex, f.hex.len() as i32, f.hex.as_ptr().cast());
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
         }

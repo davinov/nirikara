@@ -161,14 +161,44 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         .selected(PATTERNS.iter().position(|(p, _)| *p == g.pattern).unwrap_or(0) as u32)
         .build();
     let on_pattern = set(e, |c, p: Pattern| c.background.generative.pattern = p);
-    pattern.connect_selected_notify(move |r| on_pattern(PATTERNS[r.selected() as usize].0));
 
     let speed = spin_row("Speed", 0.0, 5.0, 0.25, g.speed, set(e, |c, v: f64| c.background.generative.speed = v));
     speed.set_subtitle("0 stands still");
     speed.set_digits(2);
     let swirl = spin_row("Swirl", 0.0, 2.0, 0.1, g.swirl, set(e, |c, v: f64| c.background.generative.swirl = v));
-    swirl.set_subtitle("How much the colors and the fold bend; 0 is flat");
     swirl.set_digits(1);
+    let hexagons = spin_row(
+        "Hexagons",
+        3.0,
+        7.0,
+        1.0,
+        g.hexagons as f64,
+        set(e, |c, v: f64| c.background.generative.hexagons = v as u32),
+    );
+    let size = spin_row("Size", 0.5, 1.5, 0.1, g.size, set(e, |c, v: f64| c.background.generative.size = v));
+    size.set_subtitle("Of the hexagons");
+    size.set_digits(1);
+
+    // The glass rows show only with glass, and swirl says what it bends.
+    let show_pattern = {
+        let (swirl, hexagons, size) = (swirl.clone(), hexagons.clone(), size.clone());
+        move |p: Pattern| {
+            let glass = p == Pattern::Glass;
+            hexagons.set_visible(glass);
+            size.set_visible(glass);
+            swirl.set_subtitle(if glass {
+                "How much the colors behind the glass bend; 0 is flat"
+            } else {
+                "How much the colors and the fold bend; 0 is flat"
+            });
+        }
+    };
+    show_pattern(g.pattern);
+    pattern.connect_selected_notify(move |r| {
+        let p = PATTERNS[r.selected() as usize].0;
+        show_pattern(p);
+        on_pattern(p);
+    });
 
     let group = adw::PreferencesGroup::builder()
         .title("Generative")
@@ -181,6 +211,8 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         dark_row.upcast_ref(),
         speed.upcast_ref(),
         swirl.upcast_ref(),
+        hexagons.upcast_ref(),
+        size.upcast_ref(),
     ] {
         group.add(w);
     }
