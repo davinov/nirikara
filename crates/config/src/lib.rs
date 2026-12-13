@@ -13,6 +13,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub background: Background,
     pub notifications: Notifications,
+    pub monitor: Monitor,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -116,6 +117,49 @@ pub enum Fit {
 pub struct Notifications {
     pub timeout_secs: u32,
     pub do_not_disturb: bool,
+}
+
+/// The system monitor's alerts.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Monitor {
+    /// An app above `limit` % of the whole CPU for `minutes`.
+    pub app_cpu: Alert,
+    /// Memory used above `limit` %.
+    pub memory: Alert,
+    /// The CPU above `limit` °C.
+    pub temperature: Alert,
+    /// Less than `limit` GB free in the home folder's disk.
+    pub disk: Alert,
+    /// Apps never warned about ("Don't warn about this app again").
+    pub ignored_apps: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Alert {
+    pub on: bool,
+    pub limit: f64,
+    /// How long it must last before the alert shows.
+    pub minutes: u32,
+}
+
+impl Default for Alert {
+    fn default() -> Self {
+        Self { on: true, limit: 90.0, minutes: 0 }
+    }
+}
+
+impl Default for Monitor {
+    fn default() -> Self {
+        Self {
+            app_cpu: Alert { minutes: 2, ..Alert::default() },
+            memory: Alert::default(),
+            temperature: Alert { limit: 95.0, minutes: 1, ..Alert::default() },
+            disk: Alert { limit: 5.0, ..Alert::default() },
+            ignored_apps: Vec::new(),
+        }
+    }
 }
 
 /// Seconds without input before each action. 0: never.

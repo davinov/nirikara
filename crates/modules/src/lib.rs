@@ -14,6 +14,7 @@ pub mod glow;
 pub mod launcher;
 pub mod lock;
 pub mod media;
+pub mod monitor;
 pub mod network;
 pub mod notifications;
 pub mod polkit;
@@ -48,6 +49,7 @@ pub fn all() -> Vec<Module> {
         launcher::MODULE,
         clipboard::MODULE,
         capture::MODULE,
+        monitor::MODULE,
         power::MODULE,
         lock::MODULE,
         polkit::MODULE,

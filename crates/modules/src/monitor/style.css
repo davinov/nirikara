@@ -1,0 +1,53 @@
+/* The Monitor page. */
+.monitor {
+  min-width: 320px;
+}
+.monitor .rings {
+  margin: 2px 0 4px;
+}
+.monitor .ring-value {
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
+/* Cards and their rows, like notifications. */
+.monitor-card {
+  border-radius: 12px;
+  padding: 4px 6px 4px 12px;
+  background: alpha(currentColor, 0.06);
+}
+.monitor-row {
+  min-height: 36px;
+}
+.monitor-row.app {
+  min-height: 40px;
+}
+.monitor-row .end {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  opacity: 0.45;
+  transition: opacity 150ms ease-out;
+}
+.monitor-row:hover .end,
+.monitor-row .end:focus-visible {
+  opacity: 1;
+}
+.monitor-row:not(.app) {
+  margin-right: 6px;
+}
+
+/* An alert in the island: the same card as a notification popup. */
+.monitor-alert {
+  min-width: 320px;
+  border-radius: 12px;
+  padding: 10px;
+  background: alpha(currentColor, 0.06);
+}
+.monitor-alert .summary {
+  font-weight: 600;
+}
+.monitor-alert .meta {
+  font-size: smaller;
+  opacity: 0.7;
+}

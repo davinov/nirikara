@@ -113,6 +113,11 @@ Order: the gallery first, because it makes the other three easier to build.
 - **Media controls**: MPRIS players. While one plays or is paused, the idle island shows
   its cover and three bars that follow the bass, mids and highs. A click opens the media
   page: cover, title, progress, previous / play / next, and arrows for several players.
+- **System monitor** (module): a Monitor page (rings for CPU, memory, temperature and
+  disk; network; battery drain; the busiest apps, grouped by the app that started them,
+  with End) and a button to Resources. Alerts grow the island only when something
+  matters, after a set time, once until the cause goes away. Readings from `/proc` and
+  `/sys`, no daemon.
 - **Settings sidebar**, like GNOME Settings: one sidebar with a search entry, the main
   pages (Appearance, Background, Keyboard, About), then each module under "Modules" and
   each plugin under "Plugins". A module's page has its switch, then its own options.
