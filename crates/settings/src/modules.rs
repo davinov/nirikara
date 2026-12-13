@@ -29,7 +29,7 @@ pub fn panel(m: &Module, rows: &[Row], own: Option<(&str, &str, &adw::Preference
     let o = off.clone();
     switch.connect_active_notify(move |s| o.set_visible(!s.is_active()));
 
-    let first = adw::PreferencesGroup::new();
+    let first = adw::PreferencesGroup::builder().description(m.description).build();
     first.add(&switch);
     let id = format!("module:{}", m.id);
     if let Some((title, icon, page)) = own {

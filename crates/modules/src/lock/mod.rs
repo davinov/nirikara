@@ -22,7 +22,7 @@ use std::cell::RefCell;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "lock", title: "Screen Lock", icon: "system-lock-screen-symbolic", start, prefs };
+pub const MODULE: Module = Module { id: "lock", title: "Screen Lock", icon: "system-lock-screen-symbolic", description: "The lock screen, and locking when the computer is idle.", start, prefs };
 
 /// Idle timer indexes.
 const LOCK: usize = 0;

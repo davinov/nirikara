@@ -7,7 +7,7 @@ use niri_shell_core::module::Page;
 use niri_shell_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "launcher", title: "App Launcher", icon: "view-app-grid-symbolic", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "launcher", title: "App Launcher", icon: "view-app-grid-symbolic", description: "Opens apps from a search page in the island.", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("launcher/style.css"));

@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
-pub const MODULE: Module = Module { id: "glow", title: "Sound Glow", icon: "audio-x-generic-symbolic", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "glow", title: "Sound Glow", icon: "audio-x-generic-symbolic", description: "A soft light at the bottom of the screen that moves with the sound.", start, prefs: |_| {} };
 
 /// Its own name, so the niri blur rule for the glass does not match it.
 const NAMESPACE: &str = "niri-gtk-shell-glow";

@@ -12,7 +12,7 @@ use niri_shell_core::{Module, Registry, Shell};
 use std::cell::Cell;
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "brightness", title: "Brightness", icon: "display-brightness-symbolic", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "brightness", title: "Brightness", icon: "display-brightness-symbolic", description: "The screen brightness slider in quick settings, and the brightness popup.", start, prefs: |_| {} };
 
 pub const ICON: &str = "display-brightness-symbolic";
 

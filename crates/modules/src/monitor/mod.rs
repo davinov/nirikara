@@ -17,7 +17,7 @@ use std::cell::Cell;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-pub const MODULE: Module = Module { id: "monitor", title: "System Monitor", icon: "computer-symbolic", start, prefs };
+pub const MODULE: Module = Module { id: "monitor", title: "System Monitor", icon: "computer-symbolic", description: "A page with the system's load and busiest apps, and alerts when something goes wrong.", start, prefs };
 
 const PAGE: &str = "monitor";
 

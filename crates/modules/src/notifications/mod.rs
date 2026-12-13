@@ -16,7 +16,7 @@ use niri_shell_core::widgets::tile::Tile;
 use niri_shell_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic", start, prefs };
+pub const MODULE: Module = Module { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic", description: "Shows the apps' notifications in the island, and keeps them next to the calendar.", start, prefs };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let svc = Notifications::new();

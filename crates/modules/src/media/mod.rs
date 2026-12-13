@@ -13,7 +13,7 @@ use niri_shell_core::{Module, Registry, Shell, css};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "media", title: "Media Controls", icon: "multimedia-player-symbolic", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "media", title: "Media Controls", icon: "multimedia-player-symbolic", description: "While music or a video plays: its cover in the island, and a page with the controls.", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("media/style.css"));

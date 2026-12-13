@@ -6,7 +6,7 @@ use niri_shell_core::widgets::tile::Tile;
 use niri_shell_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "dark_style", title: "Dark Style", icon: "weather-clear-night-symbolic", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "dark_style", title: "Dark Style", icon: "weather-clear-night-symbolic", description: "A Dark Style tile in quick settings. The style itself is in Appearance.", start, prefs: |_| {} };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let appearance = shell.appearance.clone();

@@ -28,6 +28,7 @@ unsafe extern "C" {
     ) -> *mut glib::gobject_ffi::GObject;
     fn peas_plugin_info_get_module_name(info: *mut c_void) -> *const c_char;
     fn peas_plugin_info_get_name(info: *mut c_void) -> *const c_char;
+    fn peas_plugin_info_get_description(info: *mut c_void) -> *const c_char;
     fn peas_plugin_info_get_external_data(info: *mut c_void, key: *const c_char) -> *const c_char;
 }
 
@@ -75,10 +76,11 @@ pub fn all() -> Vec<Module> {
     for info in list.iter::<glib::Object>().flatten() {
         let ptr = info.as_ptr() as *mut c_void;
         // SAFETY: ptr is a PeasPluginInfo, alive while `info` is.
-        let (name, title, version) = unsafe {
+        let (name, title, description, version) = unsafe {
             (
                 text(peas_plugin_info_get_module_name(ptr)),
                 text(peas_plugin_info_get_name(ptr)),
+                text(peas_plugin_info_get_description(ptr)),
                 text(peas_plugin_info_get_external_data(ptr, key.as_ptr())),
             )
         };
@@ -90,8 +92,9 @@ pub fn all() -> Vec<Module> {
         // Leaked once per plugin found: modules have static names.
         let id: &'static str = Box::leak(format!("plugin.{name}").into_boxed_str());
         let title: &'static str = Box::leak(title.unwrap_or(name).into_boxed_str());
+        let description: &'static str = Box::leak(description.unwrap_or_default().into_boxed_str());
         FOUND.with(|f| f.borrow_mut().insert(id, info));
-        modules.push(Module { id, title, icon: "application-x-addon-symbolic", start, prefs: |_| {} });
+        modules.push(Module { id, title, icon: "application-x-addon-symbolic", description, start, prefs: |_| {} });
     }
     modules
 }

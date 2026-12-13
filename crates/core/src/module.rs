@@ -18,6 +18,8 @@ pub struct Module {
     pub title: &'static str,
     /// A symbolic icon name, for the settings app's sidebar.
     pub icon: &'static str,
+    /// One sentence on what the module adds, for its settings page.
+    pub description: &'static str,
     /// Shell and gallery: starts the service and registers the UI pieces.
     pub start: fn(&Rc<Shell>, &mut Registry),
     /// Settings app: the module's options. No service runs there.

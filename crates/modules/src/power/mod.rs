@@ -11,7 +11,7 @@ use niri_shell_core::prefs::Prefs;
 use niri_shell_core::{Module, Registry, Shell, css, widgets};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "power", title: "Power Menu", icon: "system-shutdown-symbolic", start, prefs };
+pub const MODULE: Module = Module { id: "power", title: "Power Menu", icon: "system-shutdown-symbolic", description: "The power button in quick settings: lock, suspend, restart, log out and power off.", start, prefs };
 
 /// The island page, also the D-Bus action for keybinds.
 const PAGE: &str = "power-menu";

@@ -60,7 +60,8 @@ X-Niri-Shell-API=1
 ```
 
 `Module` is the library's name: `updates` loads `libupdates.so`, next to the
-`.plugin` file.
+`.plugin` file. `Name` and `Description` show on the plugin's page in the settings
+app.
 
 ### Extension points
 

@@ -13,7 +13,7 @@ use niri_shell_core::module::Page;
 use niri_shell_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "clipboard", title: "Clipboard", icon: "edit-paste-symbolic", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "clipboard", title: "Clipboard", icon: "edit-paste-symbolic", description: "Keeps what you copy and lets you paste it again from a page in the island.", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("clipboard/style.css"));
