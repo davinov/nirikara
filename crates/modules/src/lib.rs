@@ -41,7 +41,6 @@ pub fn all() -> Vec<Module> {
         network::MODULE,
         bluetooth::MODULE,
         sound::MODULE,
-        battery::MODULE,
         brightness::MODULE,
         power_profiles::MODULE,
         dark_style::MODULE,
@@ -54,6 +53,8 @@ pub fn all() -> Vec<Module> {
         power::MODULE,
         lock::MODULE,
         polkit::MODULE,
+        // After the other modules with a status icon: the battery is the last icon.
+        battery::MODULE,
         workspaces::MODULE,
         dock::MODULE,
         tray::MODULE,

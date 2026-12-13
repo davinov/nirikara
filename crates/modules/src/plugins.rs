@@ -197,8 +197,8 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
         }
         let make = move |_: &nirikara_core::Ctx| api::create(point, &obj).unwrap_or_else(|| gtk::Box::default().into());
         match point {
-            Point::StatusIcon if has_page => reg.status_zone(page, make),
-            Point::StatusIcon => reg.status_icon(make),
+            // Between the clock and the shell's own icons: the battery stays last.
+            Point::StatusIcon => reg.status_zone(has_page.then_some(page), make),
             Point::IslandPage => {
                 reg.page(page, true, move |ctx| nirikara_core::module::Page {
                     widget: make(ctx),

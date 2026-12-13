@@ -9,8 +9,9 @@
 //!
 //! Extension points (each one is an interface with one method, `create`, which
 //! returns a new widget, transfer full; it is called once per screen):
-//! - `NirikaraStatusIcon`: an icon in the island, next to the others. A click
-//!   opens quick settings, or the plugin's island page when it has one.
+//! - `NirikaraStatusIcon`: an icon in the island, between the clock and the shell's
+//!   icons. A click opens the plugin's island page when it has one; otherwise the
+//!   widget handles its own clicks.
 //! - `NirikaraIslandPage`: a page in the island (380 px wide), opened by a click
 //!   on the plugin's status icon. It is also an app action named after the plugin's
 //!   module (`plugin.<name>`): activate it again to close the page.

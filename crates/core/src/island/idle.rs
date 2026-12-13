@@ -1,7 +1,7 @@
 //! Collapsed island: the clock (and the modules' badges, like the
-//! notification dot), then the modules' status icons. A click on the
+//! notification dot), then the status zones (plugins' icons, each its own
+//! click), then the modules' status icons, battery last. A click on the
 //! clock opens the calendar, a click on the icons opens quick settings.
-//! Status zones (a plugin's icon with its own page) come last, each its own click.
 
 use super::{QUICK_SETTINGS, zone};
 use crate::module::Ctx;
@@ -19,12 +19,18 @@ pub fn build(ctx: &Ctx) -> gtk::Widget {
     let root = gtk::Box::builder().spacing(4).css_classes(["island-page", "idle"]).build();
     reg.island_items.iter().for_each(|make| root.append(&make(ctx)));
     root.append(&time);
-    root.append(&icons);
     for (page, make) in &reg.status_zones {
         let w = make(ctx);
-        zone(&w, ctx.island.clone(), page);
+        match page {
+            Some(page) => zone(&w, ctx.island.clone(), page),
+            None => {
+                w.add_css_class("island-zone");
+                w.set_cursor_from_name(Some("pointer"));
+            }
+        }
         root.append(&w);
     }
+    root.append(&icons);
 
     let config = ctx.shell.config.clone();
     let tick = move || {

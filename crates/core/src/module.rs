@@ -121,7 +121,8 @@ pub struct Registry {
     pub(crate) module: &'static str,
     pub(crate) css: Vec<Css>,
     pub(crate) status_icons: Vec<Make>,
-    pub(crate) status_zones: Vec<(&'static str, Make)>,
+    /// The page a click opens, or `None` when the icon handles its own clicks.
+    pub(crate) status_zones: Vec<(Option<&'static str>, Make)>,
     pub(crate) island_items: Vec<Make>,
     pub(crate) clock_badges: Vec<Make>,
     pub(crate) quick_header: Vec<Make>,
@@ -193,8 +194,9 @@ impl Registry {
         self.status_icons.push(Rc::new(make));
     }
 
-    /// An icon right of the status icons, with its own click zone: a click opens `page`.
-    pub fn status_zone(&mut self, page: &'static str, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+    /// An icon between the clock and the status icons, with its own click zone: a
+    /// click opens `page`. With `None`, the icon handles its own clicks.
+    pub fn status_zone(&mut self, page: Option<&'static str>, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
         self.status_zones.push((page, Rc::new(make)));
     }
 
