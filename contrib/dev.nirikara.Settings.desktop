@@ -2,8 +2,8 @@
 Type=Application
 Name=nirikara Settings
 Comment=Configure the nirikara shell
-# GNOME Settings' icon, from gnome-control-center.
-Icon=org.gnome.Settings
+# The shell's icon, from contrib/icons.
+Icon=dev.nirikara.Shell
 Exec=nirikara-settings
 Categories=Settings;DesktopSettings;GTK;
 Keywords=shell;dock;island;wallpaper;

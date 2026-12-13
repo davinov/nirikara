@@ -23,6 +23,11 @@ apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$apps"
 sed "s|^Exec=nirikara-settings|Exec=$bin/nirikara-settings|" "$root/contrib/dev.nirikara.Settings.desktop" > "$apps/dev.nirikara.Settings.desktop"
 echo "Installed the settings app's entry in $apps"
+icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
+for f in scalable/apps/dev.nirikara.Shell.svg symbolic/apps/dev.nirikara.Shell-symbolic.svg; do
+    install -Dm644 "$root/contrib/icons/hicolor/$f" "$icons/$f"
+done
+echo "Installed the icons in $icons"
 
 # Each plugin: its .plugin file, and the library its Module= line names.
 for info in "$root"/plugins/*/*.plugin; do
