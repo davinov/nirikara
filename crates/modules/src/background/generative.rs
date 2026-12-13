@@ -61,14 +61,14 @@ pub fn render(p: &Params, t: f64) -> Vec<f32> {
             // Waves bend the space, so the blobs and the fold look like cloth.
             let wx = x + s * 0.18 * (2.1 * y + 1.3 * (1.7 * x + 0.3 * t).sin() + 0.4 * t).sin();
             let wy = y + s * 0.18 * (1.9 * x + 1.1 * (2.3 * y - 0.25 * t).sin() - 0.35 * t).sin();
-            // The fold: the lower layer starts under a slow wave, with a shadow below its edge.
+            // The fold: the lower layer starts under a slow wave, with a soft edge and a light shadow below it.
             let wave = 0.55 + 0.14 * s * (PI * wx / aspect * 1.5 - 0.6 + 0.2 * t).sin();
             let dy = wy - wave;
-            let m = smoothstep(((dy + 0.01) / 0.04).clamp(0.0, 1.0));
+            let m = smoothstep(((dy + 0.04) / 0.12).clamp(0.0, 1.0));
             let (a, b) = (field(&top, wx, wy), field(&bottom, wx, wy));
             let lab = [0, 1, 2].map(|k| a[k] * (1.0 - m) + b[k] * m);
-            let under = dy.max(0.0) / 0.12;
-            let shade = 1.0 - 0.45 * s.min(1.0) * under * (-under).exp();
+            let under = dy.max(0.0) / 0.18;
+            let shade = 1.0 - 0.25 * s.min(1.0) * under * (-under).exp();
             for v in linear_from_oklab(lab) {
                 out.push(linear_to_srgb(v * shade) as f32);
             }
