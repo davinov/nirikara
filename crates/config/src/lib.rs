@@ -15,6 +15,7 @@ pub struct Config {
     pub notifications: Notifications,
     pub monitor: Monitor,
     pub workspaces: Workspaces,
+    pub dock: Dock,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/nirikara-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -156,6 +157,28 @@ pub struct Workspaces {
 impl Default for Workspaces {
     fn default() -> Self {
         Self { scroll: true }
+    }
+}
+
+/// The dock at the bottom of the screen.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Dock {
+    /// "intellihide": hidden while a window of the screen has the focus (and is under
+    /// it, when niri gives its place); "autohide": hidden until the pointer reaches the
+    /// bottom edge; "never": always shown, windows stay clear of it.
+    pub hide: String,
+    /// Icon size, in pixels.
+    pub icon_size: u32,
+    /// Pinned apps (desktop file ids). Used only without GNOME Shell: with it,
+    /// the dock shares GNOME's favorite apps.
+    pub pinned: Vec<String>,
+}
+
+impl Default for Dock {
+    fn default() -> Self {
+        let pinned = ["org.gnome.Nautilus.desktop", "firefox.desktop", "org.gnome.Console.desktop"];
+        Self { hide: "intellihide".into(), icon_size: 40, pinned: pinned.map(String::from).to_vec() }
     }
 }
 

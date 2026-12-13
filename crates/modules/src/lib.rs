@@ -24,6 +24,7 @@ pub mod power_profiles;
 pub mod sound;
 pub mod tray;
 pub mod workspaces;
+pub mod dock;
 
 use nirikara_core::Module;
 
@@ -54,6 +55,7 @@ pub fn all() -> Vec<Module> {
         lock::MODULE,
         polkit::MODULE,
         workspaces::MODULE,
+        dock::MODULE,
         tray::MODULE,
         background::MODULE,
         glow::MODULE,

@@ -176,6 +176,8 @@ pub enum Side {
     Left,
     /// The top-right corner: touches the top and right edges.
     TopRight,
+    /// The bottom edge, centered (the dock).
+    Bottom,
 }
 
 impl Side {
@@ -185,6 +187,7 @@ impl Side {
             Side::Top => Edge::Top,
             Side::Left => Edge::Left,
             Side::TopRight => Edge::Right,
+            Side::Bottom => Edge::Bottom,
         }
     }
 
@@ -193,6 +196,7 @@ impl Side {
             Side::Top => "top",
             Side::Left => "left",
             Side::TopRight => "top-right",
+            Side::Bottom => "bottom",
         }
     }
 }
@@ -205,12 +209,13 @@ pub fn with_ears(glass: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
     let end = ear(side, "ear-end");
     // (column, row) of the glass pane and the ear after it.
     let ((pc, pr), (ec, er)) = match side {
-        Side::Top => ((1, 0), (2, 0)),
+        Side::Top | Side::Bottom => ((1, 0), (2, 0)),
         Side::Left => ((0, 1), (0, 2)),
         Side::TopRight => ((1, 0), (1, 1)),
     };
     match side {
         Side::Top => [&start, &end].iter().for_each(|e| e.set_valign(gtk::Align::Start)),
+        Side::Bottom => [&start, &end].iter().for_each(|e| e.set_valign(gtk::Align::End)),
         Side::Left => [&start, &end].iter().for_each(|e| e.set_halign(gtk::Align::Start)),
         Side::TopRight => {
             start.set_valign(gtk::Align::Start);
@@ -227,13 +232,15 @@ pub fn with_ears(glass: &impl IsA<gtk::Widget>, side: Side) -> gtk::Widget {
 const EAR: usize = 16;
 
 /// Each ear's cut circle: its center, at a corner of the ear (0 or 16 on each axis).
-const EAR_CIRCLES: [(Side, &str, (f64, f64)); 6] = [
+const EAR_CIRCLES: [(Side, &str, (f64, f64)); 8] = [
     (Side::Top, "ear-start", (0.0, 16.0)),
     (Side::Top, "ear-end", (16.0, 16.0)),
     (Side::TopRight, "ear-start", (0.0, 16.0)),
     (Side::TopRight, "ear-end", (0.0, 16.0)),
     (Side::Left, "ear-start", (16.0, 0.0)),
     (Side::Left, "ear-end", (16.0, 16.0)),
+    (Side::Bottom, "ear-start", (0.0, 0.0)),
+    (Side::Bottom, "ear-end", (16.0, 0.0)),
 ];
 
 /// An ear: one row per pixel. A blur region is only a rounded rectangle, so each
@@ -288,5 +295,8 @@ mod tests {
         // The top island's left ear: nearly full at the screen edge, empty at the glass.
         assert!(css.contains(".ears-top.attached-top > .ear-start > box > .row0 { min-height: 1px; min-width: 12px; }"));
         assert!(css.contains(".ears-top.attached-top > .ear-start > box > .row15 { min-height: 1px; min-width: 0px; }"));
+        // The dock's: the same curve, upside down.
+        assert!(css.contains(".ears-bottom.attached-bottom > .ear-start > box > .row15 { min-height: 1px; min-width: 12px; }"));
+        assert!(css.contains(".ears-bottom.attached-bottom > .ear-start > box > .row0 { min-height: 1px; min-width: 0px; }"));
     }
 }

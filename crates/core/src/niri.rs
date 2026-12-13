@@ -3,7 +3,7 @@
 use crate::Observable;
 use gtk::glib;
 use niri_ipc::state::{EventStreamState, EventStreamStatePart};
-use niri_ipc::{Action, Request, Workspace, socket::Socket};
+use niri_ipc::{Action, Request, Window, Workspace, socket::Socket};
 use std::rc::Rc;
 
 pub use niri_ipc::{Action as NiriAction, WorkspaceReferenceArg};
@@ -13,6 +13,41 @@ pub struct NiriState {
     /// Sorted by output, then index.
     pub workspaces: Vec<Workspace>,
     pub focused_output: Option<String>,
+    /// Sorted by id.
+    pub windows: Vec<Win>,
+    pub overview: bool,
+}
+
+/// A window, with what the shell uses of it.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Win {
+    pub id: u64,
+    pub app_id: Option<String>,
+    pub title: Option<String>,
+    pub workspace_id: Option<u64>,
+    pub is_focused: bool,
+    pub is_floating: bool,
+    /// Its tile's place in the workspace's view, and size (logical pixels).
+    pub pos: Option<(f64, f64)>,
+    pub size: (f64, f64),
+    /// When it was last focused (seconds, nanoseconds), for "most recent first".
+    pub focused_at: Option<(u64, u32)>,
+}
+
+impl From<&Window> for Win {
+    fn from(w: &Window) -> Self {
+        Win {
+            id: w.id,
+            app_id: w.app_id.clone(),
+            title: w.title.clone(),
+            workspace_id: w.workspace_id,
+            is_focused: w.is_focused,
+            is_floating: w.is_floating,
+            pos: w.layout.tile_pos_in_workspace_view,
+            size: w.layout.tile_size,
+            focused_at: w.focus_timestamp.map(|t| (t.secs, t.nanos)),
+        }
+    }
 }
 
 pub struct Niri {
@@ -42,7 +77,10 @@ impl Niri {
                 let mut workspaces: Vec<Workspace> = es.workspaces.workspaces.values().cloned().collect();
                 workspaces.sort_by(|a, b| a.output.cmp(&b.output).then(a.idx.cmp(&b.idx)));
                 let focused_output = workspaces.iter().find(|w| w.is_focused).and_then(|w| w.output.clone());
-                if tx.send_blocking(NiriState { workspaces, focused_output }).is_err() {
+                let mut windows: Vec<Win> = es.windows.windows.values().map(Win::from).collect();
+                windows.sort_by_key(|w| w.id);
+                let state = NiriState { workspaces, focused_output, windows, overview: es.overview.is_open };
+                if tx.send_blocking(state).is_err() {
                     break;
                 }
             }

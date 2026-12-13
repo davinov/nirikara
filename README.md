@@ -12,6 +12,14 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **Left wing**: workspaces of this monitor, as a vertical glass pane on the left edge, like niri's vertical list.
   Click a dot to go there, or scroll over the pane (Settings > Workspaces can turn scrolling off).
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
+- **Dock**: pinned and running apps at the bottom edge, with a dot per window. A click
+  opens the app or goes to its next window. Right-click for its windows, New Window and
+  the app's own actions, pin or unpin, and Quit. Drag an icon to move a pin, or drop a
+  running app among the pins to pin it there. With GNOME Shell installed, the pins are
+  GNOME's favorite apps. By default it hides while a window of that screen has the focus,
+  and shows on an empty workspace, in the overview, or when the pointer reaches the
+  bottom edge (Settings > Dock: Smart, Always or Never, and the icon size). niri 26.04 gives no
+  place for tiled windows; with a newer niri, the focused window must also be under it.
 - **Floating or attached**: the glass panes float near the screen edges, or touch them
   ("Attached to Screen Edges" in the settings); the tray then sits in the top-right
   corner. The switch animates. Attached glass panes curve into the edge. The blur
@@ -105,7 +113,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 |---|---|
 | `crates/config` | The TOML config, shared by the shell and the settings app |
 | `crates/core` | The framework: the island, quick settings and wings hosts, the module API, niri and dark style, shared widgets |
-| `crates/modules` | The features, one folder each: `network/`, `bluetooth/`, `sound/`, `battery/`, `brightness/`, `power_profiles/`, `dark_style/`, `notifications/`, `launcher/`, `clipboard/`, `power/`, `workspaces/`, `tray/`, `background/`, `capture/`, `monitor/` |
+| `crates/modules` | The features, one folder each: `network/`, `bluetooth/`, `sound/`, `battery/`, `brightness/`, `power_profiles/`, `dark_style/`, `notifications/`, `launcher/`, `clipboard/`, `power/`, `workspaces/`, `dock/`, `tray/`, `background/`, `capture/`, `monitor/` |
 | `crates/shell` | The shell binary: starts the modules |
 | `crates/settings` | The settings app |
 | `crates/gallery` | The gallery: each component on fake data, for design work |

@@ -109,6 +109,13 @@ Order: the gallery first, because it makes the other three easier to build.
     recording, a red timer shows in the island. `gst-launch-1.0` records (no GStreamer
     bindings); SIGINT stops it, so the file always ends cleanly, even when the shell dies.
     Not tested: the portal's picker (it needs a click).
+17. **Dock** — a module, as a wing on the bottom edge (`Side::Bottom`), so it gets the
+    glass, attached mode and slides. **Done.** Pinned apps (GNOME's `favorite-apps`
+    with GNOME Shell, `[dock] pinned` without), then running apps, matched to desktop
+    files by app id, StartupWMClass or the id's last part. Hide modes: while a window has
+    the focus (and is under it, when niri gives its place: floating windows on 26.04,
+    tiled ones too after it), always, never (it then reserves its space). An 8 px strip on the bottom edge, under the dock, shows a hidden dock. A
+    hidden dock waits just past the edge, still mapped, and slides once per change.
 
 ### Done since (not planned as milestones)
 

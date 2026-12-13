@@ -20,6 +20,8 @@ fn edges(side: Side) -> &'static [Edge] {
         // Anchored to the left edge only: layer shell centers it vertically.
         Side::Left => &[Edge::Left],
         Side::TopRight => &[Edge::Top, Edge::Right],
+        // Anchored to the bottom only: centered horizontally.
+        Side::Bottom => &[Edge::Bottom],
     }
 }
 

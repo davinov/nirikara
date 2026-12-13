@@ -21,6 +21,7 @@ fn align(side: Side) -> (gtk::Align, gtk::Align) {
         Side::Top => (gtk::Align::Center, gtk::Align::Start),
         Side::Left => (gtk::Align::Start, gtk::Align::Center),
         Side::TopRight => (gtk::Align::End, gtk::Align::Start),
+        Side::Bottom => (gtk::Align::Center, gtk::Align::End),
     }
 }
 
@@ -30,6 +31,7 @@ fn set_margins(pane: &gtk::Widget, side: Side, attached: bool) {
     match side {
         Side::Top => pane.set_margin_top(top),
         Side::Left => pane.set_margin_start(left),
+        Side::Bottom => pane.set_margin_bottom(left),
         Side::TopRight => {
             pane.set_margin_top(top);
             pane.set_margin_end(right);

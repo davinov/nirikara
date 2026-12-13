@@ -89,12 +89,17 @@ fn workspaces(count: u8) -> NiriState {
         is_focused: idx == 1,
         active_window_id: None,
     };
-    NiriState { workspaces: (1..=count).map(ws).collect(), focused_output: None }
+    NiriState { workspaces: (1..=count).map(ws).collect(), ..Default::default() }
 }
 
 fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
     shell.niri.state.set(workspaces(4));
     let niri = shell.niri.state.clone();
-    let row = spin("Workspaces", 0.0, 9.0, 1.0, 4.0, move |v| niri.update(workspaces(v as u8)));
+    // Only the workspaces: other modules fake the rest of the state (the dock's windows).
+    let row = spin("Workspaces", 0.0, 9.0, 1.0, 4.0, move |v| {
+        let mut s = niri.get();
+        s.workspaces = workspaces(v as u8).workspaces;
+        niri.update(s);
+    });
     reg.gallery_row("shell", "Wings", &row);
 }

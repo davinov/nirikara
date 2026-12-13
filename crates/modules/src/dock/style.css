@@ -1,0 +1,33 @@
+/* The icons fill the dock edge to edge: their hover shape is the dock's own corner. */
+.wing.dock {
+  padding: 0;
+}
+.wing.dock button.dock-item {
+  padding: 8px 10px 4px;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 16px;
+}
+.dock .dots {
+  min-height: 4px;
+}
+.dock .dot {
+  min-width: 4px;
+  min-height: 4px;
+  border-radius: 99px;
+  background: alpha(currentColor, 0.55);
+}
+.dock .focused .dot {
+  background: var(--accent-color);
+}
+/* The app name above an icon, like GNOME's dash. */
+/* A pill for a 26px label. A larger radius would make GTK grow the box to fit it. */
+popover.dock-label > contents {
+  padding: 4px 10px;
+  border-radius: 13px;
+}
+/* The strip at the bottom edge that shows a hidden dock. Not fully transparent:
+   a fully transparent surface gets no pointer events. */
+.dock-edge {
+  background: rgba(0, 0, 0, 0.01);
+}
