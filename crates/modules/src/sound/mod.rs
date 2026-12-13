@@ -3,6 +3,7 @@
 
 mod devices;
 mod gallery;
+pub mod levels;
 mod page;
 mod service;
 

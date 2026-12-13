@@ -1,11 +1,13 @@
-//! Bass, mid and high levels of what the speakers play, for the island's bars.
-//! `parec` records the default output's monitor: 8 kHz mono floats, read in
-//! chunks of about 33 ms. Nothing is stored; only three levels come out.
+//! Bass, mid and high levels of what the speakers play, for the media bars and
+//! the sound glow. `parec` records the default output's monitor: 8 kHz mono
+//! floats, read in chunks of about 33 ms. Nothing is stored; only three levels
+//! come out. One recorder for the whole shell, running while someone wants it.
 
 use gtk::glib;
 use gtk::prelude::*;
 use niri_shell_core::{Observable, cmd};
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::f32::consts::TAU;
 use std::rc::Rc;
 
@@ -51,15 +53,42 @@ pub struct Levels {
     pub bands: Rc<Observable<[f32; 3]>>,
     proc: RefCell<Option<gtk::gio::Subprocess>>,
     timer: RefCell<Option<glib::SourceId>>,
+    wanted: RefCell<HashSet<&'static str>>,
+}
+
+thread_local! {
+    static SHARED: Rc<Levels> = Rc::new(Levels {
+        bands: Observable::new([0.0; 3]),
+        proc: RefCell::new(None),
+        timer: RefCell::new(None),
+        wanted: RefCell::new(HashSet::new()),
+    });
+}
+
+/// The shell's one level meter.
+pub fn shared() -> Rc<Levels> {
+    SHARED.with(Rc::clone)
 }
 
 impl Levels {
-    pub fn new() -> Rc<Self> {
-        Rc::new(Self { bands: Observable::new([0.0; 3]), proc: RefCell::new(None), timer: RefCell::new(None) })
+    /// `who` ("media", "glow") wants the levels, or not anymore. The recorder
+    /// runs while anyone wants them.
+    pub fn want(self: &Rc<Self>, who: &'static str, on: bool) {
+        let mut wanted = self.wanted.borrow_mut();
+        match on {
+            true => wanted.insert(who),
+            false => wanted.remove(who),
+        };
+        let any = !wanted.is_empty();
+        drop(wanted);
+        match any {
+            true => self.start(),
+            false => self.stop(),
+        }
     }
 
     /// Starts reading the levels, if not already running.
-    pub fn start(self: &Rc<Self>) {
+    fn start(self: &Rc<Self>) {
         if self.proc.borrow().is_some() || self.timer.borrow().is_some() {
             return;
         }
@@ -107,7 +136,7 @@ impl Levels {
         self.timer.replace(Some(id));
     }
 
-    pub fn stop(&self) {
+    fn stop(&self) {
         if let Some(p) = self.proc.take() {
             p.force_exit();
         }

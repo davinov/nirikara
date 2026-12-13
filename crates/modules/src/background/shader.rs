@@ -4,43 +4,13 @@ use super::generative::{self, Params};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::RefCell;
-use std::ffi::{CString, c_char, c_void};
 use std::rc::Rc;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 /// The motion is slow: 30 frames a second look smooth and save power.
 const FRAME: Duration = Duration::from_millis(33);
 
-const VERTEX: &str = "#version 330 core
-void main() {
-    // One triangle that covers the whole area.
-    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}";
 const FRAGMENT: &str = concat!("#version 330 core\n", include_str!("generative.frag"));
-
-/// GTK draws with EGL on Wayland, so EGL gives the GL functions. Loaded once.
-fn load_gl() -> bool {
-    static LOADED: OnceLock<bool> = OnceLock::new();
-    *LOADED.get_or_init(|| {
-        type GetProc = unsafe extern "C" fn(*const c_char) -> *const c_void;
-        // SAFETY: libEGL is a plain C library; it stays loaded for the whole process.
-        let Some(get) = (unsafe { libloading::Library::new("libEGL.so.1") })
-            .ok()
-            .map(|lib| &*Box::leak(Box::new(lib)))
-            .and_then(|lib| unsafe { lib.get::<GetProc>(b"eglGetProcAddress\0") }.ok().map(|f| *f))
-        else {
-            return false;
-        };
-        gl::load_with(|name| {
-            let name = CString::new(name).expect("GL names have no NUL");
-            // SAFETY: eglGetProcAddress takes any name and returns null when unknown.
-            unsafe { get(name.as_ptr()) }
-        });
-        true
-    })
-}
 
 struct Program {
     id: u32,
@@ -54,27 +24,8 @@ impl Program {
     /// SAFETY (all methods): the area's GL context is current.
     unsafe fn new() -> Result<Self, String> {
         unsafe {
-            let vs = compile(gl::VERTEX_SHADER, VERTEX)?;
-            let fs = compile(gl::FRAGMENT_SHADER, FRAGMENT)?;
-            let id = gl::CreateProgram();
-            gl::AttachShader(id, vs);
-            gl::AttachShader(id, fs);
-            gl::LinkProgram(id);
-            gl::DeleteShader(vs);
-            gl::DeleteShader(fs);
-            let mut ok = 0;
-            gl::GetProgramiv(id, gl::LINK_STATUS, &mut ok);
-            if ok == 0 {
-                gl::DeleteProgram(id);
-                return Err("cannot link the shader".into());
-            }
-            let uniforms = UNIFORMS.map(|n| {
-                let n = CString::new(n).expect("no NUL");
-                gl::GetUniformLocation(id, n.as_ptr())
-            });
-            // The core profile needs a vertex array, even an empty one.
-            let mut vao = 0;
-            gl::GenVertexArrays(1, &mut vao);
+            let (id, vao) = crate::gl::program(FRAGMENT)?;
+            let uniforms = crate::gl::uniforms(id, UNIFORMS);
             Ok(Self { id, vao, uniforms })
         }
     }
@@ -107,24 +58,6 @@ impl Program {
     }
 }
 
-unsafe fn compile(kind: u32, source: &str) -> Result<u32, String> {
-    unsafe {
-        let s = gl::CreateShader(kind);
-        let src = CString::new(source).expect("no NUL");
-        gl::ShaderSource(s, 1, &src.as_ptr(), std::ptr::null());
-        gl::CompileShader(s);
-        let mut ok = 0;
-        gl::GetShaderiv(s, gl::COMPILE_STATUS, &mut ok);
-        if ok != 0 {
-            return Ok(s);
-        }
-        let (mut log, mut len) = (vec![0u8; 4096], 0);
-        gl::GetShaderInfoLog(s, log.len() as i32, &mut len, log.as_mut_ptr().cast());
-        gl::DeleteShader(s);
-        Err(String::from_utf8_lossy(&log[..len.max(0) as usize]).into_owned())
-    }
-}
-
 /// The area draws `params` while it holds some, and moves while their speed is above 0.
 /// Without GL it hides itself, and the background color shows.
 pub fn area(params: Rc<RefCell<Option<Params>>>) -> gtk::GLArea {
@@ -137,7 +70,7 @@ pub fn area(params: Rc<RefCell<Option<Params>>>) -> gtk::GLArea {
         a.make_current();
         let result = match a.error() {
             Some(e) => Err(e.to_string()),
-            None if !load_gl() => Err("cannot load libEGL".into()),
+            None if !crate::gl::load() => Err("cannot load libEGL".into()),
             // SAFETY: the context was just made current.
             None => unsafe { Program::new() },
         };

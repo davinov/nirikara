@@ -2,7 +2,6 @@
 //! and bars show at the start of the island. The bars follow the bass, mids
 //! and highs of the sound. A click opens the media page.
 
-mod levels;
 mod page;
 mod service;
 
@@ -22,13 +21,10 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     if niri_shell_core::is_fake() {
         gallery(&media, reg);
     }
-    // One recorder for every screen, running only while something plays.
-    let levels = levels::Levels::new();
+    // The bars want the levels only while something plays.
+    let levels = crate::sound::levels::shared();
     let (m, l) = (media.clone(), levels.clone());
-    let follow = Rc::new(move || match m.shown().is_some_and(|p| p.playing) {
-        true => l.start(),
-        false => l.stop(),
-    });
+    let follow = Rc::new(move || l.want("media", m.shown().is_some_and(|p| p.playing)));
     let f = follow.clone();
     media.players.subscribe(move |_| f());
     media.current.subscribe(move |_| follow());
@@ -72,7 +68,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
 }
 
 /// Three bars, redrawn on each new level: bass, mids, highs.
-fn bars(levels: &Rc<levels::Levels>) -> gtk::DrawingArea {
+fn bars(levels: &Rc<crate::sound::levels::Levels>) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::builder().content_width(10).content_height(14).valign(gtk::Align::Center).build();
     let bands = levels.bands.clone();
     area.set_draw_func(move |area, cr, _, h| {

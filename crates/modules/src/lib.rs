@@ -8,6 +8,7 @@ pub mod bluetooth;
 pub mod brightness;
 pub mod clipboard;
 pub mod dark_style;
+mod gl;
 pub mod launcher;
 pub mod lock;
 pub mod media;
