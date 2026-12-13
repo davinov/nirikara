@@ -44,9 +44,38 @@ fn search_paths() -> Vec<std::path::PathBuf> {
     let mut paths: Vec<_> = std::env::var("NIRIKARA_PLUGINS")
         .map(|v| std::env::split_paths(&v).collect())
         .unwrap_or_default();
+    if cfg!(debug_assertions) {
+        paths.extend(dev_plugins());
+    }
     paths.push(glib::user_data_dir().join("nirikara/plugins"));
     paths.push("/usr/lib/nirikara/plugins".into());
     paths
+}
+
+/// Debug builds (`cargo run`): the repository's plugins, built next to the binary,
+/// so they win over older installed copies. libpeas wants the `.plugin` file and
+/// the library in one folder, so this links both into `<target>/dev-plugins/<name>/`.
+fn dev_plugins() -> Option<std::path::PathBuf> {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)?;
+    let bin = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let out = bin.join("dev-plugins");
+    for entry in std::fs::read_dir(repo.join("plugins")).ok()?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let (info, lib) = (entry.path().join(format!("{name}.plugin")), bin.join(format!("lib{name}.so")));
+        if !info.exists() || !lib.exists() {
+            continue;
+        }
+        let dir = out.join(&name);
+        let _ = std::fs::create_dir_all(&dir);
+        for (from, to) in [(info, format!("{name}.plugin")), (lib, format!("lib{name}.so"))] {
+            let link = dir.join(to);
+            let _ = std::fs::remove_file(&link);
+            if let Err(e) = std::os::unix::fs::symlink(&from, &link) {
+                eprintln!("plugins: cannot link {}: {e}", link.display());
+            }
+        }
+    }
+    Some(out)
 }
 
 fn engine() -> *mut c_void {
