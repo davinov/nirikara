@@ -306,7 +306,10 @@ pub mod launch {
     pub fn command(argv: &[&str]) {
         let argv: Vec<std::path::PathBuf> = argv.iter().map(Into::into).collect();
         let argv: Vec<&std::path::Path> = argv.iter().map(|p| p.as_path()).collect();
-        match glib::spawn_async(None::<&str>, &argv, &[] as &[&std::path::Path], glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD, None) {
+        // The shell's environment: an empty list would start it with none at all.
+        let env = glib::environ();
+        let env: Vec<&std::path::Path> = env.iter().map(std::path::Path::new).collect();
+        match glib::spawn_async(None::<&str>, &argv, &env, glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD, None) {
             Ok(pid) => {
                 glib::child_watch_add_local(pid, |_, _| {}); // reaps it
                 to_scope(pid.0, &argv[0].to_string_lossy());
