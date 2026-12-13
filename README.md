@@ -186,17 +186,19 @@ cargo run -p nirikara-gallery
 ## Install
 
 ```sh
-cargo install --path crates/shell --root ~/.local
-cargo install --path crates/settings --root ~/.local
-cargo install --path crates/lock --root ~/.local
-sudo cp contrib/pam.d/nirikara-lock /etc/pam.d/   # optional: else PAM's "login" service
-sudo cp contrib/pam.d/nirikara-lock-fingerprint /etc/pam.d/   # optional: fingerprint beside the password
-cp contrib/niri.kdl ~/.config/niri/nirikara.kdl   # then include it from config.kdl
-# Settings > Keyboard writes your shortcuts to nirikara-binds.kdl: include that too.
-cp contrib/nirikara.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now nirikara   # starts with niri from now on
+scripts/install.sh
 ```
+
+It builds nirikara and installs it for your user: the binaries in `~/.local/bin`, the
+plugins in `~/.local/share/nirikara/plugins/`, the niri rules in
+`~/.config/niri/nirikara.kdl`, and a systemd unit (kept if you already have one).
+Run it again to update: it restarts the shell if it runs. It never uses sudo. At the
+end it prints what is left, for example:
+
+- the two include lines for `~/.config/niri/config.kdl` (`nirikara.kdl` for the rules,
+  `nirikara-binds.kdl` for the shortcuts that Settings > Keyboard writes);
+- `systemctl --user enable --now nirikara`, to start it with niri;
+- the optional PAM files for the lock screen, copied with sudo.
 
 ## If the lock screen crashes
 

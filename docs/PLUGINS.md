@@ -11,7 +11,8 @@ Each plugin is a folder with a `.plugin` file and its library. The shell looks i
 2. `~/.local/share/nirikara/plugins/`;
 3. `/usr/lib/nirikara/plugins/`.
 
-For example, the System Updates plugin of this repository:
+`scripts/install.sh` installs the plugins of this repository there. By hand, for
+example the System Updates plugin:
 
 ```sh
 cargo build --release -p nirikara-plugin-updates
