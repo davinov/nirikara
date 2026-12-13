@@ -352,7 +352,7 @@ impl Island {
                 false => s.catcher.remove_css_class("modal"),
             }
         }
-        s.catcher.set_visible(modal || self.interactive(&page));
+        set_catcher(&s.catcher, modal || self.interactive(&page));
     }
 
     /// Opens a quick settings sub-page (`"main"` goes back).
@@ -433,4 +433,33 @@ impl Island {
             self.collapse();
         }
     }
+}
+
+/// Shows or hides the click catcher with a fade (style.css), so its faint shade
+/// does not change the screen's light at once. While it fades out, clicks go
+/// through it to the windows.
+fn set_catcher(catcher: &gtk::Window, show: bool) {
+    if show {
+        catcher.remove_css_class("leaving");
+        catcher.set_visible(true);
+        if let Some(surface) = catcher.surface() {
+            surface.set_input_region(None); // the whole window
+        }
+        return;
+    }
+    if !catcher.is_visible() || catcher.has_css_class("leaving") {
+        return;
+    }
+    catcher.add_css_class("leaving");
+    if let Some(surface) = catcher.surface() {
+        surface.set_input_region(Some(&gtk::cairo::Region::create()));
+    }
+    let c = catcher.downgrade();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
+        // Shown again meanwhile: "leaving" is gone, keep it.
+        if let Some(c) = c.upgrade().filter(|c| c.has_css_class("leaving")) {
+            c.set_visible(false);
+            c.remove_css_class("leaving");
+        }
+    });
 }

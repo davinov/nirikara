@@ -180,9 +180,15 @@ window.shell {
   border-radius: 10px;
 }
 
-/* Not fully transparent: a fully transparent surface gets no clicks. */
+/* Not fully transparent: a fully transparent surface gets no clicks. It fades in
+   and out (see set_catcher), so its faint shade never changes the light at once. */
 window.shell.catcher {
   background: rgba(0, 0, 0, 0.01);
+  animation: intro-fade 200ms ease-out;
+  transition: opacity 200ms ease-in;
+}
+window.shell.catcher.leaving {
+  opacity: 0;
 }
 /* A modal page shows: the screens behind it are dimmed (and blurred by niri). */
 window.shell.catcher.modal {
