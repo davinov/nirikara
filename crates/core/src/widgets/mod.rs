@@ -1,5 +1,6 @@
 //! Small widgets shared by several pages.
 
+pub mod fit;
 pub mod slider;
 pub mod tile;
 

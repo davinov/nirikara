@@ -8,6 +8,7 @@ mod idle;
 mod osd;
 mod quick_settings;
 
+use crate::widgets::fit::Fit;
 use crate::layer;
 use crate::module::Ctx;
 use crate::shell::Shell;
@@ -192,7 +193,7 @@ impl Island {
             .build();
 
         let popup = gtk::Box::builder().width_request(380).css_classes(["island-page", "panel"]).build();
-        stack.add_named(&popup, Some(POPUP));
+        stack.add_named(&Fit::new(&popup), Some(POPUP));
         // Volume and brightness show in their own glass pane under the island,
         // so the island keeps its content (and the pointer its target).
         let osd = osd::Osd::new();
@@ -249,13 +250,13 @@ impl Island {
         scope.run(|| {
             let ctx = Ctx { shell: shell.clone(), island: self.me.clone(), connector: self.connector.clone() };
             let quick = quick_settings::build(&ctx);
-            self.stack.add_named(&idle::build(&ctx), Some(IDLE));
-            self.stack.add_named(&quick, Some(QUICK_SETTINGS));
+            self.stack.add_named(&Fit::new(&idle::build(&ctx)), Some(IDLE));
+            self.stack.add_named(&Fit::new(&quick), Some(QUICK_SETTINGS));
             self.quick.replace(quick);
             let mut pages = HashMap::new();
             for def in &shell.registry().pages {
                 let page = (def.make)(&ctx);
-                self.stack.add_named(&page.widget, Some(def.name));
+                self.stack.add_named(&Fit::new(&page.widget), Some(def.name));
                 let p = ModulePage {
                     interactive: def.interactive,
                     modal: def.modal,

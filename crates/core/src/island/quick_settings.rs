@@ -1,6 +1,7 @@
 //! Quick settings: a header, sliders and toggle tiles, all from the
 //! modules, with the modules' sub-pages (Wi-Fi, Bluetooth…) beside it.
 
+use crate::widgets::fit::Fit;
 use crate::module::Ctx;
 use gtk::prelude::*;
 use std::rc::Rc;
@@ -48,9 +49,9 @@ pub fn build(ctx: &Ctx) -> gtk::Stack {
     }
     page.append(&grid);
 
-    root.add_named(&page, Some("main"));
+    root.add_named(&Fit::new(&page), Some("main"));
     for (name, make) in &reg.quick_pages {
-        root.add_named(&make(ctx), Some(name));
+        root.add_named(&Fit::new(&make(ctx)), Some(name));
     }
     root
 }
