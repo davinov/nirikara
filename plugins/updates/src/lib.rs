@@ -1,14 +1,23 @@
 //! A niri-gtk-shell plugin: an island icon with the number of pending updates,
 //! from `checkupdates` (pacman-contrib). Hidden when the system is up to date.
-//! Built as `libupdates.so`; install it next to `updates.plugin` (see the README).
+//! Built as `libupdates.so`; install it next to `updates.plugin` (see docs/PLUGINS.md).
+//! In the gallery it runs nothing: a knob sets the count.
 
 use gtk::glib::{self, subclass::prelude::*};
 use gtk::{gio, prelude::*};
-use niri_gtk_shell_plugin::{Extension, Point, implement};
+use adw::prelude::*;
+use niri_gtk_shell_plugin::{Extension, Point, implement, is_gallery};
 use std::ffi::c_void;
 
 /// How often to check, in seconds.
 const EVERY: u32 = 3600;
+/// The gallery's starting count.
+const GALLERY_COUNT: u32 = 3;
+
+thread_local! {
+    /// The live icon object, for the gallery's knob.
+    static ICON: glib::WeakRef<UpdatesIcon> = glib::WeakRef::new();
+}
 
 mod imp {
     use super::*;
@@ -35,6 +44,11 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
+            ICON.with(|i| i.set(Some(&*obj)));
+            if is_gallery() {
+                obj.set_count(GALLERY_COUNT);
+                return;
+            }
             obj.check();
             let weak = obj.downgrade();
             let id = glib::timeout_add_seconds_local(EVERY, move || {
@@ -100,11 +114,50 @@ impl Extension for UpdatesIcon {
     }
 }
 
+mod knobs_imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct UpdatesKnobs;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for UpdatesKnobs {
+        const NAME: &'static str = "NiriShellUpdatesKnobs";
+        type Type = super::UpdatesKnobs;
+    }
+
+    impl ObjectImpl for UpdatesKnobs {}
+}
+
+glib::wrapper! {
+    /// Gallery only: sets the fake count.
+    pub struct UpdatesKnobs(ObjectSubclass<knobs_imp::UpdatesKnobs>);
+}
+
+impl Extension for UpdatesKnobs {
+    fn create(&self) -> gtk::Widget {
+        let section = adw::ExpanderRow::builder().title("System Updates").subtitle("Plugin").build();
+        let count = adw::SpinRow::with_range(0.0, 500.0, 1.0);
+        count.set_title("Pending Updates");
+        count.set_value(GALLERY_COUNT.into());
+        count.connect_value_notify(|r| {
+            if let Some(icon) = ICON.with(|i| i.upgrade()) {
+                icon.set_count(r.value() as u32);
+            }
+        });
+        section.add_row(&count);
+        section.upcast()
+    }
+}
+
 /// libpeas calls it when it loads the plugin.
 ///
 /// # Safety
 /// Called by libpeas only, with its PeasObjectModule.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn peas_register_types(module: *mut c_void) {
-    unsafe { implement::<UpdatesIcon>(module, Point::StatusIcon) };
+    unsafe {
+        implement::<UpdatesIcon>(module, Point::StatusIcon);
+        implement::<UpdatesKnobs>(module, Point::GalleryKnobs);
+    }
 }

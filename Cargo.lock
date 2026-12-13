@@ -886,6 +886,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "niri-gtk-shell-lock",
+ "niri-gtk-shell-plugin",
  "niri-gtk-shell-settings",
  "niri-shell-core",
  "niri-shell-modules",
@@ -917,6 +918,7 @@ name = "niri-gtk-shell-plugin-kdeconnect"
 version = "0.1.0"
 dependencies = [
  "gtk4",
+ "libadwaita",
  "niri-gtk-shell-plugin",
 ]
 
@@ -925,6 +927,7 @@ name = "niri-gtk-shell-plugin-updates"
 version = "0.1.0"
 dependencies = [
  "gtk4",
+ "libadwaita",
  "niri-gtk-shell-plugin",
 ]
 

@@ -74,6 +74,7 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 |---|---|
 | `NiriShellStatusIcon` | In the island, next to the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. |
 | `NiriShellQuickTile` | In quick settings, with the other tiles. |
+| `NiriShellGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
 
 `create` is called once per screen, so keep the state in the object, and let
 each widget follow it (bind its properties).
@@ -163,12 +164,21 @@ peas_register_types (PeasObjectModule *module)
 }
 ```
 
+## The gallery
+
+The gallery loads plugins too, so you can see them in every state. There, a
+plugin must not touch the system: `niri_gtk_shell_plugin::is_gallery()` is
+true (from C: the `NIRI_GTK_SHELL_GALLERY` environment variable is set). Show
+fake data instead of starting your service, and add a `NiriShellGalleryKnobs`
+extension whose rows change that data. Both plugins of this repository do it.
+
 ## Rules
 
 - A plugin runs inside the shell. Never block the main thread: use async I/O,
   `gio::Subprocess`, or a thread. If a plugin blocks, the island freezes; if it
   crashes, the shell restarts.
 - GObject type names are global: prefix yours with the plugin's name.
+- In the gallery, run no service (see above).
 - Follow the shell's look: symbolic icons, and the same spacing as the other
   icons and tiles.
 

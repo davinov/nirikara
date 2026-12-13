@@ -109,6 +109,9 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
     }
     for point in Point::ALL {
         let Some(t) = point.type_() else { continue };
+        if point == Point::GalleryKnobs && !api::is_gallery() {
+            continue;
+        }
         // SAFETY: the engine returns a new object (transfer full) or NULL.
         let obj: Option<glib::Object> = unsafe {
             if peas_engine_provides_extension(engine, ptr, t.into_glib()) == 0 {
@@ -118,10 +121,19 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
             (!o.is_null()).then(|| from_glib_full(o))
         };
         let Some(obj) = obj else { continue };
+        if point == Point::GalleryKnobs {
+            if let Some(row) = api::create(point, &obj) {
+                reg.gallery_row("hardware", "", &row);
+            }
+            // Kept while the module runs, like the other objects.
+            niri_shell_core::on_drop(move || drop(obj));
+            continue;
+        }
         let make = move |_: &niri_shell_core::Ctx| api::create(point, &obj).unwrap_or_else(|| gtk::Box::default().into());
         match point {
             Point::StatusIcon => reg.status_icon(make),
             Point::QuickTile => reg.quick_tile(make),
+            Point::GalleryKnobs => unreachable!(),
         }
     }
 }

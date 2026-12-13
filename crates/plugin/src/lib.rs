@@ -11,6 +11,11 @@
 //! returns a new widget, transfer full; it is called once per screen):
 //! - `NiriShellStatusIcon`: an icon in the island, next to the others.
 //! - `NiriShellQuickTile`: a tile in quick settings.
+//! - `NiriShellGalleryKnobs`: rows for the gallery's Hardware tab, which set the
+//!   plugin's fake state. Created once, and only in the gallery.
+//!
+//! In the gallery ([`is_gallery`]), a plugin must not touch the system: it shows
+//! fake data instead of running its service.
 //!
 //! The shell registers the interfaces ([`register`]); a plugin finds them by name.
 
@@ -24,20 +29,30 @@ pub const API: u32 = 1;
 /// The `.plugin` key that holds the API version (`X-Niri-Shell-API`).
 pub const API_KEY: &str = "Niri-Shell-API";
 
+/// Set by the gallery before it loads plugins.
+pub const GALLERY_ENV: &str = "NIRI_GTK_SHELL_GALLERY";
+
+/// True in the gallery: show fake data, and run no service.
+pub fn is_gallery() -> bool {
+    std::env::var_os(GALLERY_ENV).is_some()
+}
+
 /// The extension points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Point {
     StatusIcon,
     QuickTile,
+    GalleryKnobs,
 }
 
 impl Point {
-    pub const ALL: [Point; 2] = [Point::StatusIcon, Point::QuickTile];
+    pub const ALL: [Point; 3] = [Point::StatusIcon, Point::QuickTile, Point::GalleryKnobs];
 
     pub fn type_name(self) -> &'static str {
         match self {
             Point::StatusIcon => "NiriShellStatusIcon",
             Point::QuickTile => "NiriShellQuickTile",
+            Point::GalleryKnobs => "NiriShellGalleryKnobs",
         }
     }
 

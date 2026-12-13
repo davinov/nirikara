@@ -11,4 +11,5 @@ crate-type = ["cdylib"]
 
 [dependencies]
 gtk.workspace = true
+adw.workspace = true
 niri-gtk-shell-plugin.workspace = true

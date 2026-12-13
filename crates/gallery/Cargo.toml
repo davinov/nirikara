@@ -8,5 +8,6 @@ gtk.workspace = true
 adw.workspace = true
 niri-shell-core.workspace = true
 niri-shell-modules.workspace = true
+niri-gtk-shell-plugin.workspace = true
 niri-gtk-shell-settings.workspace = true
 niri-gtk-shell-lock.workspace = true
