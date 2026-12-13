@@ -24,7 +24,7 @@ This repository has two plugins:
 
 | Plugin | What it does | Needs |
 |---|---|---|
-| `plugins/updates` | An island badge with the number of pending updates | `checkupdates` (pacman-contrib) |
+| `plugins/updates` | An island badge with the number of pending updates. A click runs the "Update Command" option (default: `sudo pacman -Syu` in GNOME Console) | `checkupdates` (pacman-contrib) |
 | `plugins/kdeconnect` | Your phone's battery in the island, and a page to ring it, send the clipboard or browse its files | `kdeconnectd`, with a paired phone |
 
 Restart the shell to find a new plugin. Each plugin is a module: it shows in
@@ -74,7 +74,7 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 
 | Interface | Where the widget goes |
 |---|---|
-| `NirikaraStatusIcon` | In the island, next to the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. A click opens quick settings, or the plugin's island page when it has one. |
+| `NirikaraStatusIcon` | In the island, between the clock and the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. A click opens the plugin's island page when it has one; otherwise the widget handles its own clicks. |
 | `NirikaraIslandPage` | A page in the island, opened by a click on the plugin's status icon. Give it the `island-page` and `panel` style classes, and about 360 px of width. It is also an app action named `plugin.<module>`: activate it again to close the page (after launching an app, for example). |
 | `NirikaraQuickTile` | In quick settings, with the other tiles. |
 | `NirikaraGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |

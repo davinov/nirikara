@@ -1,18 +1,28 @@
 //! A nirikara plugin: an island icon with the number of pending updates,
 //! from `checkupdates` (pacman-contrib). Hidden when the system is up to date.
+//! A click runs the "Update Command" option (by default, pacman in a terminal).
 //! Built as `libupdates.so`; install it next to `updates.plugin` (see docs/PLUGINS.md).
 //! In the gallery it runs nothing: a knob sets the count.
 
 use gtk::glib::{self, subclass::prelude::*};
 use gtk::{gio, prelude::*};
 use adw::prelude::*;
-use nirikara_plugin::{Extension, Point, implement, is_gallery};
+use nirikara_plugin::{Extension, Point, implement, is_gallery, launch, options};
 use std::ffi::c_void;
 
 /// How often to check, in seconds.
 const EVERY: u32 = 3600;
 /// The gallery's starting count.
 const GALLERY_COUNT: u32 = 3;
+/// The plugin's module name, for its options.
+const MODULE: &str = "updates";
+/// The update command when none is set. GNOME Console, kept open at the end.
+const DEFAULT_COMMAND: &str = "kgx -- sh -c 'sudo pacman -Syu; read -rp \"Done. Press Enter to close.\"'";
+
+/// The "Update Command" option.
+fn command() -> String {
+    options::get(MODULE, "command").filter(|c| !c.trim().is_empty()).unwrap_or_else(|| DEFAULT_COMMAND.into())
+}
 
 thread_local! {
     /// The live icon object, for the gallery's knob.
@@ -74,6 +84,30 @@ glib::wrapper! {
 }
 
 impl UpdatesIcon {
+    /// Runs the update command, then checks again every 2 minutes for 20 minutes,
+    /// so the count drops once the update is done.
+    fn update(&self) {
+        if is_gallery() {
+            return;
+        }
+        match glib::shell_parse_argv(command()) {
+            Ok(argv) => launch::command(&argv.iter().map(|a| a.to_str().unwrap_or_default()).collect::<Vec<_>>()),
+            Err(e) => eprintln!("nirikara updates: the update command does not parse: {e}"),
+        }
+        let weak = self.downgrade();
+        let mut left = 10;
+        glib::timeout_add_seconds_local(120, move || {
+            left -= 1;
+            match weak.upgrade() {
+                Some(o) if left > 0 => {
+                    o.check();
+                    glib::ControlFlow::Continue
+                }
+                _ => glib::ControlFlow::Break,
+            }
+        });
+    }
+
     fn check(&self) {
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
@@ -107,9 +141,17 @@ impl Extension for UpdatesIcon {
         self.bind_property("count", &label, "label").sync_create().build();
         self.bind_property("count", &row, "visible").transform_to(|_, n: u32| Some(n > 0)).sync_create().build();
         self.bind_property("count", &row, "tooltip-text")
-            .transform_to(|_, n: u32| Some(format!("{n} updates available")))
+            .transform_to(|_, n: u32| Some(format!("{n} updates available. Click to update.")))
             .sync_create()
             .build();
+        let click = gtk::GestureClick::new();
+        let weak = self.downgrade();
+        click.connect_released(move |_, _, _, _| {
+            if let Some(o) = weak.upgrade() {
+                o.update();
+            }
+        });
+        row.add_controller(click);
         row.upcast()
     }
 }
@@ -150,6 +192,35 @@ impl Extension for UpdatesKnobs {
     }
 }
 
+mod prefs_imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct UpdatesPrefs;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for UpdatesPrefs {
+        const NAME: &'static str = "NirikaraUpdatesPrefs";
+        type Type = super::UpdatesPrefs;
+    }
+
+    impl ObjectImpl for UpdatesPrefs {}
+}
+
+glib::wrapper! {
+    /// The plugin's settings: the update command.
+    pub struct UpdatesPrefs(ObjectSubclass<prefs_imp::UpdatesPrefs>);
+}
+
+impl Extension for UpdatesPrefs {
+    fn create(&self) -> gtk::Widget {
+        let row = adw::EntryRow::builder().title("Update Command").show_apply_button(true).text(command()).build();
+        // Saved on Enter or the apply button, not on each key.
+        row.connect_apply(|r| options::set(MODULE, "command", r.text().trim()));
+        row.upcast()
+    }
+}
+
 /// libpeas calls it when it loads the plugin.
 ///
 /// # Safety
@@ -158,6 +229,7 @@ impl Extension for UpdatesKnobs {
 pub unsafe extern "C" fn peas_register_types(module: *mut c_void) {
     unsafe {
         implement::<UpdatesIcon>(module, Point::StatusIcon);
+        implement::<UpdatesPrefs>(module, Point::Prefs);
         implement::<UpdatesKnobs>(module, Point::GalleryKnobs);
     }
 }
