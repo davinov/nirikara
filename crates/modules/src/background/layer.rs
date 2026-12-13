@@ -61,7 +61,13 @@ impl Background {
         let bg = config.get().background;
         // Parsed, not pasted: the value goes into CSS.
         let color = gdk::RGBA::parse(bg.color.as_str()).unwrap_or(gdk::RGBA::BLACK);
-        self.css.load_from_string(&format!(".niri-background {{ background-color: {color}; }}"));
+        // The overview copy is scaled up a little, so the blur does not darken the screen edges.
+        let blur = if bg.overview_blur {
+            ".niri-background.backdrop > * { filter: blur(40px); transform: scale(1.1); }"
+        } else {
+            ""
+        };
+        self.css.load_from_string(&format!(".niri-background {{ background-color: {color}; }} {blur}"));
 
         let fit = match bg.fit {
             Fit::Zoom => gtk::ContentFit::Cover,

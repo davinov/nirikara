@@ -11,7 +11,7 @@ mod shader;
 pub use layer::{Background, Look};
 
 use niri_shell_core::prefs::Prefs;
-use niri_shell_core::{Module, Registry, Shell, css};
+use niri_shell_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "background", title: "Background", start, prefs };
@@ -20,7 +20,6 @@ pub const MODULE: Module = Module { id: "background", title: "Background", start
 const GALLERY_WALLPAPER: &str = "/usr/share/backgrounds/gnome/adwaita-l.jxl";
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
-    reg.css(css!("background/style.css"));
     if niri_shell_core::is_fake() && std::path::Path::new(GALLERY_WALLPAPER).exists() {
         let mut c = shell.config.get();
         c.background.image = GALLERY_WALLPAPER.into();

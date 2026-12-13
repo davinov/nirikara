@@ -52,6 +52,8 @@ pub struct Background {
     /// Shown around and behind the image, as `#rrggbb`.
     pub color: String,
     pub generative: Generative,
+    /// Blur the copy behind the workspaces in niri's overview, like GNOME.
+    pub overview_blur: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -146,6 +148,7 @@ impl Default for Background {
             fit: Fit::Zoom,
             color: "#241f31".into(),
             generative: Generative::default(),
+            overview_blur: true,
         }
     }
 }
@@ -219,6 +222,7 @@ mod tests {
             fit: Fit::Center,
             color: "#ff7800".into(),
             generative: Generative { colors: vec!["#000000".into(), "#ffffff".into()], speed: 0.5, swirl: 1.5 },
+            overview_blur: false,
         };
         let text = toml::to_string_pretty(&c).unwrap();
         assert_eq!(Config::parse(&text).unwrap(), c);

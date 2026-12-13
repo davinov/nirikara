@@ -3,7 +3,7 @@
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use niri_shell_config::{Config, Fit, Mode};
-use niri_shell_core::prefs::{Edit, group, set};
+use niri_shell_core::prefs::{Edit, group, set, switch_row};
 use std::rc::Rc;
 
 const FITS: [(Fit, &str); 4] =
@@ -101,7 +101,13 @@ pub fn page(c: &Config, e: &Edit) -> adw::PreferencesPage {
         .model(&gtk::StringList::new(&modes.map(|(_, n)| n)))
         .selected(modes.iter().position(|(m, _)| *m == bg.mode).unwrap_or(0) as u32)
         .build();
-    page.add(&group("Background", Some("Drawn behind the windows and in the overview"), &[mode.upcast_ref()]));
+    let blur = switch_row("Blur in Overview", bg.overview_blur, set(e, |c, on: bool| c.background.overview_blur = on));
+    blur.set_subtitle("Behind the workspaces, like GNOME");
+    page.add(&group(
+        "Background",
+        Some("Drawn behind the windows and in the overview"),
+        &[mode.upcast_ref(), blur.upcast_ref()],
+    ));
     let images = group("Image", None, &[image.upcast_ref(), fit.upcast_ref(), color.upcast_ref()]);
     let generated = super::generative_prefs::group(&bg.generative, e);
     page.add(&images);
