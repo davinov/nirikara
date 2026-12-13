@@ -38,14 +38,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let item = gtk::Box::builder().spacing(6).css_classes(["media-item"]).tooltip_text("Media").build();
         item.append(&cover);
         item.append(&bars);
-        let click = gtk::GestureClick::new();
-        let island = ctx.island.clone();
-        click.connect_released(move |_, _, _, _| {
-            if let Some(i) = island.upgrade() {
-                i.toggle("media");
-            }
-        });
-        item.add_controller(click);
+        niri_shell_core::island::zone(&item, ctx.island.clone(), "media");
 
         let (m2, last_art) = (m.clone(), RefCell::new(None::<String>));
         let i = item.clone();

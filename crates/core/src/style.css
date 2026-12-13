@@ -69,6 +69,22 @@ window.shell {
   padding: 14px;
 }
 
+/* The collapsed island's click zones: a soft highlight on hover and press. */
+.island-page.idle {
+  padding: 0 6px;
+}
+.island-zone {
+  padding: 2px 8px;
+  border-radius: 999px;
+  transition: background-color 150ms ease-out;
+}
+.island-zone:hover {
+  background-color: alpha(currentColor, 0.1);
+}
+.island-zone:active {
+  background-color: alpha(currentColor, 0.18);
+}
+
 .clock {
   font-weight: 600;
   font-feature-settings: "tnum";

@@ -2,7 +2,7 @@
 //! notification dot), then the modules' status icons. A click on the
 //! clock opens the calendar, a click on the icons opens quick settings.
 
-use super::QUICK_SETTINGS;
+use super::{QUICK_SETTINGS, zone};
 use crate::module::Ctx;
 use gtk::glib;
 use gtk::prelude::*;
@@ -15,7 +15,7 @@ pub fn build(ctx: &Ctx) -> gtk::Widget {
     reg.clock_badges.iter().for_each(|make| time.append(&make(ctx)));
     let icons = gtk::Box::builder().spacing(8).build();
     reg.status_icons.iter().for_each(|make| icons.append(&make(ctx)));
-    let root = gtk::Box::builder().spacing(16).css_classes(["island-page"]).build();
+    let root = gtk::Box::builder().spacing(4).css_classes(["island-page", "idle"]).build();
     reg.island_items.iter().for_each(|make| root.append(&make(ctx)));
     root.append(&time);
     root.append(&icons);
@@ -28,23 +28,15 @@ pub fn build(ctx: &Ctx) -> gtk::Widget {
         }
     };
     tick();
-    glib::timeout_add_seconds_local(1, move || {
-        tick();
-        glib::ControlFlow::Continue
-    });
-
-    on_click(&time, ctx, "calendar");
-    on_click(&icons, ctx, QUICK_SETTINGS);
-    root.upcast()
-}
-
-fn on_click(widget: &gtk::Box, ctx: &Ctx, page: &'static str) {
-    let click = gtk::GestureClick::new();
-    let island = ctx.island.clone();
-    click.connect_released(move |_, _, _, _| {
-        if let Some(island) = island.upgrade() {
-            island.toggle(page);
+    // Scoped: the timer ends when the island's content is rebuilt.
+    crate::spawn(async move {
+        loop {
+            glib::timeout_future_seconds(1).await;
+            tick();
         }
     });
-    widget.add_controller(click);
+
+    zone(&time, ctx.island.clone(), "calendar");
+    zone(&icons, ctx.island.clone(), QUICK_SETTINGS);
+    root.upcast()
 }
