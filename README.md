@@ -9,6 +9,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   changes and new notifications. It opens into quick settings, the calendar and
   notification list, the app launcher, the clipboard history and the power menu.
 - **Left wing**: workspaces of this monitor, as a vertical glass pane on the left edge, like niri's vertical list.
+  Click a dot to go there, or scroll over the pane (Settings > Workspaces can turn scrolling off).
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
 - **Floating or attached**: the glass panes float near the screen edges, or touch them
   ("Attached to Screen Edges" in the settings); the tray then sits in the top-right

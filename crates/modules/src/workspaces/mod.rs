@@ -6,10 +6,11 @@ use niri_ipc::{Action, Workspace, WorkspaceReferenceArg};
 use niri_shell_core::knobs::spin;
 use niri_shell_core::layer::Side;
 use niri_shell_core::niri::NiriState;
+use niri_shell_core::prefs::{Prefs, switch_row};
 use niri_shell_core::{Module, Registry, Shell, css, widgets, wings};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", icon: "view-paged-symbolic", description: "The workspaces of each screen, in a wing on the left edge.", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", icon: "view-paged-symbolic", description: "The workspaces of each screen, in a wing on the left edge.", start, prefs };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("workspaces/style.css"));
@@ -30,8 +31,34 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
                 r.append(&dot(&niri, ws));
             }
         });
+        // Scroll over the wing: the next or previous workspace of this screen.
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE);
+        let (shell, connector) = (Rc::downgrade(&ctx.shell), ctx.connector.clone());
+        scroll.connect_scroll(move |_, _, dy| {
+            let Some(s) = shell.upgrade() else { return gtk::glib::Propagation::Proceed };
+            if !s.config.get().workspaces.scroll || dy == 0.0 {
+                return gtk::glib::Propagation::Proceed;
+            }
+            let state = s.niri.state.get();
+            let mut mine: Vec<_> = state.workspaces.iter().filter(|w| w.output == connector).collect();
+            mine.sort_by_key(|w| w.idx);
+            if let Some(i) = mine.iter().position(|w| w.is_active) {
+                let next = if dy > 0.0 { i + 1 } else { i.wrapping_sub(1) };
+                if let Some(ws) = mine.get(next) {
+                    s.niri.action(Action::FocusWorkspace { reference: WorkspaceReferenceArg::Id(ws.id) });
+                }
+            }
+            gtk::glib::Propagation::Stop
+        });
+        root.add_controller(scroll);
         root.upcast()
     });
+}
+
+fn prefs(p: &mut Prefs) {
+    let row = switch_row("Scroll to Switch", p.config.workspaces.scroll, p.set(|c, on: bool| c.workspaces.scroll = on));
+    row.set_subtitle("Scrolling over the workspaces goes to the next or previous one");
+    p.row("shell", "Behavior", &row);
 }
 
 fn dot(niri: &Rc<niri_shell_core::niri::Niri>, ws: &Workspace) -> gtk::Button {

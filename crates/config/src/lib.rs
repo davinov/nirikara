@@ -14,6 +14,7 @@ pub struct Config {
     pub background: Background,
     pub notifications: Notifications,
     pub monitor: Monitor,
+    pub workspaces: Workspaces,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -117,6 +118,19 @@ pub enum Fit {
 pub struct Notifications {
     pub timeout_secs: u32,
     pub do_not_disturb: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Workspaces {
+    /// Scrolling over the workspaces wing switches workspace.
+    pub scroll: bool,
+}
+
+impl Default for Workspaces {
+    fn default() -> Self {
+        Self { scroll: true }
+    }
 }
 
 /// The system monitor's alerts.
