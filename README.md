@@ -31,6 +31,11 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   what the speakers play (`parec` reads levels only, nothing is stored). A click
   opens the media page: cover, title, artist, a progress bar you can drag, previous,
   play/pause and next, and arrows to switch between players.
+- **Sound glow**: while an app plays sound, a soft prism glow (cyan, violet, pink)
+  rises from the bottom of each screen, in front of the wallpaper and behind the
+  windows. Bass lifts it, mids and highs ripple it. A shader draws it, and its
+  windows hide in silence, so it costs nothing then. Turn it off in Settings >
+  Shell > Modules ("Sound Glow").
 - **Sound devices**: the arrow next to the volume slider opens a page to pick the
   output and the input. A Bluetooth device also gets a profile drop-down: high
   fidelity (A2DP) with each codec it supports (SBC, AAC, LDAC…), or headset mode.

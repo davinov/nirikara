@@ -9,6 +9,7 @@ pub mod brightness;
 pub mod clipboard;
 pub mod dark_style;
 mod gl;
+pub mod glow;
 pub mod launcher;
 pub mod lock;
 pub mod media;
@@ -41,5 +42,6 @@ pub fn all() -> Vec<Module> {
         workspaces::MODULE,
         tray::MODULE,
         background::MODULE,
+        glow::MODULE,
     ]
 }
