@@ -28,7 +28,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   later. Both delays are in Settings > Shell > Screen Lock.
 - **Clipboard history**: the last 50 copies, text and images, in an island page
   (Mod+V in `contrib/niri.kdl`). Type to filter, Enter or click to copy one back.
-  It needs `wl-clipboard`. The history stays in memory only, and copies that password
+  It needs `wl-clipboard`; without it, the page says so. The history stays in memory only, and copies that password
   managers mark as secret are skipped.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every

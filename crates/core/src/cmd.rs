@@ -35,13 +35,21 @@ pub fn spawn(args: &[&str]) {
 
 /// Calls `on_line` for each line the command prints, until it exits.
 pub fn watch_lines(args: &[&str], on_line: impl Fn(&str) + 'static) {
+    watch_lines_then(args, on_line, || {});
+}
+
+/// Like [`watch_lines`], then calls `on_exit` when the command exits or cannot start.
+pub fn watch_lines_then(args: &[&str], on_line: impl Fn(&str) + 'static, on_exit: impl FnOnce() + 'static) {
     if crate::is_fake() {
         return;
     }
     let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
     let proc = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE) {
         Ok(p) => p,
-        Err(e) => return eprintln!("{}: {e}", args[0]),
+        Err(e) => {
+            eprintln!("{}: {e}", args[0]);
+            return on_exit();
+        }
     };
     let stdout = gio::DataInputStream::new(&proc.stdout_pipe().expect("stdout is piped"));
     gtk::glib::spawn_future_local(async move {
@@ -52,5 +60,6 @@ pub fn watch_lines(args: &[&str], on_line: impl Fn(&str) + 'static) {
                 None => break,
             }
         }
+        on_exit();
     });
 }

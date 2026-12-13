@@ -60,14 +60,23 @@ impl Page {
 
         let list =
             gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["clipboard-list"]).build();
-        list.set_placeholder(Some(
-            &gtk::Label::builder()
-                .label("Nothing copied yet")
-                .css_classes(["dim-label"])
-                .margin_top(24)
-                .margin_bottom(24)
-                .build(),
-        ));
+        let empty = gtk::Label::builder()
+            .css_classes(["dim-label"])
+            .wrap(true)
+            .justify(gtk::Justification::Center)
+            .margin_top(24)
+            .margin_bottom(24)
+            .build();
+        let em = empty.clone();
+        let t = top.clone();
+        history.missing.subscribe(move |&missing| {
+            // Nothing to search or clear: only the message shows.
+            t.set_visible(!missing);
+            em.set_label(match missing {
+                true => "Clipboard history needs wl-clipboard.\nInstall it, and copies show up here.",
+                false => "Nothing copied yet",
+            })
+        });
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
@@ -82,11 +91,14 @@ impl Page {
             .build();
         root.append(&top);
         root.append(&scroll);
+        // A plain label, not the list's placeholder: that one is never drawn in the island.
+        root.append(&empty);
 
         // Rows are rebuilt on each change; `shown` maps a row index to its entry.
         let shown: Rc<RefCell<Vec<Entry>>> = Rc::default();
         let refresh = {
             let (h, e, l, sh) = (Rc::downgrade(history), entry.clone(), list.clone(), shown.clone());
+            let (sc, em) = (scroll.clone(), empty.clone());
             move || {
                 let Some(h) = h.upgrade() else { return };
                 let query = e.text().trim().to_lowercase();
@@ -96,6 +108,8 @@ impl Page {
                     l.append(&row(x));
                 }
                 l.select_row(l.row_at_index(0).as_ref());
+                sc.set_visible(!hits.is_empty());
+                em.set_visible(hits.is_empty());
                 sh.replace(hits);
             }
         };

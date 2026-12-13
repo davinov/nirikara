@@ -30,19 +30,38 @@ impl PartialEq for Entry {
 
 pub struct History {
     pub entries: Rc<Observable<Vec<Entry>>>,
+    /// True while `wl-paste` is not installed: the page then says so.
+    pub missing: Rc<Observable<bool>>,
 }
 
 impl History {
     pub fn new() -> Rc<Self> {
-        let this = Rc::new(Self { entries: Observable::new(Vec::new()) });
-        let weak = Rc::downgrade(&this);
-        // `echo` only signals a change; the content is read next, by type.
-        cmd::watch_lines(&["wl-paste", "--watch", "echo"], move |_| {
-            if let Some(this) = weak.upgrade() {
-                glib::spawn_future_local(async move { this.read().await });
-            }
-        });
+        let this = Rc::new(Self { entries: Observable::new(Vec::new()), missing: Observable::new(false) });
+        this.watch();
         this
+    }
+
+    /// Follows the clipboard. If `wl-paste` stops or is missing, tries again later,
+    /// so installing wl-clipboard works without restarting the shell.
+    fn watch(self: &Rc<Self>) {
+        self.missing.update(glib::find_program_in_path("wl-paste").is_none());
+        let (on_line, on_exit) = (Rc::downgrade(self), Rc::downgrade(self));
+        // `echo` only signals a change; the content is read next, by type.
+        cmd::watch_lines_then(
+            &["wl-paste", "--watch", "echo"],
+            move |_| {
+                if let Some(this) = on_line.upgrade() {
+                    glib::spawn_future_local(async move { this.read().await });
+                }
+            },
+            move || {
+                glib::timeout_add_seconds_local_once(5, move || {
+                    if let Some(this) = on_exit.upgrade() {
+                        this.watch();
+                    }
+                });
+            },
+        );
     }
 
     async fn read(&self) {
