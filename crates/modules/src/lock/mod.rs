@@ -94,18 +94,19 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 /// Locks on logind's `Lock` signal, and before sleep.
 async fn logind(locker: Rc<Locker>) {
     let bus = gio::BusType::System;
-    let session = dbus::proxy(
-        bus,
-        "org.freedesktop.login1",
-        "/org/freedesktop/login1/session/auto",
-        "org.freedesktop.login1.Session",
-    )
-    .await;
     let manager =
         dbus::proxy(bus, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await;
-    let (session, manager) = match (session, manager) {
-        (Ok(s), Ok(m)) => (s, m),
-        (Err(e), _) | (_, Err(e)) => return eprintln!("lock: logind: {e}"),
+    let manager = match manager {
+        Ok(m) => m,
+        Err(e) => return eprintln!("lock: logind: {e}"),
+    };
+    let session = match session_path(&manager).await {
+        Ok(path) => dbus::proxy(bus, "org.freedesktop.login1", &path, "org.freedesktop.login1.Session").await,
+        Err(e) => Err(e),
+    };
+    let session = match session {
+        Ok(s) => s,
+        Err(e) => return eprintln!("lock: logind session: {e}"),
     };
     let l = locker.clone();
     dbus::on_signal(&session, "Lock", move |_| l.lock());
@@ -128,6 +129,16 @@ async fn logind(locker: Rc<Locker>) {
     });
     // Keeps the proxies, and so their signals, for the shell's lifetime.
     std::mem::forget((session, manager));
+}
+
+/// The session's real object path. logind answers calls on `session/auto`, but
+/// sends its signals (like `Lock`) from the real path only.
+async fn session_path(manager: &gio::DBusProxy) -> Result<String, gtk::glib::Error> {
+    let auto = dbus::proxy(gio::BusType::System, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session").await?;
+    let id: String = dbus::prop(&auto, "Id").unwrap_or_default();
+    let reply = manager.call_future("GetSession", Some(&(id,).to_variant()), gio::DBusCallFlags::NONE, -1).await?;
+    let (path,) = reply.get::<(gtk::glib::variant::ObjectPath,)>().unwrap_or_else(|| ("/".try_into().expect("a valid path"),));
+    Ok(path.as_str().to_string())
 }
 
 async fn inhibit(manager: &gio::DBusProxy, into: &RefCell<Option<OwnedFd>>) {
