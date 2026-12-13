@@ -1,11 +1,12 @@
 [package]
-name = "niri-gtk-shell-settings"
+name = "nirikara-settings"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 gtk.workspace = true
 adw.workspace = true
-niri-shell-config.workspace = true
-niri-shell-core.workspace = true
-niri-shell-modules.workspace = true
+nirikara-config.workspace = true
+nirikara-core.workspace = true
+nirikara-modules.workspace = true

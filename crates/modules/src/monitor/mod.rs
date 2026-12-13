@@ -9,9 +9,9 @@ mod sample;
 
 use adw::prelude::*;
 use alerts::{Alert, Watch};
-use niri_shell_core::module::Page;
-use niri_shell_core::prefs::{Prefs, spin_row};
-use niri_shell_core::{Module, Observable, Registry, Shell, css};
+use nirikara_core::module::Page;
+use nirikara_core::prefs::{Prefs, spin_row};
+use nirikara_core::{Module, Observable, Registry, Shell, css};
 use sample::{App, Reading, Sampler};
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
@@ -25,9 +25,9 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("monitor/style.css"));
     let reading = Observable::new(Reading::default());
     let open = Rc::new(Cell::new(false));
-    match niri_shell_core::is_fake() {
+    match nirikara_core::is_fake() {
         true => reading.update(gallery_reading()),
-        false => niri_shell_core::spawn(run(Rc::downgrade(shell), reading.clone(), open.clone())),
+        false => nirikara_core::spawn(run(Rc::downgrade(shell), reading.clone(), open.clone())),
     }
 
     reg.quick_button(|ctx| {
@@ -35,7 +35,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let theme = gtk::IconTheme::for_display(&gtk::gdk::Display::default().expect("a display"));
         let icon = ["org.gnome.SystemMonitor-symbolic", "computer-symbolic"].into_iter().find(|i| theme.has_icon(i)).unwrap_or("computer-symbolic");
         let ctx = ctx.clone();
-        niri_shell_core::widgets::round_button(icon, "System Monitor", move || ctx.show(PAGE)).upcast()
+        nirikara_core::widgets::round_button(icon, "System Monitor", move || ctx.show(PAGE)).upcast()
     });
     let (r, sh) = (reading.clone(), Rc::downgrade(shell));
     reg.page(PAGE, true, move |ctx| {
@@ -148,7 +148,7 @@ fn card(a: &Alert, shell: &Weak<Shell>) -> gtk::Box {
 /// Settings > Modules > System Monitor: one row per alert, with its limit and time.
 fn prefs(p: &mut Prefs) {
     let m = p.config.monitor.clone();
-    type Field = fn(&mut niri_shell_config::Monitor) -> &mut niri_shell_config::Alert;
+    type Field = fn(&mut nirikara_config::Monitor) -> &mut nirikara_config::Alert;
     let rules: [(&str, &str, f64, f64, Field); 4] = [
         ("An App Uses a Lot of CPU", "% of one core", 10.0, 1600.0, |m| &mut m.app_cpu),
         ("Memory Almost Full", "% used", 50.0, 100.0, |m| &mut m.memory),
@@ -171,7 +171,7 @@ fn prefs(p: &mut Prefs) {
         minutes.set_subtitle("Minutes before the alert. 0 warns at once");
         let (r, l, mi) = (row.clone(), limit.clone(), minutes.clone());
         let update = move || {
-            let rule = niri_shell_config::Alert { on: true, limit: l.value(), minutes: mi.value() as u32 };
+            let rule = nirikara_config::Alert { on: true, limit: l.value(), minutes: mi.value() as u32 };
             r.set_subtitle(&summary(&rule, unit));
         };
         let u = Rc::new(update);
@@ -196,7 +196,7 @@ fn prefs(p: &mut Prefs) {
     }
 }
 
-fn summary(rule: &niri_shell_config::Alert, unit: &str) -> String {
+fn summary(rule: &nirikara_config::Alert, unit: &str) -> String {
     let after = match rule.minutes {
         0 => String::new(),
         1 => ", for 1 minute".into(),

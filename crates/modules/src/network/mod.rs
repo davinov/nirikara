@@ -11,15 +11,15 @@ pub use icons::wifi_signal;
 pub use service::*;
 
 use gtk::prelude::*;
-use niri_shell_core::widgets::tile::Tile;
-use niri_shell_core::{Module, Registry, Shell};
+use nirikara_core::widgets::tile::Tile;
+use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "network", title: "Network", icon: "network-wireless-symbolic", description: "Wi-Fi, Ethernet and VPN: an icon in the island, tiles in quick settings, and a page to pick a network.", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let net = Network::new();
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery::add(&net, reg);
     }
 

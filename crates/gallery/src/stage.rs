@@ -2,9 +2,9 @@
 //! and room for one floating window (the settings app).
 
 use gtk::prelude::*;
-use niri_shell_core::island::Island;
-use niri_shell_core::layer::{self, Side};
-use niri_shell_core::{Ctx, Shell};
+use nirikara_core::island::Island;
+use nirikara_core::layer::{self, Side};
+use nirikara_core::{Ctx, Shell};
 use std::cell::RefCell;
 use std::rc::Rc;
 

@@ -3,7 +3,7 @@
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
-use niri_shell_core::{Observable, dbus};
+use nirikara_core::{Observable, dbus};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -102,11 +102,11 @@ impl Bluetooth {
             question: RefCell::new(None),
             scanners: Cell::new(0),
         });
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             return this;
         }
         let weak = Rc::downgrade(&this);
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let manager = match gio::DBusObjectManagerClient::new_for_bus_future(
                 gio::BusType::System,
                 gio::DBusObjectManagerClientFlags::NONE,
@@ -168,7 +168,7 @@ impl Bluetooth {
     }
 
     fn set_discoverable(&self, on: bool) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             let mut s = self.state.get();
             s.discoverable = on && s.powered;
             return self.state.update(s);
@@ -178,13 +178,13 @@ impl Bluetooth {
             // shortcut: it stays the default after the page closes; it then refuses
             // incoming pairings, which is what we want while not discoverable.
             let conn = m.connection();
-            niri_shell_core::spawn(async move { super::agent::request_default(&conn).await });
+            nirikara_core::spawn(async move { super::agent::request_default(&conn).await });
         }
         for adapter in self.adapters() {
             if on == dbus::prop::<bool>(&adapter, "Discoverable").unwrap_or(false) {
                 continue;
             }
-            niri_shell_core::spawn(async move {
+            nirikara_core::spawn(async move {
                 if let Err(e) = dbus::set_prop(&adapter, "Discoverable", on.to_variant()).await {
                     eprintln!("bluetooth: discoverable: {e}");
                 }
@@ -194,7 +194,7 @@ impl Bluetooth {
 
     /// Removes a paired device: it must pair again to connect.
     pub fn forget(&self, device_path: &str) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             let mut s = self.state.get();
             s.devices.retain(|d| d.path != device_path);
             return self.state.update(s);
@@ -203,7 +203,7 @@ impl Bluetooth {
         let Some((adapter_path, _)) = device_path.rsplit_once('/') else { return };
         let Some(adapter) = self.proxy(adapter_path, "org.bluez.Adapter1") else { return };
         let Ok(device) = glib::variant::ObjectPath::try_from(device_path.to_string()) else { return };
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             dbus::call(&adapter, "RemoveDevice", Some((device,).to_variant())).await;
         });
     }
@@ -216,7 +216,7 @@ impl Bluetooth {
         if device.is_none_or(|d| d.paired) && self.question.borrow().is_none() {
             self.pairing.set(None);
             if let Some(dev) = device.and(self.proxy(&p.path, "org.bluez.Device1")) {
-                niri_shell_core::spawn(async move {
+                nirikara_core::spawn(async move {
                     if let Err(e) = dbus::set_prop(&dev, "Trusted", true.to_variant()).await {
                         eprintln!("bluetooth: trust: {e}");
                     }
@@ -236,7 +236,7 @@ impl Bluetooth {
     }
 
     fn discover(&self, on: bool) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             let mut s = self.state.get();
             s.discovering = on && s.powered;
             return self.state.update(s);
@@ -246,7 +246,7 @@ impl Bluetooth {
             if on == dbus::prop::<bool>(&adapter, "Discovering").unwrap_or(false) {
                 continue;
             }
-            niri_shell_core::spawn(async move {
+            nirikara_core::spawn(async move {
                 dbus::call(&adapter, if on { "StartDiscovery" } else { "StopDiscovery" }, None).await;
             });
         }
@@ -255,12 +255,12 @@ impl Bluetooth {
     /// Pairs, trusts and connects a device found by discovery.
     pub fn pair(self: &Rc<Self>, device_path: &str) {
         self.pairing.set(Some(Pairing { path: device_path.into(), prompt: None, failed: false, incoming: false }));
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             return super::fake_pair(self, device_path);
         }
         let Some(dev) = self.proxy(device_path, "org.bluez.Device1") else { return };
         let this = self.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             // The user may take a while to compare codes: wait up to a minute.
             let paired = dev.call_future("Pair", None, gio::DBusCallFlags::NONE, 60_000).await;
             if let Some(call) = this.question.take() {
@@ -287,7 +287,7 @@ impl Bluetooth {
             return;
         }
         if let Some(dev) = self.proxy(&p.path, "org.bluez.Device1") {
-            niri_shell_core::spawn(async move { dbus::call(&dev, "CancelPairing", None).await });
+            nirikara_core::spawn(async move { dbus::call(&dev, "CancelPairing", None).await });
         }
     }
 
@@ -317,7 +317,7 @@ impl Bluetooth {
             return;
         }
         self.pairing.set(self.pairing.get().map(|p| Pairing { prompt: None, ..p }));
-        if niri_shell_core::is_fake()
+        if nirikara_core::is_fake()
             && let Some(p) = self.pairing.get()
         {
             super::fake_paired(self, &p.path);
@@ -325,7 +325,7 @@ impl Bluetooth {
     }
 
     pub fn set_powered(&self, on: bool) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             let mut s = self.state.get();
             s.powered = on;
             s.discovering = on && self.scanners.get() > 0;
@@ -337,7 +337,7 @@ impl Bluetooth {
         }
         let scanning = self.scanners.get() > 0;
         for adapter in self.adapters() {
-            niri_shell_core::spawn(async move {
+            nirikara_core::spawn(async move {
                 if let Err(e) = dbus::set_prop(&adapter, "Powered", on.to_variant()).await {
                     return eprintln!("bluetooth: {e}");
                 }
@@ -350,13 +350,13 @@ impl Bluetooth {
     }
 
     pub fn set_connected(&self, device_path: &str, connect: bool) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             let mut s = self.state.get();
             s.devices.iter_mut().filter(|d| d.path == device_path).for_each(|d| d.connected = connect);
             return self.state.update(s);
         }
         let Some(dev) = self.proxy(device_path, "org.bluez.Device1") else { return };
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             dbus::call(&dev, if connect { "Connect" } else { "Disconnect" }, None).await;
         });
     }

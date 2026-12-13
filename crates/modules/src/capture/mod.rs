@@ -6,8 +6,8 @@ mod portal;
 mod service;
 
 use gtk::prelude::*;
-use niri_shell_core::module::Page;
-use niri_shell_core::{Ctx, Module, Registry, Shell, css, widgets};
+use nirikara_core::module::Page;
+use nirikara_core::{Ctx, Module, Registry, Shell, css, widgets};
 use service::{Capture, Kind, Status};
 use std::rc::{Rc, Weak};
 
@@ -83,7 +83,7 @@ fn page(capture: &Rc<Capture>, shell: &Weak<Shell>, ctx: &Ctx) -> gtk::Box {
     shot.connect_clicked(move |_| {
         ctx2.collapse();
         let Some(shell) = sh.upgrade() else { return };
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             return eprintln!("capture: screenshot (gallery: nothing taken)");
         }
         // After the island closed, so it is not in the picture.

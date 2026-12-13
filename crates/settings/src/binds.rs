@@ -1,5 +1,5 @@
 //! The shell's keybindings, as a niri config file. niri reads binds, not the
-//! shell, so the settings app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl`,
+//! shell, so the settings app writes them to `~/.config/niri/nirikara-binds.kdl`,
 //! which the user includes from their `config.kdl`.
 
 use std::collections::BTreeMap;
@@ -11,29 +11,29 @@ pub type Action = (&'static str, &'static str, Option<&'static str>, &'static st
 /// owns the action; `None` is the shell itself. An empty default means none.
 /// Shell pages go through `gapplication action` (about 10 ms).
 pub const ACTIONS: &[Action] = &[
-    ("launcher", "App Launcher", Some("launcher"), "Mod+Space", &["gapplication", "action", "dev.nirigtk.Shell", "launcher"]),
-    ("clipboard", "Clipboard History", Some("clipboard"), "Mod+V", &["gapplication", "action", "dev.nirigtk.Shell", "clipboard"]),
-    ("quick-settings", "Quick Settings", None, "Mod+S", &["gapplication", "action", "dev.nirigtk.Shell", "quick-settings"]),
-    ("calendar", "Calendar and Notifications", Some("notifications"), "Mod+N", &["gapplication", "action", "dev.nirigtk.Shell", "calendar"]),
+    ("launcher", "App Launcher", Some("launcher"), "Mod+Space", &["gapplication", "action", "dev.nirikara.Shell", "launcher"]),
+    ("clipboard", "Clipboard History", Some("clipboard"), "Mod+V", &["gapplication", "action", "dev.nirikara.Shell", "clipboard"]),
+    ("quick-settings", "Quick Settings", None, "Mod+S", &["gapplication", "action", "dev.nirikara.Shell", "quick-settings"]),
+    ("calendar", "Calendar and Notifications", Some("notifications"), "Mod+N", &["gapplication", "action", "dev.nirikara.Shell", "calendar"]),
     // niri's own screenshot binds (Print) already cover most of it.
-    ("capture", "Screen Capture", Some("capture"), "", &["gapplication", "action", "dev.nirigtk.Shell", "capture"]),
-    ("monitor", "System Monitor", Some("monitor"), "Ctrl+Shift+Escape", &["gapplication", "action", "dev.nirigtk.Shell", "monitor"]),
+    ("capture", "Screen Capture", Some("capture"), "", &["gapplication", "action", "dev.nirikara.Shell", "capture"]),
+    ("monitor", "System Monitor", Some("monitor"), "Ctrl+Shift+Escape", &["gapplication", "action", "dev.nirikara.Shell", "monitor"]),
     // No default: niri's own config binds Mod+Escape (keyboard shortcuts inhibit).
-    ("power-menu", "Power Menu", Some("power"), "", &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
+    ("power-menu", "Power Menu", Some("power"), "", &["gapplication", "action", "dev.nirikara.Shell", "power-menu"]),
     // Through logind, so it locks with whichever shell runs.
     ("lock", "Lock Screen", Some("lock"), "Mod+L", &["loginctl", "lock-session"]),
-    ("settings", "Shell Settings", None, "Mod+Comma", &["niri-gtk-shell-settings"]),
+    ("settings", "Shell Settings", None, "Mod+Comma", &["nirikara-settings"]),
     // Media keys. Volume goes straight to PipeWire, so it works even while the
     // shell restarts; the sound module still shows the popup.
     ("volume-up", "Volume Up", Some("sound"), "XF86AudioRaiseVolume", &["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"]),
     ("volume-down", "Volume Down", Some("sound"), "XF86AudioLowerVolume", &["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]),
     ("volume-mute", "Mute", Some("sound"), "XF86AudioMute", &["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]),
     ("mic-mute", "Mute Microphone", Some("sound"), "XF86AudioMicMute", &["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]),
-    ("brightness-up", "Brightness Up", Some("brightness"), "XF86MonBrightnessUp", &["gapplication", "action", "dev.nirigtk.Shell", "brightness-up"]),
-    ("brightness-down", "Brightness Down", Some("brightness"), "XF86MonBrightnessDown", &["gapplication", "action", "dev.nirigtk.Shell", "brightness-down"]),
-    ("media-play-pause", "Play or Pause", Some("media"), "XF86AudioPlay", &["gapplication", "action", "dev.nirigtk.Shell", "media-play-pause"]),
-    ("media-next", "Next Track", Some("media"), "XF86AudioNext", &["gapplication", "action", "dev.nirigtk.Shell", "media-next"]),
-    ("media-previous", "Previous Track", Some("media"), "XF86AudioPrev", &["gapplication", "action", "dev.nirigtk.Shell", "media-previous"]),
+    ("brightness-up", "Brightness Up", Some("brightness"), "XF86MonBrightnessUp", &["gapplication", "action", "dev.nirikara.Shell", "brightness-up"]),
+    ("brightness-down", "Brightness Down", Some("brightness"), "XF86MonBrightnessDown", &["gapplication", "action", "dev.nirikara.Shell", "brightness-down"]),
+    ("media-play-pause", "Play or Pause", Some("media"), "XF86AudioPlay", &["gapplication", "action", "dev.nirikara.Shell", "media-play-pause"]),
+    ("media-next", "Next Track", Some("media"), "XF86AudioNext", &["gapplication", "action", "dev.nirikara.Shell", "media-next"]),
+    ("media-previous", "Previous Track", Some("media"), "XF86AudioPrev", &["gapplication", "action", "dev.nirikara.Shell", "media-previous"]),
 ];
 
 /// A media key (volume, brightness, play): it also works on the lock screen.
@@ -55,8 +55,8 @@ fn as_mod(keys: &str) -> String {
     parts.join("+")
 }
 
-/// Not `niri-gtk-shell.kdl`: that name is for the layer rules from `contrib/niri.kdl`.
-pub const FILE_NAME: &str = "niri-gtk-shell-binds.kdl";
+/// Not `nirikara.kdl`: that name is for the layer rules from `contrib/niri.kdl`.
+pub const FILE_NAME: &str = "nirikara-binds.kdl";
 
 pub fn path() -> PathBuf {
     niri_dir().join(FILE_NAME)
@@ -76,8 +76,8 @@ pub fn valid(keys: &str) -> bool {
 /// that are off (`disabled`) are left out, so their keys stay free.
 pub fn render(binds: &BTreeMap<String, String>, disabled: &[String]) -> String {
     let mut out = String::from(
-        "// Written by niri-gtk-shell-settings (Keyboard page). Changes made here are lost.\n\
-         // Include it at the end of config.kdl: include optional=true \"niri-gtk-shell-binds.kdl\"\nbinds {\n",
+        "// Written by nirikara-settings (Keyboard page). Changes made here are lost.\n\
+         // Include it at the end of config.kdl: include optional=true \"nirikara-binds.kdl\"\nbinds {\n",
     );
     for (id, title, module, _, cmd) in ACTIONS {
         if module.is_some_and(|m| disabled.iter().any(|d| d == m)) {
@@ -190,7 +190,7 @@ mod tests {
         ]);
         let kdl = render(&binds, &[]);
         assert!(kdl.contains(
-            "Mod+Space hotkey-overlay-title=\"App Launcher\" { spawn \"gapplication\" \"action\" \"dev.nirigtk.Shell\" \"launcher\"; }"
+            "Mod+Space hotkey-overlay-title=\"App Launcher\" { spawn \"gapplication\" \"action\" \"dev.nirikara.Shell\" \"launcher\"; }"
         ));
         assert!(kdl.contains("Mod+Alt+L hotkey-overlay-title=\"Lock Screen\" { spawn \"loginctl\" \"lock-session\"; }"));
         assert!(!kdl.contains("rm"));

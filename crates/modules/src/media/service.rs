@@ -3,7 +3,7 @@
 use gtk::gio;
 use gtk::glib::{self, Variant, VariantDict};
 use gtk::prelude::*;
-use niri_shell_core::{Observable, dbus};
+use nirikara_core::{Observable, dbus};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -55,7 +55,7 @@ impl Media {
             pids: RefCell::new(HashMap::new()),
         });
         let weak = Rc::downgrade(&this);
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let Ok(bus) = dbus::proxy(
                 gio::BusType::Session,
                 "org.freedesktop.DBus",
@@ -88,7 +88,7 @@ impl Media {
 
     fn add(self: &Rc<Self>, bus: String) {
         let weak = Rc::downgrade(self);
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let Ok(proxy) = dbus::proxy(gio::BusType::Session, &bus, PATH, IFACE).await else { return };
             let root = dbus::proxy(gio::BusType::Session, &bus, PATH, "org.mpris.MediaPlayer2").await.ok();
             let fallback = bus.trim_start_matches(PREFIX).split('.').next().unwrap_or_default().to_string();
@@ -192,7 +192,7 @@ impl Media {
 
     pub fn play_pause(&self) {
         self.call("PlayPause", None);
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             self.fake_update(|p| p.playing = !p.playing);
         }
     }
@@ -219,13 +219,13 @@ impl Media {
     fn call(&self, method: &'static str, args: Option<Variant>) {
         let proxy = self.current.get().and_then(|c| self.proxies.borrow().get(&c).cloned());
         if let Some(proxy) = proxy {
-            niri_shell_core::spawn(async move { dbus::call(&proxy, method, args).await });
+            nirikara_core::spawn(async move { dbus::call(&proxy, method, args).await });
         }
     }
 
     /// Reads the position again. `Position` is not sent on changes, so the page asks.
     pub fn refresh_position(&self) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             if self.shown().is_some_and(|p| p.playing) {
                 self.position.set(self.position.get() + 1_000_000);
             }
@@ -234,7 +234,7 @@ impl Media {
         let proxy = self.current.get().and_then(|c| self.proxies.borrow().get(&c).cloned());
         let Some(proxy) = proxy else { return };
         let position = self.position.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let args = (IFACE, "Position").to_variant();
             let reply =
                 proxy.call_future("org.freedesktop.DBus.Properties.Get", Some(&args), gio::DBusCallFlags::NONE, 1000);

@@ -7,16 +7,16 @@ rebuilding the shell. Plugins are loaded with [libpeas](https://gitlab.gnome.org
 
 Each plugin is a folder with a `.plugin` file and its library. The shell looks in:
 
-1. the folders in `$NIRI_GTK_SHELL_PLUGINS` (separated by `:`), for development;
-2. `~/.local/share/niri-gtk-shell/plugins/`;
-3. `/usr/lib/niri-gtk-shell/plugins/`.
+1. the folders in `$NIRIKARA_PLUGINS` (separated by `:`), for development;
+2. `~/.local/share/nirikara/plugins/`;
+3. `/usr/lib/nirikara/plugins/`.
 
 For example, the System Updates plugin of this repository:
 
 ```sh
-cargo build --release -p niri-gtk-shell-plugin-updates
-mkdir -p ~/.local/share/niri-gtk-shell/plugins/updates
-cp plugins/updates/updates.plugin target/release/libupdates.so ~/.local/share/niri-gtk-shell/plugins/updates/
+cargo build --release -p nirikara-plugin-updates
+mkdir -p ~/.local/share/nirikara/plugins/updates
+cp plugins/updates/updates.plugin target/release/libupdates.so ~/.local/share/nirikara/plugins/updates/
 ```
 
 This repository has two plugins:
@@ -73,21 +73,21 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 
 | Interface | Where the widget goes |
 |---|---|
-| `NiriShellStatusIcon` | In the island, next to the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. |
-| `NiriShellQuickTile` | In quick settings, with the other tiles. |
-| `NiriShellGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
+| `NirikaraStatusIcon` | In the island, next to the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. |
+| `NirikaraQuickTile` | In quick settings, with the other tiles. |
+| `NirikaraGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
 
 `create` is called once per screen, so keep the state in the object, and let
 each widget follow it (bind its properties).
 
-For a tile, the `niri-gtk-shell-plugin` crate has a `Tile` helper that builds the
+For a tile, the `nirikara-plugin` crate has a `Tile` helper that builds the
 same widgets as the shell's own tiles, so it gets the same style. From C, build a
 `GtkBox` with the `tile` class, holding a `GtkButton` with an icon, a `heading`
 label and a `subtitle` label; add the `active` class when the tile is on.
 
 ## Write a plugin in Rust
 
-Make a `cdylib` crate that depends on `niri-gtk-shell-plugin` and `gtk4`:
+Make a `cdylib` crate that depends on `nirikara-plugin` and `gtk4`:
 
 ```toml
 [lib]
@@ -96,7 +96,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11" }
-niri-gtk-shell-plugin = { path = "…/crates/plugin" }
+nirikara-plugin = { path = "…/crates/plugin" }
 ```
 
 Then a GObject type that implements `Extension`, and the entry point:
@@ -104,7 +104,7 @@ Then a GObject type that implements `Extension`, and the entry point:
 ```rust
 use gtk::glib::{self, subclass::prelude::*};
 use gtk::prelude::*;
-use niri_gtk_shell_plugin::{Extension, Point, implement};
+use nirikara_plugin::{Extension, Point, implement};
 
 mod imp {
     use super::*;
@@ -148,10 +148,10 @@ Implement the interface on your type, then register it:
 typedef struct {
   GTypeInterface parent;
   GtkWidget *(*create) (GObject *self);
-} NiriShellIface;
+} NirikaraIface;
 
 static void
-icon_iface_init (NiriShellIface *iface)
+icon_iface_init (NirikaraIface *iface)
 {
   iface->create = hello_create;  /* returns g_object_ref_sink (gtk_image_new_…) */
 }
@@ -159,7 +159,7 @@ icon_iface_init (NiriShellIface *iface)
 G_MODULE_EXPORT void
 peas_register_types (PeasObjectModule *module)
 {
-  GType iface = g_type_from_name ("NiriShellStatusIcon");
+  GType iface = g_type_from_name ("NirikaraStatusIcon");
   /* add the interface to your type (G_IMPLEMENT_INTERFACE with iface), then: */
   peas_object_module_register_extension_type (module, iface, HELLO_TYPE);
 }
@@ -168,9 +168,9 @@ peas_register_types (PeasObjectModule *module)
 ## The gallery
 
 The gallery loads plugins too, so you can see them in every state. There, a
-plugin must not touch the system: `niri_gtk_shell_plugin::is_gallery()` is
-true (from C: the `NIRI_GTK_SHELL_GALLERY` environment variable is set). Show
-fake data instead of starting your service, and add a `NiriShellGalleryKnobs`
+plugin must not touch the system: `nirikara_plugin::is_gallery()` is
+true (from C: the `NIRIKARA_GALLERY` environment variable is set). Show
+fake data instead of starting your service, and add a `NirikaraGalleryKnobs`
 extension whose rows change that data. Both plugins of this repository do it.
 
 ## Rules

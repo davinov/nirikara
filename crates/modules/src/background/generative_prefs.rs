@@ -3,8 +3,8 @@
 use super::prefs::hex;
 use adw::prelude::*;
 use gtk::gdk;
-use niri_shell_config::Generative;
-use niri_shell_core::prefs::{Edit, set, spin_row};
+use nirikara_config::Generative;
+use nirikara_core::prefs::{Edit, set, spin_row};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -59,7 +59,7 @@ fn palette_row(title: &str, colors: &Palette, changed: Rc<dyn Fn()>) -> (adw::Ac
     row.add_suffix(&swatches);
     let colors = colors.clone();
     let show = Rc::new(move || {
-        niri_shell_core::widgets::clear(&swatches);
+        nirikara_core::widgets::clear(&swatches);
         let list = colors.borrow().clone();
         for (i, c) in list.iter().enumerate() {
             let button = gtk::ColorDialogButton::builder()

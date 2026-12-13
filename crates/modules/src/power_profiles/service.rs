@@ -2,7 +2,7 @@
 
 use gtk::gio;
 use gtk::prelude::*;
-use niri_shell_core::{Observable, dbus};
+use nirikara_core::{Observable, dbus};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -18,7 +18,7 @@ impl PowerProfiles {
     pub fn new() -> Rc<Self> {
         let this = Rc::new(Self { active: Observable::new(None), proxy: RefCell::new(None) });
         let weak = Rc::downgrade(&this);
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let proxy = match dbus::proxy(
                 gio::BusType::System,
                 "net.hadess.PowerProfiles",
@@ -41,12 +41,12 @@ impl PowerProfiles {
     }
 
     pub fn set(&self, profile: &str) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             return self.active.update(Some(profile.to_string()));
         }
         let Some(proxy) = self.proxy.borrow().clone() else { return };
         let value = profile.to_variant();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             if let Err(e) = dbus::set_prop(&proxy, "ActiveProfile", value).await {
                 eprintln!("power-profiles: {e}");
             }

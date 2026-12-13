@@ -3,7 +3,7 @@
 //! one back with `wl-copy`. Nothing is written to disk.
 
 use gtk::{gdk, gio, glib};
-use niri_shell_core::{Observable, cmd};
+use nirikara_core::{Observable, cmd};
 use std::rc::Rc;
 
 const MAX_ENTRIES: usize = 50;
@@ -51,12 +51,12 @@ impl History {
             &["wl-paste", "--watch", "echo"],
             move |_| {
                 let Some(this) = on_line.upgrade() else { return false };
-                niri_shell_core::spawn(async move { this.read().await });
+                nirikara_core::spawn(async move { this.read().await });
                 true
             },
             move || {
                 // A task, not a timer: it stops with the module.
-                niri_shell_core::spawn(async move {
+                nirikara_core::spawn(async move {
                     glib::timeout_future_seconds(5).await;
                     if let Some(this) = on_exit.upgrade() {
                         this.watch();
@@ -103,14 +103,14 @@ impl History {
 
     /// Puts `entry` back on the clipboard. The watch then moves it to the top.
     pub fn copy(&self, entry: &Entry) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             return self.push(entry.clone());
         }
         let (mime, bytes) = match entry {
             Entry::Text(s) => ("text/plain;charset=utf-8".to_string(), glib::Bytes::from(s.as_bytes())),
             Entry::Image { mime, bytes, .. } => (mime.clone(), bytes.clone()),
         };
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let args = ["wl-copy", "--type", mime.as_str()];
             let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
             let result = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDIN_PIPE) {

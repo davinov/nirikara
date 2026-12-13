@@ -2,7 +2,7 @@
 
 use super::history::{Entry, History};
 use gtk::prelude::*;
-use niri_shell_core::island::Island;
+use nirikara_core::island::Island;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
@@ -134,7 +134,7 @@ impl Page {
         let (l, c) = (list.clone(), copy.clone());
         entry.connect_activate(move |_| c(l.selected_row().map_or(0, |r| r.index())));
         list.connect_row_activated(move |_, r| copy(r.index()));
-        niri_shell_core::widgets::arrow_keys(&entry, &list, &scroll);
+        nirikara_core::widgets::arrow_keys(&entry, &list, &scroll);
         Rc::new(Self { root, entry })
     }
 

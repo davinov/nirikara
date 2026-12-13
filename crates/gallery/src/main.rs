@@ -1,4 +1,4 @@
-//! niri-gtk-shell-gallery: a "storybook" for the shell's components.
+//! nirikara-gallery: a "storybook" for the shell's components.
 //!
 //! The real components run in a normal window, on fake services:
 //! nothing touches the system. `style.css` reloads on each save.
@@ -11,10 +11,10 @@ mod stories;
 
 use adw::prelude::*;
 use gtk::glib;
-use niri_shell_core::Shell;
+use nirikara_core::Shell;
 
 fn build(app: &adw::Application) {
-    let shell = Shell::headless(app, &niri_shell_modules::with_plugins());
+    let shell = Shell::headless(app, &nirikara_modules::with_plugins());
     shell.style().watch_source();
 
     let css = gtk::CssProvider::new();
@@ -49,10 +49,10 @@ fn build(app: &adw::Application) {
 
 fn main() -> glib::ExitCode {
     // Before anything starts a service.
-    niri_shell_core::enable_fake();
+    nirikara_core::enable_fake();
     // Plugins read it to show fake data. SAFETY: no other thread runs yet.
-    unsafe { std::env::set_var(niri_gtk_shell_plugin::GALLERY_ENV, "1") };
-    let app = adw::Application::new(Some("dev.nirigtk.Gallery"), Default::default());
+    unsafe { std::env::set_var(nirikara_plugin::GALLERY_ENV, "1") };
+    let app = adw::Application::new(Some("dev.nirikara.Gallery"), Default::default());
     app.connect_activate(|app| match app.active_window() {
         Some(w) => w.present(),
         None => build(app),

@@ -1,9 +1,9 @@
 [package]
-name = "niri-gtk-shell-plugin-kdeconnect"
+name = "nirikara-plugin-kdeconnect"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "niri-gtk-shell plugin: your phone through KDE Connect (battery, find my phone)"
+description = "nirikara plugin: your phone through KDE Connect (battery, find my phone)"
 
 [lib]
 name = "kdeconnect"
@@ -12,4 +12,4 @@ crate-type = ["cdylib"]
 [dependencies]
 gtk.workspace = true
 adw.workspace = true
-niri-gtk-shell-plugin.workspace = true
+nirikara-plugin.workspace = true

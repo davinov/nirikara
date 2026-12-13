@@ -5,16 +5,16 @@ mod service;
 pub use service::*;
 
 use adw::prelude::*;
-use niri_shell_core::knobs::{Apply, on_enable, section};
-use niri_shell_core::widgets::tile::Tile;
-use niri_shell_core::{Module, Registry, Shell};
+use nirikara_core::knobs::{Apply, on_enable, section};
+use nirikara_core::widgets::tile::Tile;
+use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "power_profiles", title: "Power Profiles", icon: "power-profile-balanced-symbolic", description: "A tile in quick settings to switch between power saver, balanced and performance.", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let pp = PowerProfiles::new();
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery(&pp, reg);
     }
 

@@ -2,8 +2,8 @@
 //! because the settings app and the gallery use it too.
 
 use gtk::prelude::*;
-use niri_shell_core::widgets::tile::Tile;
-use niri_shell_core::{Module, Registry, Shell};
+use nirikara_core::widgets::tile::Tile;
+use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "dark_style", title: "Dark Style", icon: "weather-clear-night-symbolic", description: "A Dark Style tile in quick settings. The style itself is in Appearance.", start, prefs: |_| {} };

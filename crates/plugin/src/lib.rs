@@ -9,9 +9,9 @@
 //!
 //! Extension points (each one is an interface with one method, `create`, which
 //! returns a new widget, transfer full; it is called once per screen):
-//! - `NiriShellStatusIcon`: an icon in the island, next to the others.
-//! - `NiriShellQuickTile`: a tile in quick settings.
-//! - `NiriShellGalleryKnobs`: rows for the gallery's Hardware tab, which set the
+//! - `NirikaraStatusIcon`: an icon in the island, next to the others.
+//! - `NirikaraQuickTile`: a tile in quick settings.
+//! - `NirikaraGalleryKnobs`: rows for the gallery's Hardware tab, which set the
 //!   plugin's fake state. Created once, and only in the gallery.
 //!
 //! In the gallery ([`is_gallery`]), a plugin must not touch the system: it shows
@@ -30,7 +30,7 @@ pub const API: u32 = 1;
 pub const API_KEY: &str = "Niri-Shell-API";
 
 /// Set by the gallery before it loads plugins.
-pub const GALLERY_ENV: &str = "NIRI_GTK_SHELL_GALLERY";
+pub const GALLERY_ENV: &str = "NIRIKARA_GALLERY";
 
 /// True in the gallery: show fake data, and run no service.
 pub fn is_gallery() -> bool {
@@ -50,9 +50,9 @@ impl Point {
 
     pub fn type_name(self) -> &'static str {
         match self {
-            Point::StatusIcon => "NiriShellStatusIcon",
-            Point::QuickTile => "NiriShellQuickTile",
-            Point::GalleryKnobs => "NiriShellGalleryKnobs",
+            Point::StatusIcon => "NirikaraStatusIcon",
+            Point::QuickTile => "NirikaraQuickTile",
+            Point::GalleryKnobs => "NirikaraGalleryKnobs",
         }
     }
 
@@ -146,7 +146,7 @@ unsafe extern "C" {
 /// `module` must be the `PeasObjectModule` that libpeas gave to `peas_register_types`.
 pub unsafe fn implement<T: Extension>(module: *mut c_void, point: Point) {
     let Some(iface) = point.type_() else {
-        eprintln!("niri-gtk-shell plugin: the shell has no {}", point.type_name());
+        eprintln!("nirikara plugin: the shell has no {}", point.type_name());
         return;
     };
     // The plugin has its own copy of gtk-rs, which must learn that the shell

@@ -1,0 +1,4 @@
+# PAM service for nirikara-lock. Install it with:
+#   sudo cp contrib/pam.d/nirikara-lock /etc/pam.d/
+# Without it, the lock uses the "login" service, which does the same.
+auth include login

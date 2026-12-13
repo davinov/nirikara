@@ -8,8 +8,8 @@ mod service;
 pub use service::*;
 
 use adw::prelude::*;
-use niri_shell_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
-use niri_shell_core::{Module, Registry, Shell, css};
+use nirikara_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
+use nirikara_core::{Module, Registry, Shell, css};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -18,7 +18,7 @@ pub const MODULE: Module = Module { id: "media", title: "Media Controls", icon: 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("media/style.css"));
     let media = Media::new();
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery(&media, reg);
     }
     // The bars want the levels only while something plays.
@@ -26,7 +26,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let (m, l) = (media.clone(), levels.clone());
     let follow = Rc::new(move || l.want("media", m.shown().is_some_and(|p| p.playing)));
     let l = levels.clone();
-    niri_shell_core::on_drop(move || l.want("media", false));
+    nirikara_core::on_drop(move || l.want("media", false));
     let f = follow.clone();
     media.players.subscribe(move |_| f());
     media.current.subscribe(move |_| follow());
@@ -45,7 +45,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let item = gtk::Box::builder().spacing(6).css_classes(["media-item"]).tooltip_text("Media").build();
         item.append(&cover);
         item.append(&bars);
-        niri_shell_core::island::zone(&item, ctx.island.clone(), "media");
+        nirikara_core::island::zone(&item, ctx.island.clone(), "media");
 
         let (m2, last_art) = (m.clone(), RefCell::new(None::<String>));
         let i = item.clone();
@@ -157,7 +157,7 @@ fn gallery(media: &Rc<Media>, reg: &mut Registry) {
 
 /// Gallery: a small gradient cover, saved once to a temporary file.
 fn sample_cover() -> String {
-    let path = gtk::glib::tmp_dir().join("niri-gtk-shell-gallery-cover.png");
+    let path = gtk::glib::tmp_dir().join("nirikara-gallery-cover.png");
     if !path.exists() {
         let size = 64;
         let pixels: Vec<u8> = (0..size * size)

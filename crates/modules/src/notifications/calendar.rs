@@ -2,7 +2,7 @@
 
 use super::{Notifications, card};
 use adw::prelude::*;
-use niri_shell_core::{Shell, widgets};
+use nirikara_core::{Shell, widgets};
 use std::rc::Rc;
 
 pub fn build(shell: &Rc<Shell>, svc: &Rc<Notifications>) -> gtk::Widget {

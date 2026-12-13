@@ -1,5 +1,5 @@
 [package]
-name = "niri-gtk-shell-lock"
+name = "nirikara-lock"
 version.workspace = true
 edition.workspace = true
 
@@ -9,6 +9,6 @@ gtk.workspace = true
 adw.workspace = true
 gtk4-session-lock = "0.5"
 pam-client = { version = "0.5", default-features = false }
-niri-shell-config.workspace = true
-niri-shell-core.workspace = true
-niri-shell-modules.workspace = true
+nirikara-config.workspace = true
+nirikara-core.workspace = true
+nirikara-modules.workspace = true

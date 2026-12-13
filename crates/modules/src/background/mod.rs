@@ -12,8 +12,8 @@ pub use layer::{Background, Look};
 
 use gtk::glib;
 use gtk::prelude::*;
-use niri_shell_core::prefs::Prefs;
-use niri_shell_core::{Module, Observable, Registry, Shell};
+use nirikara_core::prefs::Prefs;
+use nirikara_core::{Module, Observable, Registry, Shell};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "background", title: "Background", icon: "preferences-desktop-wallpaper-symbolic", description: "The wallpaper: an image, a color or a generated background.", start, prefs };
@@ -22,7 +22,7 @@ pub const MODULE: Module = Module { id: "background", title: "Background", icon:
 const GALLERY_WALLPAPER: &str = "/usr/share/backgrounds/gnome/adwaita-l.jxl";
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
-    if niri_shell_core::is_fake() && std::path::Path::new(GALLERY_WALLPAPER).exists() {
+    if nirikara_core::is_fake() && std::path::Path::new(GALLERY_WALLPAPER).exists() {
         let mut c = shell.config.get();
         c.background.image = GALLERY_WALLPAPER.into();
         shell.config.update(c);
@@ -34,7 +34,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.screen_windows(move |monitor| {
         let windows = vec![b.window(&app, monitor, false), b.window(&app, monitor, true)];
         let c = config.get().background;
-        fade_in(&windows, &b.look, c.mode == niri_shell_config::Mode::Image && !c.image.is_empty());
+        fade_in(&windows, &b.look, c.mode == nirikara_config::Mode::Image && !c.image.is_empty());
         windows
     });
     reg.stage_background(move || bg.widget());

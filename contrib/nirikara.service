@@ -2,14 +2,14 @@
 # If another shell runs as a service, add Conflicts=<its service>, so
 # starting one stops the other.
 [Unit]
-Description=niri-gtk-shell (island, wings, notifications, tray)
+Description=nirikara (island, wings, notifications, tray)
 BindsTo=niri.service
 Requisite=niri.service
 After=niri.service
 
 [Service]
 Type=exec
-ExecStart=%h/.local/bin/niri-gtk-shell
+ExecStart=%h/.local/bin/nirikara
 Restart=on-failure
 RestartSec=2
 

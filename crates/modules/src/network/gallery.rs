@@ -2,8 +2,8 @@
 
 use super::{AccessPoint, Network, NetworkState, Primary, Vpn};
 use adw::prelude::*;
-use niri_shell_core::Registry;
-use niri_shell_core::knobs::{Apply, on_enable, on_spin, on_switch, section, spin_row, switch_row};
+use nirikara_core::Registry;
+use nirikara_core::knobs::{Apply, on_enable, on_spin, on_switch, section, spin_row, switch_row};
 use std::rc::Rc;
 
 fn sample() -> NetworkState {

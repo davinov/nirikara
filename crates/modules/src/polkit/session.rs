@@ -6,7 +6,7 @@ use gtk::glib::{self, prelude::*, translate::FromGlibPtrFull};
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::rc::Rc;
 
-pub use niri_shell_core::auth::Event;
+pub use nirikara_core::auth::Event;
 
 #[link(name = "polkit-gobject-1")]
 unsafe extern "C" {

@@ -1,7 +1,7 @@
 //! Battery through UPower's display device.
 
 use gtk::gio;
-use niri_shell_core::{Observable, dbus};
+use nirikara_core::{Observable, dbus};
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -21,7 +21,7 @@ impl Battery {
     pub fn new() -> Rc<Self> {
         let state = Observable::new(BatteryState::default());
         let s = state.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let proxy = match dbus::proxy(
                 gio::BusType::System,
                 "org.freedesktop.UPower",

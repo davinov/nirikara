@@ -5,7 +5,7 @@
 use super::sample::{App, Reading};
 use adw::prelude::*;
 use gtk::gio;
-use niri_shell_core::{Ctx, Observable, Shell, widgets};
+use nirikara_core::{Ctx, Observable, Shell, widgets};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -32,7 +32,7 @@ pub fn build(reading: &Rc<Observable<Reading>>, shell: &Weak<Shell>, ctx: &Ctx) 
         let tip = format!("Open {}", app.name());
         head.append(&widgets::round_button("adw-external-link-symbolic", &tip, move || {
             c.collapse();
-            if niri_shell_core::is_fake() {
+            if nirikara_core::is_fake() {
                 return eprintln!("monitor: open {} (gallery: not opened)", app.name());
             }
             if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
@@ -160,13 +160,13 @@ impl AppRow {
 
 /// Asks the app's processes to quit (SIGTERM), like closing its windows.
 pub fn end_app(pids: &[i32]) {
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         return eprintln!("monitor: end {pids:?} (gallery: nothing sent)");
     }
     let pids: Vec<String> = pids.iter().map(|p| p.to_string()).collect();
     let mut args = vec!["kill", "-TERM", "--"];
     args.extend(pids.iter().map(|p| p.as_str()));
-    niri_shell_core::cmd::spawn(&args);
+    nirikara_core::cmd::spawn(&args);
 }
 
 /// "2.4 MB/s", or "880 B/s" (GLib would say "880 bytes").

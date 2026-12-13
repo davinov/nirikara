@@ -5,8 +5,8 @@
 use crate::stage::Stage;
 use gtk::gio;
 use gtk::prelude::*;
-use niri_gtk_shell_settings::{Backend, GNOME_SCHEMA, content};
-use niri_shell_core::Shell;
+use nirikara_settings::{Backend, GNOME_SCHEMA, content};
+use nirikara_core::Shell;
 use std::cell::OnceCell;
 use std::rc::Rc;
 

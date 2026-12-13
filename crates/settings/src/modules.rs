@@ -3,10 +3,10 @@
 use crate::add_groups;
 use crate::sidebar::{Panel, Section};
 use adw::prelude::*;
-use niri_shell_config::Config;
-use niri_shell_core::Module;
+use nirikara_config::Config;
+use nirikara_core::Module;
 use crate::keyboard::Shortcuts;
-use niri_shell_core::prefs::{Edit, set, switch_row};
+use nirikara_core::prefs::{Edit, set, switch_row};
 use std::rc::Rc;
 
 type Row = (&'static str, &'static str, &'static str, gtk::Widget);

@@ -6,7 +6,7 @@
 use super::portal::{self, Cast};
 use gtk::gio::{self, prelude::*};
 use gtk::glib;
-use niri_shell_core::Observable;
+use nirikara_core::Observable;
 use std::cell::RefCell;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::path::PathBuf;
@@ -48,7 +48,7 @@ impl Capture {
         let this = Rc::new(Self { status: Observable::new(Status::default()), running: RefCell::default() });
         // The elapsed time, while recording.
         let weak = Rc::downgrade(&this);
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             loop {
                 glib::timeout_future_seconds(1).await;
                 let Some(this) = weak.upgrade() else { return };
@@ -60,7 +60,7 @@ impl Capture {
         });
         // Turned off while recording: finish the file.
         let weak = Rc::downgrade(&this);
-        niri_shell_core::on_drop(move || {
+        nirikara_core::on_drop(move || {
             if let Some(this) = weak.upgrade() {
                 this.stop();
             }
@@ -76,11 +76,11 @@ impl Capture {
         if self.recording() {
             return;
         }
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             return self.begin(Running { kind, started: Instant::now(), proc: None, path: PathBuf::new(), _cast: None });
         }
         let this = self.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let result = match kind {
                 Kind::Screen => {
                     this.status.update(Status { asking: true, ..Status::default() });
@@ -113,7 +113,7 @@ impl Capture {
         // The file is done when gst-launch exits: after a stop, or when the
         // stream ends (the recorded window closed).
         let this = self.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let ok = proc.wait_check_future().await.is_ok();
             let Some(r) = this.running.take() else { return };
             this.status.update(Status::default());

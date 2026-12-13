@@ -1,9 +1,9 @@
 [package]
-name = "niri-gtk-shell-plugin-updates"
+name = "nirikara-plugin-updates"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "niri-gtk-shell plugin: pending system updates, from checkupdates (Arch)"
+description = "nirikara plugin: pending system updates, from checkupdates (Arch)"
 
 [lib]
 name = "updates"
@@ -12,4 +12,4 @@ crate-type = ["cdylib"]
 [dependencies]
 gtk.workspace = true
 adw.workspace = true
-niri-gtk-shell-plugin.workspace = true
+nirikara-plugin.workspace = true

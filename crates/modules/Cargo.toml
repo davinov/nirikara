@@ -1,5 +1,5 @@
 [package]
-name = "niri-shell-modules"
+name = "nirikara-modules"
 version.workspace = true
 edition.workspace = true
 
@@ -16,6 +16,6 @@ tokio.workspace = true
 async-channel.workspace = true
 gl.workspace = true
 libloading.workspace = true
-niri-shell-config.workspace = true
-niri-shell-core.workspace = true
-niri-gtk-shell-plugin.workspace = true
+nirikara-config.workspace = true
+nirikara-core.workspace = true
+nirikara-plugin.workspace = true

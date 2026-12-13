@@ -3,7 +3,7 @@
 
 use crate::stage::Stage;
 use gtk::prelude::*;
-use niri_shell_core::island;
+use nirikara_core::island;
 use std::rc::Rc;
 
 enum Story {

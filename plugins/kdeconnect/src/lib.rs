@@ -1,4 +1,4 @@
-//! A niri-gtk-shell plugin: the phone paired with KDE Connect (`kdeconnectd`).
+//! A nirikara plugin: the phone paired with KDE Connect (`kdeconnectd`).
 //! - Status icon: the phone's battery, while the phone is reachable.
 //! - Quick tile: the phone's name; a click rings it ("find my phone").
 //!
@@ -8,7 +8,7 @@
 use gtk::glib::{self, subclass::prelude::*};
 use gtk::{gio, prelude::*};
 use adw::prelude::*;
-use niri_gtk_shell_plugin::{Extension, Point, Tile, implement, is_gallery};
+use nirikara_plugin::{Extension, Point, Tile, implement, is_gallery};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::rc::{Rc, Weak};

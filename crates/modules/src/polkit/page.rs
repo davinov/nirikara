@@ -4,7 +4,7 @@ use super::agent::{Agent, View};
 use gtk::prelude::*;
 use std::rc::Rc;
 
-pub fn build(agent: &Rc<Agent>) -> niri_shell_core::module::Page {
+pub fn build(agent: &Rc<Agent>) -> nirikara_core::module::Page {
     let icon = gtk::Image::builder().pixel_size(40).valign(gtk::Align::Start).build();
     let title = gtk::Label::builder().label("Authentication Required").xalign(0.0).css_classes(["title"]).build();
     let message = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(40).build();
@@ -81,7 +81,7 @@ pub fn build(agent: &Rc<Agent>) -> niri_shell_core::module::Page {
 
     let e = entry.clone();
     let a = agent.clone();
-    niri_shell_core::module::Page {
+    nirikara_core::module::Page {
         widget: root.upcast(),
         on_show: Some(Box::new(move || {
             e.grab_focus();

@@ -2,7 +2,7 @@
 
 use gtk::prelude::*;
 use gtk::{gdk, gio};
-use niri_shell_core::island::Island;
+use nirikara_core::island::Island;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
@@ -99,7 +99,7 @@ impl Launcher {
                     return;
                 };
                 let ctx = gdk::Display::default().map(|d| d.app_launch_context());
-                if niri_shell_core::is_fake() {
+                if nirikara_core::is_fake() {
                     eprintln!("fake mode: {} not launched", app.name());
                 } else if let Err(e) = app.launch(&[], ctx.as_ref()) {
                     eprintln!("launcher: {e}");
@@ -113,7 +113,7 @@ impl Launcher {
         entry.connect_activate(move |_| la(l.selected_row().map_or(0, |r| r.index())));
         list.connect_row_activated(move |_, r| launch(r.index()));
 
-        niri_shell_core::widgets::arrow_keys(&this.entry, &list, &scroll);
+        nirikara_core::widgets::arrow_keys(&this.entry, &list, &scroll);
         this
     }
 

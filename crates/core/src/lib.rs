@@ -1,6 +1,6 @@
 //! The shell's framework, shared by the shell, the settings app and the gallery:
 //! the island and wings hosts, the module API, and the services every
-//! feature needs (niri, dark style). Features live in `niri-shell-modules`.
+//! feature needs (niri, dark style). Features live in `nirikara-modules`.
 //! Everything runs on the GLib main loop, except niri, which reads in its own thread.
 
 pub mod appearance;

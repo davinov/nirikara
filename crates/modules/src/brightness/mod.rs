@@ -6,9 +6,9 @@ mod service;
 pub use service::*;
 
 use adw::prelude::*;
-use niri_shell_core::knobs::{Apply, on_enable, on_spin, section, spin_row};
-use niri_shell_core::widgets::slider::Slider;
-use niri_shell_core::{Module, Registry, Shell};
+use nirikara_core::knobs::{Apply, on_enable, on_spin, section, spin_row};
+use nirikara_core::widgets::slider::Slider;
+use nirikara_core::{Module, Registry, Shell};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -18,7 +18,7 @@ pub const ICON: &str = "display-brightness-symbolic";
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let brightness = Brightness::new();
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery(&brightness, reg);
     }
 

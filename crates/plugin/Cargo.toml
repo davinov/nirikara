@@ -1,9 +1,9 @@
 [package]
-name = "niri-gtk-shell-plugin"
+name = "nirikara-plugin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The plugin API of niri-gtk-shell: GObject interfaces with a C ABI"
+description = "The plugin API of nirikara: GObject interfaces with a C ABI"
 
 [dependencies]
 gtk.workspace = true

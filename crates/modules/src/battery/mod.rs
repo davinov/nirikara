@@ -6,15 +6,15 @@ mod service;
 pub use service::*;
 
 use adw::prelude::*;
-use niri_shell_core::knobs::{Apply, on_enable, on_spin, on_switch, section, spin_row, switch_row};
-use niri_shell_core::{Module, Registry, Shell};
+use nirikara_core::knobs::{Apply, on_enable, on_spin, on_switch, section, spin_row, switch_row};
+use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "battery", title: "Battery", icon: "battery-full-symbolic", description: "The battery icon and level in the island.", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let battery = Battery::new();
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery(&battery, reg);
     }
 

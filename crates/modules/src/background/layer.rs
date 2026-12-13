@@ -6,17 +6,17 @@ use super::shader;
 use gtk::prelude::*;
 use gtk::{gdk, gio};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use niri_shell_config::{Config, Fit, Mode};
-use niri_shell_core::Observable;
+use nirikara_config::{Config, Fit, Mode};
+use nirikara_core::Observable;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A new image fades in over the old one this fast, in ms.
 const FADE: u32 = 200;
 
-const NAMESPACE: &str = "niri-gtk-shell-background";
+const NAMESPACE: &str = "nirikara-background";
 /// Matched by the niri `layer-rule` that puts it behind the workspaces in the overview.
-const BACKDROP_NAMESPACE: &str = "niri-gtk-shell-backdrop";
+const BACKDROP_NAMESPACE: &str = "nirikara-backdrop";
 
 #[derive(Clone, PartialEq)]
 pub struct Look {
@@ -62,7 +62,7 @@ impl Background {
                 this.reload(&c);
             }
         });
-        niri_shell_core::on_drop(move || style.disconnect(id));
+        nirikara_core::on_drop(move || style.disconnect(id));
         this
     }
 
@@ -103,7 +103,7 @@ impl Background {
         }
         // Big images take a moment to decode: load them off the main thread.
         let (this, config) = (self.clone(), config.clone());
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let file = gio::File::for_path(&bg.image);
             let texture = match gio::spawn_blocking(move || gdk::Texture::from_file(&file)).await {
                 Ok(Ok(t)) => Some(t),

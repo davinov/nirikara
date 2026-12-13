@@ -5,7 +5,7 @@ use gtk::gdk;
 use gtk::gio;
 use gtk::glib::{self, Variant};
 use gtk::prelude::*;
-use niri_shell_core::Observable;
+use nirikara_core::Observable;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -93,7 +93,7 @@ impl Notifications {
             registration: RefCell::new(None),
             next_id: Cell::new(1),
         });
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             return this;
         }
         let weak = Rc::downgrade(&this);
@@ -110,7 +110,7 @@ impl Notifications {
         );
         // When the module stops, another daemon (or our next start) can take the name.
         let weak = Rc::downgrade(&this);
-        niri_shell_core::on_drop(move || {
+        nirikara_core::on_drop(move || {
             if let Some(this) = weak.upgrade()
                 && let (Some(conn), Some(id)) = (this.conn.borrow().as_ref(), this.registration.take())
             {
@@ -135,7 +135,7 @@ impl Notifications {
                             .to_variant(),
                     ),
                     "GetServerInformation" => {
-                        Some(("niri-gtk-shell", "niri-gtk-shell", env!("CARGO_PKG_VERSION"), "1.2").to_variant())
+                        Some(("nirikara", "nirikara", env!("CARGO_PKG_VERSION"), "1.2").to_variant())
                     }
                     "Notify" => this.notify(&params).map(|id| (id,).to_variant()),
                     "CloseNotification" => {

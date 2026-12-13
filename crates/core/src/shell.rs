@@ -9,7 +9,7 @@ use crate::style::Style;
 use crate::{Observable, Scope, layer, widgets, wings};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use niri_shell_config::Config;
+use nirikara_config::Config;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -437,10 +437,10 @@ impl Shell {
             return eprintln!("fake mode: settings app not opened");
         }
         // Prefer the settings binary built next to this one.
-        let sibling = std::env::current_exe().ok().map(|p| p.with_file_name("niri-gtk-shell-settings"));
+        let sibling = std::env::current_exe().ok().map(|p| p.with_file_name("nirikara-settings"));
         let mut cmd = match sibling.filter(|p| p.exists()) {
             Some(p) => glib::shell_quote(p).to_string_lossy().to_string(),
-            None => "niri-gtk-shell-settings".to_string(),
+            None => "nirikara-settings".to_string(),
         };
         if let Some(m) = module {
             cmd += &format!(" --module {}", glib::shell_quote(m).to_string_lossy());

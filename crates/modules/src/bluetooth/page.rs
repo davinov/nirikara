@@ -3,7 +3,7 @@
 
 use super::{Bluetooth, BluetoothState, Device, Pairing, Prompt};
 use adw::prelude::*;
-use niri_shell_core::widgets;
+use nirikara_core::widgets;
 use std::rc::Rc;
 
 pub fn page(bt: &Rc<Bluetooth>, back: impl Fn() + 'static) -> gtk::Box {

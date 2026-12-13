@@ -870,79 +870,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "niri-gtk-shell"
-version = "0.1.0"
-dependencies = [
- "gtk4",
- "libadwaita",
- "niri-shell-core",
- "niri-shell-modules",
-]
-
-[[package]]
-name = "niri-gtk-shell-gallery"
-version = "0.1.0"
-dependencies = [
- "gtk4",
- "libadwaita",
- "niri-gtk-shell-lock",
- "niri-gtk-shell-plugin",
- "niri-gtk-shell-settings",
- "niri-shell-core",
- "niri-shell-modules",
-]
-
-[[package]]
-name = "niri-gtk-shell-lock"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "gtk4",
- "gtk4-session-lock",
- "libadwaita",
- "niri-shell-config",
- "niri-shell-core",
- "niri-shell-modules",
- "pam-client",
-]
-
-[[package]]
-name = "niri-gtk-shell-plugin"
-version = "0.1.0"
-dependencies = [
- "gtk4",
-]
-
-[[package]]
-name = "niri-gtk-shell-plugin-kdeconnect"
-version = "0.1.0"
-dependencies = [
- "gtk4",
- "libadwaita",
- "niri-gtk-shell-plugin",
-]
-
-[[package]]
-name = "niri-gtk-shell-plugin-updates"
-version = "0.1.0"
-dependencies = [
- "gtk4",
- "libadwaita",
- "niri-gtk-shell-plugin",
-]
-
-[[package]]
-name = "niri-gtk-shell-settings"
-version = "0.1.0"
-dependencies = [
- "gtk4",
- "libadwaita",
- "niri-shell-config",
- "niri-shell-core",
- "niri-shell-modules",
-]
-
-[[package]]
 name = "niri-ipc"
 version = "26.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -953,7 +880,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "niri-shell-config"
+name = "nirikara"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-core",
+ "nirikara-modules",
+]
+
+[[package]]
+name = "nirikara-config"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -961,7 +898,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "niri-shell-core"
+name = "nirikara-core"
 version = "0.1.0"
 dependencies = [
  "async-channel",
@@ -969,11 +906,38 @@ dependencies = [
  "gtk4-layer-shell",
  "libadwaita",
  "niri-ipc",
- "niri-shell-config",
+ "nirikara-config",
 ]
 
 [[package]]
-name = "niri-shell-modules"
+name = "nirikara-gallery"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-core",
+ "nirikara-lock",
+ "nirikara-modules",
+ "nirikara-plugin",
+ "nirikara-settings",
+]
+
+[[package]]
+name = "nirikara-lock"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "gtk4",
+ "gtk4-session-lock",
+ "libadwaita",
+ "nirikara-config",
+ "nirikara-core",
+ "nirikara-modules",
+ "pam-client",
+]
+
+[[package]]
+name = "nirikara-modules"
 version = "0.1.0"
 dependencies = [
  "async-channel",
@@ -982,15 +946,51 @@ dependencies = [
  "gtk4-layer-shell",
  "libadwaita",
  "libloading",
- "niri-gtk-shell-plugin",
  "niri-ipc",
- "niri-shell-config",
- "niri-shell-core",
+ "nirikara-config",
+ "nirikara-core",
+ "nirikara-plugin",
  "serde_json",
  "system-tray",
  "tokio",
  "wayland-client",
  "wayland-protocols",
+]
+
+[[package]]
+name = "nirikara-plugin"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+]
+
+[[package]]
+name = "nirikara-plugin-kdeconnect"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-plugin",
+]
+
+[[package]]
+name = "nirikara-plugin-updates"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-plugin",
+]
+
+[[package]]
+name = "nirikara-settings"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-config",
+ "nirikara-core",
+ "nirikara-modules",
 ]
 
 [[package]]

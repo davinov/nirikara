@@ -1,4 +1,4 @@
-// niri-gtk-shell: add `include "niri-gtk-shell.kdl"` to ~/.config/niri/config.kdl
+// nirikara: add `include "nirikara.kdl"` to ~/.config/niri/config.kdl
 // after copying this file next to it. It is safe to keep with another shell:
 // the rule only matches our surfaces.
 
@@ -7,7 +7,7 @@
 // switch can animate: their corners on the screen edge are blurred round, and a
 // light haze shows there and in the curves. Use `blur false` for no haze.
 layer-rule {
-    match namespace="^niri-gtk-shell$"
+    match namespace="^nirikara$"
     geometry-corner-radius 16
     background-effect {
         blur true
@@ -18,7 +18,7 @@ layer-rule {
 // While the island asks for a password (polkit), the rest of every screen is
 // dimmed and blurred behind this surface.
 layer-rule {
-    match namespace="^niri-gtk-shell-modal$"
+    match namespace="^nirikara-modal$"
     background-effect {
         blur true
         xray false
@@ -28,20 +28,20 @@ layer-rule {
 // The background is drawn twice: inside the workspaces, and blurred behind
 // them for the overview (this rule).
 layer-rule {
-    match namespace="^niri-gtk-shell-backdrop$"
+    match namespace="^nirikara-backdrop$"
     place-within-backdrop true
 }
 
 // Example binds. The settings app's Keyboard tab can write them for you instead
-// (to niri-gtk-shell-binds.kdl, a separate file). Or uncomment the ones that do not clash with your own binds.
+// (to nirikara-binds.kdl, a separate file). Or uncomment the ones that do not clash with your own binds.
 // `gapplication action` calls the running shell over D-Bus (about 10 ms);
-// `niri-gtk-shell launcher` works too but starts a process (about 75 ms).
+// `nirikara launcher` works too but starts a process (about 75 ms).
 // binds {
-//     Mod+Space { spawn "gapplication" "action" "dev.nirigtk.Shell" "launcher"; }
-//     Mod+S { spawn "gapplication" "action" "dev.nirigtk.Shell" "quick-settings"; }
-//     Mod+N { spawn "gapplication" "action" "dev.nirigtk.Shell" "calendar"; }
-//     Mod+V { spawn "gapplication" "action" "dev.nirigtk.Shell" "clipboard"; }
-//     Mod+Escape { spawn "gapplication" "action" "dev.nirigtk.Shell" "power-menu"; }
+//     Mod+Space { spawn "gapplication" "action" "dev.nirikara.Shell" "launcher"; }
+//     Mod+S { spawn "gapplication" "action" "dev.nirikara.Shell" "quick-settings"; }
+//     Mod+N { spawn "gapplication" "action" "dev.nirikara.Shell" "calendar"; }
+//     Mod+V { spawn "gapplication" "action" "dev.nirikara.Shell" "clipboard"; }
+//     Mod+Escape { spawn "gapplication" "action" "dev.nirikara.Shell" "power-menu"; }
 //     XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "-l" "1.0" "@DEFAULT_AUDIO_SINK@" "5%+"; }
 //     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
 //     XF86AudioMute allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }

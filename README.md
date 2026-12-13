@@ -1,4 +1,4 @@
-# niri-gtk-shell
+# nirikara
 
 A discreet desktop shell for [niri](https://github.com/YaLTeR/niri), in Rust
 with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic island".
@@ -23,8 +23,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   drift slowly, with a fold, like GNOME's amber wallpaper. Its colors (with presets, and a second palette for dark style),
   speed and swirl are in Settings > Background. A GPU shader draws it at 30
   frames a second; the shell then uses about 4% of one core in a release build. It also shows, blurred, behind the workspaces in the overview, with the
-  `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.
-- **Lock screen**: `niri-gtk-shell-lock`, its own binary. It shows the blurred
+  `nirikara-backdrop` rule from `contrib/niri.kdl`.
+- **Lock screen**: `nirikara-lock`, its own binary. It shows the blurred
   wallpaper, the clock and a password field, and checks the password with PAM. It
   shows PAM's own questions and messages, so a security key or a smart card work when
   PAM has them. With the optional fingerprint PAM file, the finger and the password
@@ -38,7 +38,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   and a click outside does nothing; Escape cancels. polkit's own helper checks the
   password through PAM, so fingerprint or a security key work when PAM has them. Only
   one agent runs per session: turn this module off if another shell provides one. The
-  dim needs the `niri-gtk-shell-modal` rule from `contrib/niri.kdl`.
+  dim needs the `nirikara-modal` rule from `contrib/niri.kdl`.
 - **Media controls** (MPRIS): while a player is playing or paused, its cover and three
   bars show at the start of the island. The bars follow the bass, mids and highs of
   what the speakers play (`parec` reads levels only, nothing is stored). A click
@@ -57,7 +57,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   other devices can find the computer: click a new device to pair, trust and connect
   it, or pair from the other device. A phone asks to check a code, a keyboard to type one.
 - **System monitor**: a Monitor page in the island, opened from a button in the quick
-  settings header or with `gapplication action dev.nirigtk.Shell monitor`: rings for CPU, memory, temperature and disk, the network
+  settings header or with `gapplication action dev.nirikara.Shell monitor`: rings for CPU, memory, temperature and disk, the network
   and battery drain, and the three busiest apps, each with a button to end it. A button
   opens Resources (or GNOME System Monitor, or Mission Center). Alerts show in the
   island only when something matters: an app busy for 2 minutes, memory or disk almost
@@ -65,7 +65,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   The limits are in Settings > Modules > System Monitor. It reads `/proc` and `/sys`
   every 5 s (every second while the page shows), with no daemon.
 - **Screen capture**: a camera button in the quick settings header opens a small page
-  (also `gapplication action dev.nirigtk.Shell capture`). Screenshot opens niri's own screenshot
+  (also `gapplication action dev.nirikara.Shell capture`). Screenshot opens niri's own screenshot
   UI. Record Screen asks the ScreenCast portal for a screen or a window, then records it
   with the desktop sound to `~/Videos/Screencasts/` (MP4: H.264 and Opus). Record Sound
   records the microphone to `~/Music/Recordings/` (Ogg Opus). While recording, a red dot
@@ -76,7 +76,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   (Mod+V in `contrib/niri.kdl`). Type to filter, Enter or click to copy one back.
   It needs `wl-clipboard`; without it, the page says so. The history stays in memory only, and copies that password
   managers mark as secret are skipped.
-- **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
+- **Settings app**: `nirikara-settings` edits the config file. The shell reloads it at once.
   Like GNOME Settings, it has one sidebar with a search entry: the main pages, then every
   module and plugin with its own page. `--module <id>` opens a module's page.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every
@@ -89,9 +89,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   also work on the lock screen.
   A button resets a changed shortcut. A module's page shows its own shortcut too, and a
   module that is off leaves its keys free. niri runs binds, so
-  the app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl` and checks the file with
+  the app writes them to `~/.config/niri/nirikara-binds.kdl` and checks the file with
   `niri validate`. Include it once, at the end of `config.kdl`:
-  `include optional=true "niri-gtk-shell-binds.kdl"`.
+  `include optional=true "nirikara-binds.kdl"`.
 
 ## Layout
 
@@ -168,7 +168,7 @@ and the idle lock start the demo lock, and the shell leaves logind alone.
 A "storybook" for the shell: the real components, in a normal window, on fake data.
 
 ```sh
-cargo run -p niri-gtk-shell-gallery
+cargo run -p nirikara-gallery
 ```
 
 - Left: the stories (island idle, OSD, notifications, quick settings, calendar, launcher, clipboard,
@@ -189,13 +189,13 @@ cargo run -p niri-gtk-shell-gallery
 cargo install --path crates/shell --root ~/.local
 cargo install --path crates/settings --root ~/.local
 cargo install --path crates/lock --root ~/.local
-sudo cp contrib/pam.d/niri-gtk-shell-lock /etc/pam.d/   # optional: else PAM's "login" service
-sudo cp contrib/pam.d/niri-gtk-shell-lock-fingerprint /etc/pam.d/   # optional: fingerprint beside the password
-cp contrib/niri.kdl ~/.config/niri/niri-gtk-shell.kdl   # then include it from config.kdl
-# Settings > Keyboard writes your shortcuts to niri-gtk-shell-binds.kdl: include that too.
-cp contrib/niri-gtk-shell.service ~/.config/systemd/user/
+sudo cp contrib/pam.d/nirikara-lock /etc/pam.d/   # optional: else PAM's "login" service
+sudo cp contrib/pam.d/nirikara-lock-fingerprint /etc/pam.d/   # optional: fingerprint beside the password
+cp contrib/niri.kdl ~/.config/niri/nirikara.kdl   # then include it from config.kdl
+# Settings > Keyboard writes your shortcuts to nirikara-binds.kdl: include that too.
+cp contrib/nirikara.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now niri-gtk-shell   # starts with niri from now on
+systemctl --user enable --now nirikara   # starts with niri from now on
 ```
 
 ## If the lock screen crashes
@@ -204,23 +204,23 @@ niri keeps the screens locked and shows a plain color. Start the lock again from
 another TTY (Ctrl+Alt+F3, log in), then unlock with your password:
 
 ```sh
-WAYLAND_DISPLAY=wayland-1 niri-gtk-shell-lock
+WAYLAND_DISPLAY=wayland-1 nirikara-lock
 ```
 
 (`wayland-1` is the usual name; `ls $XDG_RUNTIME_DIR` shows yours.)
 
 ## Commands
 
-`niri-gtk-shell` starts the shell. The running shell has one action per page:
+`nirikara` starts the shell. The running shell has one action per page:
 `launcher`, `clipboard`, `quick-settings`, `calendar`, `capture`, `power-menu`, and `quit`.
 
 For keybinds, call them over D-Bus. It takes about 10 ms:
 
 ```sh
-gapplication action dev.nirigtk.Shell launcher
+gapplication action dev.nirikara.Shell launcher
 ```
 
-`niri-gtk-shell launcher` does the same, but starts a new process first (about 75 ms).
+`nirikara launcher` does the same, but starts a new process first (about 75 ms).
 
 ## Not done yet
 

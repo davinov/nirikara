@@ -1,4 +1,4 @@
-//! Screen lock: starts our lock screen (`niri-gtk-shell-lock`) when logind
+//! Screen lock: starts our lock screen (`nirikara-lock`) when logind
 //! asks (`loginctl lock-session`, the lock button), before sleep, and after
 //! idle time. Also turns the screens off after idle time.
 
@@ -9,15 +9,15 @@ pub use locker::exe;
 
 /// Set by scripts/nested.sh. A nested session shares logind with the real one.
 pub fn nested() -> bool {
-    std::env::var_os("NIRI_GTK_SHELL_NESTED").is_some()
+    std::env::var_os("NIRIKARA_NESTED").is_some()
 }
 
 use adw::prelude::*;
 use gtk::gio;
 use locker::Locker;
-use niri_shell_core::prefs::Prefs;
-use niri_shell_core::widgets::tile::Tile;
-use niri_shell_core::{Module, Observable, Registry, Shell, dbus};
+use nirikara_core::prefs::Prefs;
+use nirikara_core::widgets::tile::Tile;
+use nirikara_core::{Module, Observable, Registry, Shell, dbus};
 use std::cell::RefCell;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
@@ -40,19 +40,19 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         a.subscribe(move |&on| t.set(on, if on { "No auto lock" } else { "" }));
         tile.root.upcast()
     });
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         return;
     }
     let locker = Rc::new(Locker::default());
     if !nested() {
-        niri_shell_core::spawn(logind(locker));
+        nirikara_core::spawn(logind(locker));
     }
 
     let (tx, rx) = async_channel::unbounded();
     let Some(idle) = idle::shared() else { return };
     idle.send_to(Some(tx));
     let i = idle.clone();
-    niri_shell_core::on_drop(move || {
+    nirikara_core::on_drop(move || {
         i.set(&[]);
         i.send_to(None);
     });
@@ -70,7 +70,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     shell.config.subscribe(move |_| ap());
     awake.subscribe(move |_| apply());
     let shell = Rc::downgrade(shell);
-    niri_shell_core::spawn(async move {
+    nirikara_core::spawn(async move {
         while let Ok((timer, is_idle)) = rx.recv().await {
             let Some(shell) = shell.upgrade() else { break };
             match (timer, is_idle) {
@@ -110,7 +110,7 @@ async fn logind(locker: Rc<Locker>) {
     dbus::on_signal(&manager, "PrepareForSleep", move |args| {
         let (going_to_sleep,) = args.get::<(bool,)>().unwrap_or_default();
         let (locker, inhibitor, m) = (locker.clone(), inhibitor.clone(), m.clone());
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             if going_to_sleep {
                 locker.lock_and_wait().await;
                 inhibitor.replace(None); // closing the fd lets the system sleep
@@ -124,7 +124,7 @@ async fn logind(locker: Rc<Locker>) {
 }
 
 async fn inhibit(manager: &gio::DBusProxy, into: &RefCell<Option<OwnedFd>>) {
-    let args = ("sleep", "niri-gtk-shell", "Lock the screen before sleep", "delay").to_variant();
+    let args = ("sleep", "nirikara", "Lock the screen before sleep", "delay").to_variant();
     match manager
         .call_with_unix_fd_list_future("Inhibit", Some(&args), gio::DBusCallFlags::NONE, -1, None::<&gio::UnixFDList>)
         .await

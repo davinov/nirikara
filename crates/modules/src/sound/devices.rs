@@ -1,6 +1,6 @@
 //! Audio outputs and inputs, and Bluetooth profiles (codecs), through `pactl`.
 
-use niri_shell_core::cmd;
+use nirikara_core::cmd;
 use serde_json::Value;
 
 #[derive(Clone, Debug, PartialEq, Default)]

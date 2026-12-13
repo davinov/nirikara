@@ -4,7 +4,7 @@
 use super::Audio;
 use super::devices::{AudioDevice, Card};
 use adw::prelude::*;
-use niri_shell_core::widgets;
+use nirikara_core::widgets;
 use std::rc::Rc;
 
 pub fn page(audio: &Rc<Audio>, back: impl Fn() + 'static) -> gtk::Box {

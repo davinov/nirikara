@@ -2,8 +2,8 @@
 
 use super::{MenuItem, MenuType, StatusNotifierItem, ToggleState, ToggleType, Tray, TrayItem, TrayMenu};
 use adw::prelude::*;
-use niri_shell_core::Registry;
-use niri_shell_core::knobs::spin;
+use nirikara_core::Registry;
+use nirikara_core::knobs::spin;
 use std::rc::Rc;
 
 /// Sample tray apps: (id, title, theme icon). The first one has a menu.

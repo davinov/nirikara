@@ -7,16 +7,16 @@ mod service;
 pub use service::*;
 
 use adw::prelude::*;
-use niri_shell_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
-use niri_shell_core::widgets::tile::Tile;
-use niri_shell_core::{Module, Registry, Shell};
+use nirikara_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
+use nirikara_core::widgets::tile::Tile;
+use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "bluetooth", title: "Bluetooth", icon: "bluetooth-active-symbolic", description: "A Bluetooth tile in quick settings, with a page to connect, pair and forget devices.", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let bt = Bluetooth::new();
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery(&bt, reg);
     }
 

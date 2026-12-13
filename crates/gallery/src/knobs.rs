@@ -2,8 +2,8 @@
 //! The modules add theirs; the gallery adds the appearance ones.
 
 use adw::prelude::*;
-use niri_shell_core::Shell;
-use niri_shell_core::knobs::{spin, switch};
+use nirikara_core::Shell;
+use nirikara_core::knobs::{spin, switch};
 use std::rc::Rc;
 
 fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {

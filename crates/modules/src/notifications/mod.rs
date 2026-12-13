@@ -10,10 +10,10 @@ mod service;
 pub use service::*;
 
 use adw::prelude::*;
-use niri_shell_core::module::Page;
-use niri_shell_core::prefs::{spin_row, switch_row};
-use niri_shell_core::widgets::tile::Tile;
-use niri_shell_core::{Module, Registry, Shell, css};
+use nirikara_core::module::Page;
+use nirikara_core::prefs::{spin_row, switch_row};
+use nirikara_core::widgets::tile::Tile;
+use nirikara_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic", description: "Shows the apps' notifications in the island, and keeps them next to the calendar.", start, prefs };
@@ -21,7 +21,7 @@ pub const MODULE: Module = Module { id: "notifications", title: "Notifications",
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let svc = Notifications::new();
     reg.css(css!("notifications/style.css"));
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery::add(shell, &svc, reg);
     }
     route_popups(shell, &svc);
@@ -71,7 +71,7 @@ fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
     });
 }
 
-fn prefs(p: &mut niri_shell_core::prefs::Prefs) {
+fn prefs(p: &mut nirikara_core::prefs::Prefs) {
     let c = &p.config.notifications;
     let timeout = spin_row(
         "Popup Duration (seconds)",

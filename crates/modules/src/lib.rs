@@ -25,7 +25,7 @@ pub mod sound;
 pub mod tray;
 pub mod workspaces;
 
-use niri_shell_core::Module;
+use nirikara_core::Module;
 
 /// The built-in modules, then the plugins found on this machine.
 pub fn with_plugins() -> Vec<Module> {

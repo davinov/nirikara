@@ -3,8 +3,8 @@
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
-use niri_shell_core::auth::Conversation;
-use niri_shell_modules::background::Background;
+use nirikara_core::auth::Conversation;
+use nirikara_modules::background::Background;
 use std::rc::Rc;
 
 pub mod auth;

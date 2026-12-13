@@ -23,9 +23,9 @@ async-channel = "2"
 # OpenGL for the generative background shader, loaded through EGL.
 gl = "0.14"
 libloading = "0.9"
-niri-shell-config = { path = "crates/config" }
-niri-shell-core = { path = "crates/core" }
-niri-shell-modules = { path = "crates/modules" }
-niri-gtk-shell-settings = { path = "crates/settings" }
-niri-gtk-shell-lock = { path = "crates/lock" }
-niri-gtk-shell-plugin = { path = "crates/plugin" }
+nirikara-config = { path = "crates/config" }
+nirikara-core = { path = "crates/core" }
+nirikara-modules = { path = "crates/modules" }
+nirikara-settings = { path = "crates/settings" }
+nirikara-lock = { path = "crates/lock" }
+nirikara-plugin = { path = "crates/plugin" }

@@ -3,18 +3,18 @@
 
 use adw::prelude::*;
 use niri_ipc::{Action, Workspace, WorkspaceReferenceArg};
-use niri_shell_core::knobs::spin;
-use niri_shell_core::layer::Side;
-use niri_shell_core::niri::NiriState;
-use niri_shell_core::prefs::{Prefs, switch_row};
-use niri_shell_core::{Module, Registry, Shell, css, widgets, wings};
+use nirikara_core::knobs::spin;
+use nirikara_core::layer::Side;
+use nirikara_core::niri::NiriState;
+use nirikara_core::prefs::{Prefs, switch_row};
+use nirikara_core::{Module, Registry, Shell, css, widgets, wings};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", icon: "view-paged-symbolic", description: "The workspaces of each screen, in a wing on the left edge.", start, prefs };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("workspaces/style.css"));
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery(shell, reg);
     }
     reg.wing(Side::Left, |ctx| {
@@ -61,7 +61,7 @@ fn prefs(p: &mut Prefs) {
     p.row("shell", "Behavior", &row);
 }
 
-fn dot(niri: &Rc<niri_shell_core::niri::Niri>, ws: &Workspace) -> gtk::Button {
+fn dot(niri: &Rc<nirikara_core::niri::Niri>, ws: &Workspace) -> gtk::Button {
     let b = gtk::Button::builder().css_classes(["ws"]).halign(gtk::Align::Center).build();
     if let Some(name) = &ws.name {
         b.set_tooltip_text(Some(name));

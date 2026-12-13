@@ -2,8 +2,8 @@
 
 use super::{Notification, Notifications};
 use gtk::{gio, glib};
-use niri_shell_core::knobs::switch;
-use niri_shell_core::{Registry, Shell};
+use nirikara_core::knobs::switch;
+use nirikara_core::{Registry, Shell};
 use std::cell::Cell;
 use std::rc::Rc;
 

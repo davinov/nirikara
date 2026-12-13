@@ -1,5 +1,5 @@
 //! Shell configuration, shared by the shell and the settings app.
-//! Stored as TOML in `$XDG_CONFIG_HOME/niri-gtk-shell/config.toml`.
+//! Stored as TOML in `$XDG_CONFIG_HOME/nirikara/config.toml`.
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ pub struct Config {
     pub monitor: Monitor,
     pub workspaces: Workspaces,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
-    /// The settings app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl`.
+    /// The settings app writes them to `~/.config/niri/nirikara-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
 }
 
@@ -226,7 +226,7 @@ impl Config {
         let base = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
-        base.join("niri-gtk-shell").join("config.toml")
+        base.join("nirikara").join("config.toml")
     }
 
     /// Loads the config. A missing or broken file gives the defaults.

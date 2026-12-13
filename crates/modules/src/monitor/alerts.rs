@@ -2,7 +2,7 @@
 //! an alert shows once, until its cause goes away.
 
 use super::sample::Reading;
-use niri_shell_config::Monitor;
+use nirikara_config::Monitor;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq)]

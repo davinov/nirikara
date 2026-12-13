@@ -13,7 +13,7 @@ pub fn set_cover(image: &gtk::Image, art: &str) {
         return;
     }
     let (image, file) = (image.clone(), gio::File::for_uri(art));
-    niri_shell_core::spawn(async move {
+    nirikara_core::spawn(async move {
         // https covers go through gvfs.
         if let Ok((bytes, _)) = file.load_contents_future().await
             && let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from(&bytes))
@@ -29,7 +29,7 @@ fn time(us: i64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-pub fn page(media: &Rc<Media>) -> niri_shell_core::module::Page {
+pub fn page(media: &Rc<Media>) -> nirikara_core::module::Page {
     // Cover and text on top, then the progress, then the controls.
     let root = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -176,7 +176,7 @@ pub fn page(media: &Rc<Media>) -> niri_shell_core::module::Page {
             });
         }
     };
-    niri_shell_core::module::Page { widget: root.upcast(), on_show: Some(Box::new(on_show)), on_hide: None }
+    nirikara_core::module::Page { widget: root.upcast(), on_show: Some(Box::new(on_show)), on_hide: None }
 }
 
 fn small_button(icon: &str, tooltip: &str) -> gtk::Button {

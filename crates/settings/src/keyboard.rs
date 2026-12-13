@@ -4,8 +4,8 @@
 use crate::binds::{self, ACTIONS};
 use adw::prelude::*;
 use gtk::{gdk, glib};
-use niri_shell_config::Config;
-use niri_shell_core::prefs::Edit;
+use nirikara_config::Config;
+use nirikara_core::prefs::Edit;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;

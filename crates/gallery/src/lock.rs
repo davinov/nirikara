@@ -4,9 +4,9 @@
 
 use crate::stage::Stage;
 use gtk::prelude::*;
-use niri_gtk_shell_lock::View;
-use niri_shell_core::auth::{self, Conversation, Event, FakeTry, Part};
-use niri_shell_modules::background::Background;
+use nirikara_lock::View;
+use nirikara_core::auth::{self, Conversation, Event, FakeTry, Part};
+use nirikara_modules::background::Background;
 use std::cell::{OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 

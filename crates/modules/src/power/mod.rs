@@ -6,9 +6,9 @@ mod session;
 
 use adw::prelude::*;
 use gtk::glib;
-use niri_shell_core::module::Page;
-use niri_shell_core::prefs::Prefs;
-use niri_shell_core::{Module, Registry, Shell, css, widgets};
+use nirikara_core::module::Page;
+use nirikara_core::prefs::Prefs;
+use nirikara_core::{Module, Registry, Shell, css, widgets};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "power", title: "Power Menu", icon: "system-shutdown-symbolic", description: "The power button in quick settings: lock, suspend, restart, log out and power off.", start, prefs };
@@ -17,7 +17,7 @@ pub const MODULE: Module = Module { id: "power", title: "Power Menu", icon: "sys
 const PAGE: &str = "power-menu";
 
 pub fn lock() {
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         return eprintln!("fake mode: lock skipped");
     }
     // logind asks the Screen Lock module, or any other locker that listens to it.

@@ -1,12 +1,12 @@
 //! Plugins: modules loaded from files with libpeas. Each plugin found is a module
 //! of its own (id `plugin.<name>`), so it turns on and off like the others. While
 //! it is on, the shell holds one object per extension point it provides, and asks
-//! each for a widget per screen (see the `niri-gtk-shell-plugin` crate).
+//! each for a widget per screen (see the `nirikara-plugin` crate).
 
 use gtk::gio::prelude::*;
 use gtk::glib::{self, translate::*};
-use niri_gtk_shell_plugin::{self as api, Point};
-use niri_shell_core::{Module, Registry, Shell};
+use nirikara_plugin::{self as api, Point};
+use nirikara_core::{Module, Registry, Shell};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -37,14 +37,14 @@ thread_local! {
     static FOUND: RefCell<HashMap<&'static str, glib::Object>> = RefCell::default();
 }
 
-/// Where plugins live: `$NIRI_GTK_SHELL_PLUGINS` (for development), the user's
+/// Where plugins live: `$NIRIKARA_PLUGINS` (for development), the user's
 /// folder, then the system's. A plugin is a folder with its `.plugin` file and library.
 fn search_paths() -> Vec<std::path::PathBuf> {
-    let mut paths: Vec<_> = std::env::var("NIRI_GTK_SHELL_PLUGINS")
+    let mut paths: Vec<_> = std::env::var("NIRIKARA_PLUGINS")
         .map(|v| std::env::split_paths(&v).collect())
         .unwrap_or_default();
-    paths.push(glib::user_data_dir().join("niri-gtk-shell/plugins"));
-    paths.push("/usr/lib/niri-gtk-shell/plugins".into());
+    paths.push(glib::user_data_dir().join("nirikara/plugins"));
+    paths.push("/usr/lib/nirikara/plugins".into());
     paths
 }
 
@@ -129,10 +129,10 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
                 reg.gallery_row("hardware", "", &row);
             }
             // Kept while the module runs, like the other objects.
-            niri_shell_core::on_drop(move || drop(obj));
+            nirikara_core::on_drop(move || drop(obj));
             continue;
         }
-        let make = move |_: &niri_shell_core::Ctx| api::create(point, &obj).unwrap_or_else(|| gtk::Box::default().into());
+        let make = move |_: &nirikara_core::Ctx| api::create(point, &obj).unwrap_or_else(|| gtk::Box::default().into());
         match point {
             Point::StatusIcon => reg.status_icon(make),
             Point::QuickTile => reg.quick_tile(make),

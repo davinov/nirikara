@@ -1,5 +1,5 @@
 [package]
-name = "niri-shell-config"
+name = "nirikara-config"
 version.workspace = true
 edition.workspace = true
 

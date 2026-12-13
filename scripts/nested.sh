@@ -12,7 +12,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cargo build --manifest-path "$root/Cargo.toml"
-bin="$root/target/debug/niri-gtk-shell"
+bin="$root/target/debug/nirikara"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
@@ -32,7 +32,7 @@ prefer-no-csd
 // No --systemd: the real session's user manager is left alone.
 spawn-at-startup "dbus-update-activation-environment" "--all"
 // GTK_A11Y=none: there is no accessibility bus in the private D-Bus session.
-spawn-sh-at-startup "GTK_A11Y=none NIRI_GTK_SHELL_NESTED=1 $bin"
+spawn-sh-at-startup "GTK_A11Y=none NIRIKARA_NESTED=1 $bin"
 binds {
     Mod+Return { spawn-sh "\${TERMINAL:-ghostty}"; }
     Mod+Shift+E { quit skip-confirmation=true; }
@@ -42,8 +42,8 @@ include "binds.kdl"
 KDL
 # The shell's shortcuts, as the Keyboard page sets them. The lock shortcut
 # starts the demo lock: loginctl would lock the real session.
-"$root/target/debug/niri-gtk-shell-settings" --print-binds \
-    | sed -e "s|spawn \"loginctl\" \"lock-session\"|spawn \"$root/target/debug/niri-gtk-shell-lock\" \"--demo\"|" \
-          -e "s|spawn \"niri-gtk-shell-settings\"|spawn \"$root/target/debug/niri-gtk-shell-settings\"|" \
+"$root/target/debug/nirikara-settings" --print-binds \
+    | sed -e "s|spawn \"loginctl\" \"lock-session\"|spawn \"$root/target/debug/nirikara-lock\" \"--demo\"|" \
+          -e "s|spawn \"nirikara-settings\"|spawn \"$root/target/debug/nirikara-settings\"|" \
     > "$dir/binds.kdl"
 dbus-run-session niri -c "$dir/config.kdl"

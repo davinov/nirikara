@@ -1,4 +1,4 @@
-//! Starts `niri-gtk-shell-lock`, once at a time, and knows when it holds the lock.
+//! Starts `nirikara-lock`, once at a time, and knows when it holds the lock.
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -9,10 +9,10 @@ use std::time::Duration;
 /// The lock binary: next to the shell (cargo builds, ~/.local/bin), else from PATH.
 pub fn exe() -> std::path::PathBuf {
     std::env::current_exe()
-        .map(|e| e.with_file_name("niri-gtk-shell-lock"))
+        .map(|e| e.with_file_name("nirikara-lock"))
         .ok()
         .filter(|e| e.exists())
-        .unwrap_or_else(|| "niri-gtk-shell-lock".into())
+        .unwrap_or_else(|| "nirikara-lock".into())
 }
 
 #[derive(Default)]
@@ -35,7 +35,7 @@ impl Locker {
         let stdout = gio::DataInputStream::new(&proc.stdout_pipe().expect("stdout is piped"));
         self.child.replace(Some(proc));
         let this = self.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             // It prints "locked" once niri confirms the lock, and exits on unlock.
             while let Ok(Some(line)) = stdout.read_line_utf8_future(glib::Priority::DEFAULT).await {
                 if line.trim() == "locked" {

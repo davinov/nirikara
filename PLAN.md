@@ -1,4 +1,4 @@
-# niri-gtk-shell — plan
+# nirikara — plan
 
 A discreet desktop shell for niri, written in Rust with GTK4 + libadwaita.
 The look follows GNOME. The main element is a "dynamic island".
@@ -24,8 +24,8 @@ The look follows GNOME. The main element is a "dynamic island".
 | Layer surfaces | `gtk4-layer-shell` crate (system lib 1.3.0 is installed) |
 | niri (workspaces, focused window, outputs) | `niri-ipc` crate |
 | D-Bus | GIO's own D-Bus (`gio::DBusConnection`, `gio::DBusProxy`) |
-| Config | TOML in `~/.config/niri-gtk-shell/config.toml`, `serde` + `toml` |
-| Commands from keybinds | `gio::Application` actions over D-Bus: `niri-gtk-shell launcher` calls the running instance. No custom IPC. |
+| Config | TOML in `~/.config/nirikara/config.toml`, `serde` + `toml` |
+| Commands from keybinds | `gio::Application` actions over D-Bus: `nirikara launcher` calls the running instance. No custom IPC. |
 
 ## Data sources (all already running on this machine)
 
@@ -69,7 +69,7 @@ Each milestone is usable on its own. We stop and test on niri after each one.
 2. **Quick settings** — island expands into a panel: volume and brightness sliders,
    Wi-Fi / Bluetooth / VPN toggles with lists, power profile, dark mode toggle, power menu.
 3. **Notifications** — daemon, popups inside the island, history in quick settings, do-not-disturb.
-4. **Launcher** — `niri-gtk-shell launcher` opens a centered search with keyboard focus.
+4. **Launcher** — `nirikara launcher` opens a centered search with keyboard focus.
 5. **Tray** — SNI icons and menus in the right wing.
 6. **Settings app** — a window that edits the TOML config, laid out like GNOME
    Settings (see "Settings sidebar" below). The shell reloads the file when it changes.
@@ -143,7 +143,7 @@ Order: the gallery first, because it makes the other three easier to build.
 
 ### 8. Gallery — done
 
-A separate app, `niri-gtk-shell-gallery`, like Storybook or GTK's Widget Factory.
+A separate app, `nirikara-gallery`, like Storybook or GTK's Widget Factory.
 
 - Sidebar: one entry ("story") per component: island idle, OSD, notification popup,
   quick settings, Wi-Fi / Bluetooth / VPN pages, calendar, launcher, power menu,
@@ -174,7 +174,7 @@ Work needed in the existing code:
   and a color. Not GNOME's keys: a generative mode comes next, and needs its own settings.
 - Two layer surfaces per output on the `Background` layer, sharing one texture:
   niri draws one inside each workspace, and a `layer-rule` with `place-within-backdrop true`
-  puts the other behind the workspaces in the overview (`niri-gtk-shell-backdrop`).
+  puts the other behind the workspaces in the overview (`nirikara-backdrop`).
   The shell blurs that copy itself (CSS `filter: blur`): niri cannot, nothing is behind it.
 - Images load off the main thread. GTK loads the GNOME `.jxl` wallpapers through glycin.
 - Settings app: a Background page. The gallery stage uses the same background.
@@ -190,7 +190,7 @@ Work needed in the existing code:
 - Skip entries marked as secret by password managers (`x-kde-passwordManagerHint` type).
 - New island page, `clipboard` action (bind it to Mod+V): a search field and the list,
   like the launcher. Enter puts the entry back with `wl-copy`. Delete removes it. A button clears all.
-- Persistence: in memory only at first. On disk (`~/.cache/niri-gtk-shell/`) only if you want it:
+- Persistence: in memory only at first. On disk (`~/.cache/nirikara/`) only if you want it:
   see the open questions.
 
 ### 11. Lock screen — done
@@ -198,9 +198,9 @@ Work needed in the existing code:
 - Protocol: `ext-session-lock-v1` (niri supports it) through the `gtk4-session-lock` crate.
   The system library is already installed with `gtk4-layer-shell` 1.3.
   With this protocol niri keeps the screen locked even if our process crashes.
-- Its own binary, `niri-gtk-shell-lock`, not inside the shell. A bug in the shell
+- Its own binary, `nirikara-lock`, not inside the shell. A bug in the shell
   then cannot unlock the session, and the lock can be tested alone.
-- Password check: PAM, through a small crate (`pam-client`), with a `niri-gtk-shell`
+- Password check: PAM, through a small crate (`pam-client`), with a `nirikara`
   PAM service file in `contrib/` (`auth include login`, like swaylock).
 - UI, GNOME style: the blurred wallpaper, the clock, the date, then a password field
   after a key press. Battery and notification count, but no notification content.
@@ -220,9 +220,9 @@ Work needed in the existing code:
 
 niri reads the keybinds, not the shell. So the settings app writes them in a niri file.
 
-- The settings app owns one file: `~/.config/niri/niri-gtk-shell-binds.kdl`, with a `binds {}` block.
-  You add `include "niri-gtk-shell-binds.kdl"` once at the end of your `config.kdl`.
-  (`niri-gtk-shell.kdl` is the copy of `contrib/niri.kdl`, with the layer rules.)
+- The settings app owns one file: `~/.config/niri/nirikara-binds.kdl`, with a `binds {}` block.
+  You add `include "nirikara-binds.kdl"` once at the end of your `config.kdl`.
+  (`nirikara.kdl` is the copy of `contrib/niri.kdl`, with the layer rules.)
   niri watches its config files and reloads them, so a change applies at once.
   (Tested: niri 26.04 accepts `include`, and binds from both files merge.)
 - A "Keyboard" page in the settings app, like GNOME's "Keyboard Shortcuts":
@@ -235,7 +235,7 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
   previous through the shell's app actions (`Registry::action`), allowed when locked.
   Keys are written as `Mod`, so they are Super in the session and Alt in a nested one;
   `scripts/nested.sh` builds its binds from the same list (`--print-binds`).
-- Binds call `gapplication action dev.nirigtk.Shell <action>` (about 10 ms).
+- Binds call `gapplication action dev.nirikara.Shell <action>` (about 10 ms).
 - Conflicts: the settings app shows a warning when the keys are already bound in `config.kdl`.
 - The file is written on each change, then `niri validate` checks it. If niri refuses it,
   the old file is restored and the settings app shows the error.
@@ -249,18 +249,18 @@ Builder do. The guide is `docs/PLUGINS.md`.
 Built (API 1):
 - **libpeas** loads them, through its C API (there are no maintained Rust bindings
   for libpeas 2). A plugin is a folder with a `.plugin` file and its library, in
-  `$NIRI_GTK_SHELL_PLUGINS`, `~/.local/share/niri-gtk-shell/plugins/` or
-  `/usr/lib/niri-gtk-shell/plugins/`. Its `X-Niri-Shell-API` key must match the shell's.
+  `$NIRIKARA_PLUGINS`, `~/.local/share/nirikara/plugins/` or
+  `/usr/lib/nirikara/plugins/`. Its `X-Niri-Shell-API` key must match the shell's.
 - **Each plugin is a module** (`plugin.<name>`): it shows in Settings > Modules and
   turns on and off like the others. Only the `.plugin` files are read at start; the
   library loads when the module starts, and stays loaded once off (GLib cannot
   unload its types; only its objects go).
-- **The API** is the `niri-gtk-shell-plugin` crate: GObject interfaces with a C
+- **The API** is the `nirikara-plugin` crate: GObject interfaces with a C
   layout, registered by the shell at run time. Plugins find them by name, so they
   link nothing from the shell and need only the same API version, not the same
   compiler or crates. Each interface has one `create` method that returns a widget:
-  `NiriShellStatusIcon` (island), `NiriShellQuickTile` (quick settings), and
-  `NiriShellGalleryKnobs` (gallery only). A `Tile` helper builds tiles like the shell's.
+  `NirikaraStatusIcon` (island), `NirikaraQuickTile` (quick settings), and
+  `NirikaraGalleryKnobs` (gallery only). A `Tile` helper builds tiles like the shell's.
 - **Gallery**: it loads plugins too. `is_gallery()` tells a plugin to run no service
   and show fake data; its knobs go in the Hardware tab.
 - **Plugins in this repository**: System Updates (`checkupdates`, Arch), and KDE

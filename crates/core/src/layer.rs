@@ -8,11 +8,11 @@ use std::cell::{Cell, RefCell};
 
 /// Namespace matched by the niri `layer-rule` that adds blur. Attached glass panes
 /// keep it too, so the switch can animate (a new namespace means a new window).
-pub const NAMESPACE: &str = "niri-gtk-shell";
+pub const NAMESPACE: &str = "nirikara";
 /// Not blurred: the click catcher must stay invisible.
-pub const CATCHER_NAMESPACE: &str = "niri-gtk-shell-catcher";
+pub const CATCHER_NAMESPACE: &str = "nirikara-catcher";
 /// The catcher while a modal page shows: niri blurs what is behind it.
-pub const MODAL_NAMESPACE: &str = "niri-gtk-shell-modal";
+pub const MODAL_NAMESPACE: &str = "nirikara-modal";
 /// Gap between the screen edge and the glass panes.
 pub const MARGIN: i32 = 6;
 /// Height of a collapsed glass pane. Keep in sync with `.glass` in style.css.

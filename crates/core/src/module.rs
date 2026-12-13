@@ -226,12 +226,12 @@ impl Registry {
     }
 
     /// An island page. Interactive pages also get a D-Bus action of the same
-    /// name, for keybinds: `gapplication action dev.nirigtk.Shell <name>`.
+    /// name, for keybinds: `gapplication action dev.nirikara.Shell <name>`.
     pub fn page(&mut self, name: &'static str, interactive: bool, make: impl Fn(&Ctx) -> Page + 'static) {
         self.pages.push(PageDef { name, interactive, modal: false, make: Rc::new(make) });
     }
 
-    /// An app action for keybinds, run with `gapplication action dev.nirigtk.Shell <name>`.
+    /// An app action for keybinds, run with `gapplication action dev.nirikara.Shell <name>`.
     pub fn action(&mut self, name: &'static str, f: impl Fn() + 'static) {
         self.actions.push((name, Rc::new(f)));
     }

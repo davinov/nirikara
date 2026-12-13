@@ -8,9 +8,9 @@ mod page;
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use history::{Entry, History};
-use niri_shell_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
-use niri_shell_core::module::Page;
-use niri_shell_core::{Module, Registry, Shell, css};
+use nirikara_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
+use nirikara_core::module::Page;
+use nirikara_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "clipboard", title: "Clipboard", icon: "edit-paste-symbolic", description: "Keeps what you copy and lets you paste it again from a page in the island.", start, prefs: |_| {} };
@@ -18,7 +18,7 @@ pub const MODULE: Module = Module { id: "clipboard", title: "Clipboard", icon: "
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("clipboard/style.css"));
     let history = History::new();
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         gallery(&history, reg);
     }
     reg.page("clipboard", true, move |ctx| {
@@ -61,7 +61,7 @@ fn sample(history: &History) {
     let texture = gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8, &bytes, w * 3).upcast();
     for entry in [
         Entry::Image { mime: "image/png".into(), bytes, texture },
-        Entry::Text("cargo run -p niri-gtk-shell-gallery".into()),
+        Entry::Text("cargo run -p nirikara-gallery".into()),
         Entry::Text("https://github.com/YaLTeR/niri/wiki/Configuration:-Layer-Rules".into()),
         Entry::Text("Meeting moved to 15:30. The room is the same, but bring the slides on a USB stick: the projector has no network.".into()),
         Entry::Text("fn main() {\n    println!(\"hello\");\n}".into()),

@@ -8,7 +8,7 @@ use gtk::glib::{self, Variant};
 use gtk::prelude::*;
 use std::rc::Weak;
 
-const PATH: &str = "/dev/nirigtk/Shell/BluetoothAgent";
+const PATH: &str = "/dev/nirikara/Shell/BluetoothAgent";
 const REJECTED: &str = "org.bluez.Error.Rejected";
 const CANCELED: &str = "org.bluez.Error.Canceled";
 
@@ -36,7 +36,7 @@ pub async fn register(conn: &gio::DBusConnection, bt: Weak<Bluetooth>) -> Result
         .build()?;
     // When the module stops: BlueZ forgets the agent, and the object goes away.
     let c = conn.clone();
-    niri_shell_core::on_drop(move || {
+    nirikara_core::on_drop(move || {
         let path = glib::variant::ObjectPath::try_from(PATH.to_string()).expect("valid path");
         c.call(
             Some("org.bluez"),

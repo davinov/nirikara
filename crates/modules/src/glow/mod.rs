@@ -6,7 +6,7 @@
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use niri_shell_core::{Module, Observable, Registry, Shell, cmd};
+use nirikara_core::{Module, Observable, Registry, Shell, cmd};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -15,7 +15,7 @@ use std::time::Instant;
 pub const MODULE: Module = Module { id: "glow", title: "Sound Glow", icon: "audio-x-generic-symbolic", description: "A soft light at the bottom of the screen that moves with the sound.", start, prefs: |_| {} };
 
 /// Its own name, so the niri blur rule for the glass does not match it.
-const NAMESPACE: &str = "niri-gtk-shell-glow";
+const NAMESPACE: &str = "nirikara-glow";
 /// A band above this level is sound, not silence.
 const LOUD: f32 = 0.02;
 /// The glow fades out after this much silence.
@@ -64,7 +64,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let l = levels.clone();
     playing.subscribe(move |on| l.want("glow", *on));
     let l = levels.clone();
-    niri_shell_core::on_drop(move || l.want("glow", false));
+    nirikara_core::on_drop(move || l.want("glow", false));
 
     let app = shell.app.clone();
     reg.screen_windows(move |monitor| vec![window(&app, monitor, &playing, &levels)]);
@@ -76,7 +76,7 @@ fn watch_streams(playing: &Rc<Observable<bool>>) {
         let playing = Rc::downgrade(playing);
         move || {
             let playing = playing.clone();
-            niri_shell_core::spawn(async move {
+            nirikara_core::spawn(async move {
                 let out = cmd::run(&["pactl", "-f", "json", "list", "sink-inputs"]).await.unwrap_or_default();
                 if let Some(p) = playing.upgrade() {
                     p.update(any_uncorked(&out));

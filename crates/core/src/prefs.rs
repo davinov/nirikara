@@ -3,7 +3,7 @@
 //! in groups by title; a module may also add a whole tab.
 
 use adw::prelude::*;
-use niri_shell_config::Config;
+use nirikara_config::Config;
 use std::rc::Rc;
 
 /// Saves one change to the config.

@@ -5,14 +5,14 @@ use super::session::{Event, Session};
 use gtk::gio;
 use gtk::glib::{self, Variant, VariantDict};
 use gtk::prelude::*;
-use niri_shell_core::auth::{self, Conversation};
-use niri_shell_core::{Observable, Shell};
+use nirikara_core::auth::{self, Conversation};
+use nirikara_core::{Observable, Shell};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::{Rc, Weak};
 
 pub const PAGE: &str = "polkit";
-const PATH: &str = "/dev/nirigtk/Shell/PolkitAgent";
+const PATH: &str = "/dev/nirikara/Shell/PolkitAgent";
 const POLKIT: &str = "org.freedesktop.PolicyKit1";
 const CANCELLED: &str = "org.freedesktop.PolicyKit1.Error.Cancelled";
 const FAILED: &str = "org.freedesktop.PolicyKit1.Error.Failed";
@@ -279,7 +279,7 @@ pub async fn register(agent: Weak<Agent>) -> Result<(), glib::Error> {
     }
     // When the module stops: polkit forgets the agent, so another one can take over.
     let c = conn.clone();
-    niri_shell_core::on_drop(move || {
+    nirikara_core::on_drop(move || {
         c.call(
             Some(POLKIT),
             "/org/freedesktop/PolicyKit1/Authority",

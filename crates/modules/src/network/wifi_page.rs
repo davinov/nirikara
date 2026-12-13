@@ -3,7 +3,7 @@
 use super::icons;
 use super::{AccessPoint, Network};
 use adw::prelude::*;
-use niri_shell_core::widgets;
+use nirikara_core::widgets;
 use std::cell::RefCell;
 use std::rc::Rc;
 

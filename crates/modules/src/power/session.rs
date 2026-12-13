@@ -5,10 +5,10 @@ use gtk::gio;
 use gtk::prelude::*;
 
 fn logind(method: &'static str) {
-    if niri_shell_core::is_fake() {
+    if nirikara_core::is_fake() {
         return eprintln!("fake mode: {method} skipped");
     }
-    niri_shell_core::spawn(async move {
+    nirikara_core::spawn(async move {
         let res = async {
             let bus = gio::bus_get_future(gio::BusType::System).await?;
             bus.call_future(

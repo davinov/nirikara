@@ -2,8 +2,8 @@
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use niri_shell_config::{Config, Fit, Mode};
-use niri_shell_core::prefs::{Edit, group, set, switch_row};
+use nirikara_config::{Config, Fit, Mode};
+use nirikara_core::prefs::{Edit, group, set, switch_row};
 use std::rc::Rc;
 
 const FITS: [(Fit, &str); 4] =
@@ -41,7 +41,7 @@ pub fn page(c: &Config, e: &Edit) -> adw::PreferencesPage {
             }
             // Wallpapers are big: decode off the main thread.
             let (thumb, file) = (thumb.clone(), gio::File::for_path(path));
-            niri_shell_core::spawn(async move {
+            nirikara_core::spawn(async move {
                 if let Ok(Ok(t)) = gio::spawn_blocking(move || gdk::Texture::from_file(&file)).await {
                     thumb.set_paintable(Some(&t));
                 }

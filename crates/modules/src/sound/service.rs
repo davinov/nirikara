@@ -2,7 +2,7 @@
 //! `pactl subscribe` (pipewire-pulse) tells us when to read again.
 
 use super::devices::{self, Devices};
-use niri_shell_core::{Observable, cmd};
+use nirikara_core::{Observable, cmd};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -53,7 +53,7 @@ impl Audio {
 
     fn refresh(&self) {
         let state = self.state.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             if let Ok(out) = cmd::run(&["wpctl", "get-volume", SINK]).await {
                 state.update(parse(&out));
             }
@@ -62,7 +62,7 @@ impl Audio {
 
     fn refresh_devices(&self) {
         let devices = self.devices.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             if let Some(d) = devices::read().await {
                 devices.update(d);
             }
@@ -107,7 +107,7 @@ impl Audio {
     }
 
     pub fn toggle_mute(&self) {
-        if niri_shell_core::is_fake()
+        if nirikara_core::is_fake()
             && let Some(mut s) = self.state.get()
         {
             s.muted = !s.muted;

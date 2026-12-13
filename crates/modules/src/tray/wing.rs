@@ -3,7 +3,7 @@
 use super::{MenuItem, MenuType, ToggleState, ToggleType, Tray, TrayItem};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use niri_shell_core::widgets;
+use nirikara_core::widgets;
 use std::rc::Rc;
 
 /// Fills `root` with one button per tray item.

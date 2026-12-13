@@ -1,4 +1,4 @@
-//! A niri-gtk-shell plugin: an island icon with the number of pending updates,
+//! A nirikara plugin: an island icon with the number of pending updates,
 //! from `checkupdates` (pacman-contrib). Hidden when the system is up to date.
 //! Built as `libupdates.so`; install it next to `updates.plugin` (see docs/PLUGINS.md).
 //! In the gallery it runs nothing: a knob sets the count.
@@ -6,7 +6,7 @@
 use gtk::glib::{self, subclass::prelude::*};
 use gtk::{gio, prelude::*};
 use adw::prelude::*;
-use niri_gtk_shell_plugin::{Extension, Point, implement, is_gallery};
+use nirikara_plugin::{Extension, Point, implement, is_gallery};
 use std::ffi::c_void;
 
 /// How often to check, in seconds.
@@ -34,7 +34,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for UpdatesIcon {
-        const NAME: &'static str = "NiriShellUpdatesIcon";
+        const NAME: &'static str = "NirikaraUpdatesIcon";
         type Type = super::UpdatesIcon;
     }
 
@@ -122,7 +122,7 @@ mod knobs_imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for UpdatesKnobs {
-        const NAME: &'static str = "NiriShellUpdatesKnobs";
+        const NAME: &'static str = "NirikaraUpdatesKnobs";
         type Type = super::UpdatesKnobs;
     }
 

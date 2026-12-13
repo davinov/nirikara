@@ -2,7 +2,7 @@
 //! `nmcli monitor` tells us when to read again.
 
 use gtk::glib;
-use niri_shell_core::{Observable, cmd};
+use nirikara_core::{Observable, cmd};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -149,7 +149,7 @@ impl Network {
 
     pub fn refresh(&self) {
         let state = self.state.clone();
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let radio = cmd::run(&["nmcli", "radio", "wifi"]).await.unwrap_or_default();
             let devices = cmd::run(&["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"]).await;
             let aps = cmd::run(&[
@@ -179,7 +179,7 @@ impl Network {
     }
 
     pub fn set_wifi_enabled(&self, on: bool) {
-        if niri_shell_core::is_fake() {
+        if nirikara_core::is_fake() {
             let mut s = self.state.get();
             s.wifi_enabled = on;
             return self.state.update(s);
@@ -196,7 +196,7 @@ impl Network {
     ) {
         let ssid = ap.ssid.clone();
         let known = ap.known;
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let res = match (known, password) {
                 (true, _) => cmd::run(&["nmcli", "connection", "up", "id", &ssid]).await,
                 (false, Some(pw)) => cmd::run(&["nmcli", "device", "wifi", "connect", &ssid, "password", &pw]).await,

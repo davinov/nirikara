@@ -3,17 +3,17 @@
 //! conversation events, so fingerprint or a security key work when PAM has them.
 
 use gtk::glib;
-use niri_shell_core::auth::Event;
+use nirikara_core::auth::Event;
 use pam_client::{Context, ConversationHandler, ErrorCode, Flag};
 use std::ffi::{CStr, CString};
 use std::sync::mpsc;
 
 /// Our PAM service for the password (see contrib/pam.d). Without it, the check
 /// uses `login`, like swaylock's own file does.
-pub const PASSWORD: &str = "niri-gtk-shell-lock";
+pub const PASSWORD: &str = "nirikara-lock";
 /// An optional second service, run side by side with the password one, so a
 /// finger works while the field is there. Used only when its file exists.
-pub const FINGERPRINT: &str = "niri-gtk-shell-lock-fingerprint";
+pub const FINGERPRINT: &str = "nirikara-lock-fingerprint";
 
 pub fn has_service(name: &str) -> bool {
     std::path::Path::new("/etc/pam.d").join(name).exists()

@@ -2,7 +2,7 @@
 
 use super::Network;
 use adw::prelude::*;
-use niri_shell_core::widgets;
+use nirikara_core::widgets;
 use std::rc::Rc;
 
 pub fn page(net: &Rc<Network>, back: impl Fn() + 'static) -> gtk::Box {

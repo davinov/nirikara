@@ -1,5 +1,5 @@
 [package]
-name = "niri-shell-core"
+name = "nirikara-core"
 version.workspace = true
 edition.workspace = true
 
@@ -9,4 +9,4 @@ adw.workspace = true
 gtk4-layer-shell.workspace = true
 niri-ipc.workspace = true
 async-channel.workspace = true
-niri-shell-config.workspace = true
+nirikara-config.workspace = true

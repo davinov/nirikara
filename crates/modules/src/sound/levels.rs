@@ -5,7 +5,7 @@
 
 use gtk::glib;
 use gtk::prelude::*;
-use niri_shell_core::{Observable, cmd};
+use nirikara_core::{Observable, cmd};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::f32::consts::TAU;
@@ -100,14 +100,14 @@ impl Levels {
             "--channels=1",
             "--latency-msec=30",
         ];
-        let proc = (!niri_shell_core::is_fake() && glib::find_program_in_path("parec").is_some())
+        let proc = (!nirikara_core::is_fake() && glib::find_program_in_path("parec").is_some())
             .then(|| cmd::subprocess(&args).ok())
             .flatten();
         let Some(proc) = proc else { return self.start_calm() };
         let stdout = proc.stdout_pipe().expect("stdout is piped");
         self.proc.replace(Some(proc));
         let (bands, weak) = (self.bands.clone(), Rc::downgrade(self));
-        niri_shell_core::spawn(async move {
+        nirikara_core::spawn(async move {
             let mut meter = Bands::default();
             let mut buf = Vec::new();
             while let Ok(bytes) = stdout.read_bytes_future(CHUNK, glib::Priority::DEFAULT).await {
