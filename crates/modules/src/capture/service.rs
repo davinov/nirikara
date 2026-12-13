@@ -156,6 +156,8 @@ fn record_screen(cast: Cast) -> Result<Running, String> {
     #[rustfmt::skip]
     let args = [
         "pipewiresrc", "fd=3", &node, "do-timestamp=true", "keepalive-time=1000", "!",
+        // niri may offer only GPU buffers (DMA-BUF): glupload takes those and plain ones.
+        "glupload", "!", "glcolorconvert", "!", "gldownload", "!",
         "videoconvert", "!", "videorate", "!", "video/x-raw,format=I420,framerate=30/1", "!",
         "queue", "!", "openh264enc", "bitrate=8000000", "complexity=low", "!", "h264parse", "!",
         "queue", "!", "mp4mux", "name=mux", "!", "filesink", &location,
