@@ -71,7 +71,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every
   GTK app. These are the GNOME settings, so GNOME and the shell share them.
 - **Keyboard shortcuts**: the settings app's Keyboard tab sets the shell's shortcuts
-  (launcher, clipboard, quick settings, calendar, power menu, lock). niri runs binds, so
+  (launcher, clipboard, quick settings, calendar, screen capture, power menu, lock). niri runs binds, so
   the app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl` and checks the file with
   `niri validate`. Include it once, at the end of `config.kdl`:
   `include optional=true "niri-gtk-shell-binds.kdl"`.
@@ -194,7 +194,7 @@ WAYLAND_DISPLAY=wayland-1 niri-gtk-shell-lock
 ## Commands
 
 `niri-gtk-shell` starts the shell. The running shell has one action per page:
-`launcher`, `clipboard`, `quick-settings`, `calendar`, `power-menu`, and `quit`.
+`launcher`, `clipboard`, `quick-settings`, `calendar`, `capture`, `power-menu`, and `quit`.
 
 For keybinds, call them over D-Bus. It takes about 10 ms:
 

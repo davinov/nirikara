@@ -11,6 +11,7 @@ pub const ACTIONS: &[(&str, &str, &[&str])] = &[
     ("clipboard", "Clipboard History", &["gapplication", "action", "dev.nirigtk.Shell", "clipboard"]),
     ("quick-settings", "Quick Settings", &["gapplication", "action", "dev.nirigtk.Shell", "quick-settings"]),
     ("calendar", "Calendar and Notifications", &["gapplication", "action", "dev.nirigtk.Shell", "calendar"]),
+    ("capture", "Screen Capture", &["gapplication", "action", "dev.nirigtk.Shell", "capture"]),
     ("power-menu", "Power Menu", &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
     // Through logind, so it locks with whichever shell runs.
     ("lock", "Lock Screen", &["loginctl", "lock-session"]),
