@@ -38,8 +38,10 @@ fn gallery(history: &Rc<History>, reg: &mut Registry) {
     let apply: Apply = Rc::new(move || {
         h.missing.update(!r.enables_expansion());
         h.clear();
+        h.pinned.set(Vec::new());
         if r.enables_expansion() && c.is_active() {
             sample(&h);
+            h.toggle_pin(&Entry::Text("cargo run -p nirikara-gallery".into()));
         }
     });
     apply();

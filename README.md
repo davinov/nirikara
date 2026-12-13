@@ -92,6 +92,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   ScreenCast portal (xdg-desktop-portal-gnome).
 - **Clipboard history**: the last 50 copies, text and images, in an island page
   (Mod+V in `contrib/niri.kdl`). Type to filter, Enter or click to copy one back.
+  Each entry can be pinned (pinned entries come first and stay when you clear the
+  history) or removed.
   It needs `wl-clipboard`; without it, the page says so. The history stays in memory only, and copies that password
   managers mark as secret are skipped.
 - **Settings app**: `nirikara-settings` edits the config file. The shell reloads it at once.
@@ -256,4 +258,4 @@ gapplication action dev.nirikara.Shell launcher
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
   follow them, unless a `~/.config/gtk-{3,4}.0/gtk.css` forces fixed colors.
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.
-- Clipboard: no pinned entries, no removing one entry (only Clear History).
+- Clipboard: pinned entries are lost when the shell restarts (nothing is written to disk).

@@ -11,7 +11,8 @@ pub struct Page {
     entry: gtk::SearchEntry,
 }
 
-fn row(entry: &Entry) -> gtk::ListBoxRow {
+/// A row: the entry, then Pin and Remove buttons.
+fn row(entry: &Entry, pinned: bool, history: &Rc<History>) -> gtk::ListBoxRow {
     let child: gtk::Widget = match entry {
         Entry::Text(s) => gtk::Label::builder()
             .label(s.trim())
@@ -34,8 +35,31 @@ fn row(entry: &Entry) -> gtk::ListBoxRow {
     child.set_margin_top(6);
     child.set_margin_bottom(6);
     child.set_margin_start(8);
-    child.set_margin_end(8);
-    gtk::ListBoxRow::builder().child(&child).build()
+    child.set_hexpand(true);
+    let button = |icon: &str, tip: &str| {
+        let b = gtk::Button::builder()
+            .icon_name(icon)
+            .tooltip_text(tip)
+            .valign(gtk::Align::Center)
+            .css_classes(["flat", "circular", "clipboard-action"])
+            .build();
+        nirikara_core::widgets::name(&b, tip);
+        b
+    };
+    let pin = button("view-pin-symbolic", if pinned { "Unpin" } else { "Pin" });
+    if pinned {
+        pin.add_css_class("pinned");
+    }
+    let remove = button("window-close-symbolic", "Remove");
+    let (h, e) = (Rc::downgrade(history), entry.clone());
+    pin.connect_clicked(move |_| h.upgrade().into_iter().for_each(|h| h.toggle_pin(&e)));
+    let (h, e) = (Rc::downgrade(history), entry.clone());
+    remove.connect_clicked(move |_| h.upgrade().into_iter().for_each(|h| h.remove(&e)));
+    let line = gtk::Box::builder().spacing(2).margin_end(4).build();
+    line.append(&child);
+    line.append(&pin);
+    line.append(&remove);
+    gtk::ListBoxRow::builder().child(&line).build()
 }
 
 fn matches(entry: &Entry, query: &str) -> bool {
@@ -50,7 +74,7 @@ impl Page {
         let entry = gtk::SearchEntry::builder().placeholder_text("Search clipboard").hexpand(true).build();
         let clear = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
-            .tooltip_text("Clear History")
+            .tooltip_text("Clear History (pinned entries stay)")
             .valign(gtk::Align::Center)
             .css_classes(["flat", "circular"])
             .build();
@@ -102,10 +126,12 @@ impl Page {
             move || {
                 let Some(h) = h.upgrade() else { return };
                 let query = e.text().trim().to_lowercase();
-                let hits: Vec<Entry> = h.entries.get().into_iter().filter(|x| matches(x, &query)).collect();
+                let pinned = h.pinned.get();
+                let all = pinned.iter().cloned().chain(h.entries.get());
+                let hits: Vec<Entry> = all.filter(|x| matches(x, &query)).collect();
                 l.remove_all();
                 for x in &hits {
-                    l.append(&row(x));
+                    l.append(&row(x, pinned.contains(x), &h));
                 }
                 l.select_row(l.row_at_index(0).as_ref());
                 sc.set_visible(!hits.is_empty());
@@ -117,6 +143,8 @@ impl Page {
         entry.connect_search_changed(move |_| r());
         let r = refresh.clone();
         history.entries.subscribe(move |_| r());
+        let r = refresh.clone();
+        history.pinned.subscribe(move |_| r());
 
         let h = history.clone();
         clear.connect_clicked(move |_| h.clear());

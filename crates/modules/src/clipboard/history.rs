@@ -12,7 +12,7 @@ const MAX_BYTES: usize = 5 * 1024 * 1024;
 /// Password managers (KeePassXC, Bitwarden…) mark secrets with this type.
 const SECRET_HINT: &str = "x-kde-passwordManagerHint";
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Entry {
     Text(String),
     Image { mime: String, bytes: glib::Bytes, texture: gdk::Texture },
@@ -30,13 +30,16 @@ impl PartialEq for Entry {
 
 pub struct History {
     pub entries: Rc<Observable<Vec<Entry>>>,
+    /// Pinned entries: shown first, never pushed out, kept by Clear History.
+    /// In memory only, like the rest: they go away when the shell restarts.
+    pub pinned: Rc<Observable<Vec<Entry>>>,
     /// True while `wl-paste` is not installed: the page then says so.
     pub missing: Rc<Observable<bool>>,
 }
 
 impl History {
     pub fn new() -> Rc<Self> {
-        let this = Rc::new(Self { entries: Observable::new(Vec::new()), missing: Observable::new(false) });
+        let this = Rc::new(Self { entries: Observable::new(Vec::new()), pinned: Observable::new(Vec::new()), missing: Observable::new(false) });
         this.watch();
         this
     }
@@ -92,8 +95,12 @@ impl History {
         self.push(entry);
     }
 
-    /// Adds `entry` on top. A copy already in the list moves to the top.
+    /// Adds `entry` on top. A copy already in the list moves to the top; a pinned
+    /// one stays where it is.
     pub fn push(&self, entry: Entry) {
+        if self.pinned.get().contains(&entry) {
+            return;
+        }
         let mut list = self.entries.get();
         list.retain(|e| *e != entry);
         list.insert(0, entry);
@@ -123,8 +130,34 @@ impl History {
         });
     }
 
+    /// Clears the history. Pinned entries stay.
     pub fn clear(&self) {
         self.entries.set(Vec::new());
+    }
+
+    /// Pins `entry`, or unpins it back to the top of the history.
+    pub fn toggle_pin(&self, entry: &Entry) {
+        let mut pinned = self.pinned.get();
+        if pinned.contains(entry) {
+            pinned.retain(|e| e != entry);
+            self.pinned.set(pinned);
+            self.push(entry.clone());
+        } else {
+            pinned.insert(0, entry.clone());
+            self.pinned.set(pinned);
+            let mut list = self.entries.get();
+            list.retain(|e| e != entry);
+            self.entries.set(list);
+        }
+    }
+
+    /// Removes `entry`, pinned or not.
+    pub fn remove(&self, entry: &Entry) {
+        for list in [&self.entries, &self.pinned] {
+            let mut l = list.get();
+            l.retain(|e| e != entry);
+            list.set(l);
+        }
     }
 }
 
@@ -135,4 +168,35 @@ async fn read_bytes(args: &[&str]) -> Option<glib::Bytes> {
         gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE).ok()?;
     let (out, _) = proc.communicate_future(None).await.ok()?;
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Entry, History};
+    use nirikara_core::Observable;
+
+    fn history() -> History {
+        History { entries: Observable::new(Vec::new()), pinned: Observable::new(Vec::new()), missing: Observable::new(false) }
+    }
+
+    #[test]
+    fn pins_stay_apart_from_the_history() {
+        let h = history();
+        let (a, b) = (Entry::Text("a".into()), Entry::Text("b".into()));
+        h.push(a.clone());
+        h.push(b.clone());
+        h.toggle_pin(&a);
+        assert_eq!(h.pinned.get(), vec![a.clone()]);
+        assert_eq!(h.entries.get(), vec![b.clone()]);
+        // Copying a pinned entry back does not add it to the history.
+        h.push(a.clone());
+        assert_eq!(h.entries.get(), vec![b.clone()]);
+        h.clear();
+        assert_eq!(h.pinned.get(), vec![a.clone()]);
+        h.toggle_pin(&a);
+        assert_eq!((h.pinned.get(), h.entries.get()), (vec![], vec![a.clone()]));
+        h.push(b.clone());
+        h.remove(&a);
+        assert_eq!(h.entries.get(), vec![b]);
+    }
 }

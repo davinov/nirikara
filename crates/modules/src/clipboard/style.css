@@ -3,6 +3,19 @@
   border-radius: 99px;
 }
 
+/* Pin and Remove stay quiet until the row is hovered or selected. */
+.clipboard-action {
+  opacity: 0.35;
+}
+.clipboard-list row:hover .clipboard-action,
+.clipboard-list row:selected .clipboard-action,
+.clipboard-action.pinned {
+  opacity: 1;
+}
+.clipboard-action.pinned {
+  color: var(--accent-color);
+}
+
 .clipboard-image {
   border-radius: 8px;
 }
