@@ -97,7 +97,7 @@ Order: the gallery first, because it makes the other three easier to build.
 14. **Plugins** — modules loaded from files with libpeas, so anyone can add one on their
     machine, in Rust, C, Python or JavaScript. Not started. See below.
 15. **Polkit agent** — the password prompt when an app asks for admin rights, in the
-    island. Not started. See below.
+    island. **Done.** See below.
 
 ### Done since (not planned as milestones)
 
@@ -232,7 +232,12 @@ rebuilding the shell, like gedit or GNOME Builder do.
 - Rejected: loading Rust `.so` files directly. Rust has no stable binary interface, so
   every shell update would break every plugin.
 
-### 15. Polkit agent
+### 15. Polkit agent — done
+
+Built with polkit's own `libpolkit-agent-1` for the talk with the helper: since polkit
+126 the helper is started through a systemd socket, not setuid, and the library handles
+both. The PAM conversation is not shared with the lock screen yet: the lock still asks
+for a password only.
 
 When an app asks for admin rights (GNOME Disks, a system network connection,
 `pkexec`), polkit needs an agent in the session to ask for the password. Without

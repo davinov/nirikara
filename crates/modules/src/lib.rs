@@ -15,6 +15,7 @@ pub mod lock;
 pub mod media;
 pub mod network;
 pub mod notifications;
+pub mod polkit;
 pub mod power;
 pub mod power_profiles;
 pub mod sound;
@@ -39,6 +40,7 @@ pub fn all() -> Vec<Module> {
         clipboard::MODULE,
         power::MODULE,
         lock::MODULE,
+        polkit::MODULE,
         workspaces::MODULE,
         tray::MODULE,
         background::MODULE,

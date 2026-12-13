@@ -29,6 +29,12 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
   later. Both delays are in Settings > Shell > Screen Lock.
+- **Authentication agent** (polkit): when an app asks for admin rights (`pkexec`, GNOME
+  Disks…), the island asks for the password. The other screens are dimmed and blurred,
+  and a click outside does nothing; Escape cancels. polkit's own helper checks the
+  password through PAM, so fingerprint or a security key work when PAM has them. Only
+  one agent runs per session: turn this module off if another shell provides one. The
+  dim needs the `niri-gtk-shell-modal` rule from `contrib/niri.kdl`.
 - **Media controls** (MPRIS): while a player is playing or paused, its cover and three
   bars show at the start of the island. The bars follow the bass, mids and highs of
   what the speakers play (`parec` reads levels only, nothing is stored). A click
