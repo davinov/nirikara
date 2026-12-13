@@ -92,6 +92,8 @@ Order: the gallery first, because it makes the other three easier to build.
     registered in a `Registry`; `[modules] disabled` turns one off. **Done.**
 14. **Plugins** — modules loaded from files with libpeas, so anyone can add one on their
     machine, in Rust, C, Python or JavaScript. Not started. See below.
+15. **Polkit agent** — the password prompt when an app asks for admin rights, in the
+    island. Not started. See below.
 
 ### 8. Gallery
 
@@ -207,6 +209,40 @@ rebuilding the shell, like gedit or GNOME Builder do.
   C API directly; how a plugin's API version is checked when the shell updates.
 - Rejected: loading Rust `.so` files directly. Rust has no stable binary interface, so
   every shell update would break every plugin.
+
+### 15. Polkit agent
+
+When an app asks for admin rights (GNOME Disks, a system network connection,
+`pkexec`), polkit needs an agent in the session to ask for the password. Without
+one, the action fails with "Not authorized". polkit-gnome is archived, so the shell
+gets its own, like GNOME Shell.
+
+- A **polkit module**. It registers itself as the session's agent
+  (`RegisterAuthenticationAgent`) and exports `org.freedesktop.PolicyKit1.AuthenticationAgent`.
+  Turned off, it unregisters, so another agent can take over.
+- **It never checks anything itself.** For each request it runs polkit's setuid
+  `polkit-agent-helper-1` with the request's cookie. The helper runs PAM (`polkit-1`
+  service) and tells polkit the result. The agent only shows PAM's messages and passes
+  the answers along.
+- **A generic PAM conversation**, shared with the lock screen: any number of prompts
+  (label, hidden or not), info messages ("Place your finger on the reader", "Touch your
+  security key"), error messages, then another try. So fingerprint (`pam_fprintd`),
+  FIDO keys (`pam_u2f`) and smart cards work if PAM has them, with no extra code. The
+  lock screen gains them too.
+- **The prompt** is an island page: the app's message, who it asks for (the admin
+  user), the PAM messages, a password field, Cancel and Authenticate. Several requests
+  wait in a queue.
+- **Modal island**: while the prompt shows, the rest of every screen is dimmed and
+  blurred, clicks outside do nothing, and the keyboard goes only to the island. Escape
+  cancels. It uses the full-screen catcher the island already has for open panels,
+  with a dim background and its own niri blur rule. It makes the prompt clearly the
+  system's, and keeps a stray click from cancelling it. The power menu's confirmations
+  could use it too.
+- Limit: PAM runs its methods one after the other. With `pam_fprintd` first, the
+  prompt waits for the finger (or its timeout) before asking for the password. GNOME
+  runs them side by side with separate PAM services; that can come later.
+- Gallery: a story with a fake request, and knobs for a fingerprint message and a wrong
+  password.
 
 ## Open questions
 
