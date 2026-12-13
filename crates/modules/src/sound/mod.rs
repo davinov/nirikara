@@ -51,6 +51,22 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
             i.set_visible(a.is_some());
             i.set_icon_name(Some(icon(*a)));
         });
+        // Scroll to change the volume, right click to mute; a left click still opens quick settings.
+        let scroll = gtk::EventControllerScroll::new(
+            gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE,
+        );
+        let a = au.clone();
+        scroll.connect_scroll(move |_, _, dy| {
+            if let Some(s) = a.state.get() {
+                a.set_volume((s.volume - 0.05 * dy).clamp(0.0, 1.0));
+            }
+            gtk::glib::Propagation::Stop
+        });
+        img.add_controller(scroll);
+        let right = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
+        let a = au.clone();
+        right.connect_released(move |_, _, _, _| a.toggle_mute());
+        img.add_controller(right);
         img.upcast()
     });
 

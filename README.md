@@ -5,7 +5,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 
 - **Island** (top center): the clock and the status icons (network, sound,
   battery). A click on the clock opens the calendar, a click on the icons opens
-  quick settings. It grows to show volume and brightness
+  quick settings. Scroll over the sound icon to change the volume; right click it
+  to mute. It grows to show volume and brightness
   changes and new notifications. It opens into quick settings, the calendar and
   notification list, the app launcher, the clipboard history and the power menu.
 - **Left wing**: workspaces of this monitor, as a vertical glass pane on the left edge, like niri's vertical list.
