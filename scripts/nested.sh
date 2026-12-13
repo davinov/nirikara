@@ -27,6 +27,10 @@ hotkey-overlay { skip-at-startup; }
 input { mod-key-nested "Alt"; }
 output "winit" { scale ${scale:-1}; }
 prefer-no-csd
+// Apps started through D-Bus (most GNOME apps) take the bus's environment. The
+// private bus was started from the real session, so give it this niri's display.
+// No --systemd: the real session's user manager is left alone.
+spawn-at-startup "dbus-update-activation-environment" "--all"
 // GTK_A11Y=none: there is no accessibility bus in the private D-Bus session.
 spawn-sh-at-startup "GTK_A11Y=none NIRI_GTK_SHELL_NESTED=1 $bin"
 binds {
