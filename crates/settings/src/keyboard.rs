@@ -1,78 +1,166 @@
-//! The Keyboard tab: one row per shell action, like GNOME's Keyboard Shortcuts.
-//! Click a row, then press the new keys.
+//! Shortcuts: one row per shell action, like GNOME's Keyboard Shortcuts, on the
+//! Keyboard page and on the page of the module that owns the action.
 
 use crate::binds::{self, ACTIONS};
 use adw::prelude::*;
 use gtk::{gdk, glib};
+use niri_shell_config::Config;
 use niri_shell_core::prefs::Edit;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-/// `write`: also write the niri file (false in the gallery).
-pub fn page(current: &BTreeMap<String, String>, edit: &Edit, write: bool) -> adw::PreferencesPage {
-    let page = adw::PreferencesPage::new();
-    let map = Rc::new(RefCell::new(current.clone()));
-    let taken = if write { binds::taken() } else { BTreeMap::new() };
+/// The shortcuts, shared by the Keyboard page and the module pages: a change
+/// in one row shows in every row of the same action.
+pub struct Shortcuts {
+    map: RefCell<BTreeMap<String, String>>,
+    /// Modules that are off: their keys are left out of the niri file.
+    disabled: RefCell<Vec<String>>,
+    edit: Edit,
+    /// Also write the niri file (false in the gallery).
+    write: bool,
+    taken: BTreeMap<String, String>,
+    rows: RefCell<Vec<(&'static str, adw::ActionRow, adw::ShortcutLabel)>>,
+}
 
-    let description = if !write || binds::included() {
-        "niri runs these shortcuts. They work while the shell runs.".to_string()
-    } else {
-        format!(
-            "Add this line at the end of ~/.config/niri/config.kdl, so niri reads the shortcuts:\ninclude optional=true \"{}\"",
-            binds::FILE_NAME
-        )
-    };
-    let group = adw::PreferencesGroup::builder().title("Shell Shortcuts").description(description).build();
+impl Shortcuts {
+    pub fn new(c: &Config, edit: &Edit, write: bool) -> Rc<Self> {
+        let this = Rc::new(Self {
+            map: RefCell::new(c.keybindings.clone()),
+            disabled: RefCell::new(c.modules.disabled.clone()),
+            edit: edit.clone(),
+            write,
+            taken: if write { binds::taken() } else { BTreeMap::new() },
+            rows: RefCell::new(Vec::new()),
+        });
+        // A file written before modules freed their keys gets them freed now.
+        if write
+            && binds::path().exists()
+            && let Err(e) = this.save()
+        {
+            eprintln!("shortcuts: {e}");
+        }
+        this
+    }
 
-    for &(id, title, _) in ACTIONS {
+    fn save(&self) -> Result<(), String> {
+        binds::write(&self.map.borrow(), &self.disabled.borrow())
+    }
+
+    /// A row for action `id`. Click it, then press the new keys.
+    fn row(self: &Rc<Self>, id: &'static str, title: &'static str) -> adw::ActionRow {
         let label = adw::ShortcutLabel::new("");
         label.set_disabled_text("Disabled");
         label.set_valign(gtk::Align::Center);
         let row = adw::ActionRow::builder().title(title).activatable(true).build();
         row.add_suffix(&label);
-        let show = {
-            let (label, row, taken) = (label.clone(), row.clone(), taken.clone());
-            move |keys: Option<&str>, error: Option<&str>| {
-                label.set_accelerator(&keys.map(accelerator).unwrap_or_default());
-                let clash = keys.and_then(|k| taken.get(&binds::normalize(k)));
-                row.set_subtitle(&match (error, clash) {
-                    (Some(e), _) => glib::markup_escape_text(e).to_string(),
-                    (None, Some(file)) => {
-                        format!("Also bound in {file}. The shell's shortcut wins if its include comes last.")
-                    }
-                    _ => String::new(),
-                });
-            }
-        };
-        show(map.borrow().get(id).map(String::as_str), None);
-
-        let (map, edit) = (map.clone(), edit.clone());
+        // Weak: the rows are kept in self, so a strong link would never be freed.
+        let this = Rc::downgrade(self);
         row.connect_activated(move |row| {
-            let (map, edit, show) = (map.clone(), edit.clone(), show.clone());
+            let this = this.clone();
             capture(row, title, move |keys| {
-                let old = map.borrow().get(id).cloned();
-                match &keys {
-                    Some(k) => map.borrow_mut().insert(id.to_string(), k.clone()),
-                    None => map.borrow_mut().remove(id),
-                };
-                if write && let Err(e) = binds::write(&map.borrow()) {
-                    // niri refused it: keep the old shortcut.
-                    match &old {
-                        Some(k) => map.borrow_mut().insert(id.to_string(), k.clone()),
-                        None => map.borrow_mut().remove(id),
-                    };
-                    return show(old.as_deref(), Some(&format!("niri refused it: {e}")));
+                if let Some(this) = this.upgrade() {
+                    this.set(id, keys);
                 }
-                let all = map.borrow().clone();
-                edit(&mut |c| c.keybindings = all.clone());
-                show(keys.as_deref(), None);
             });
         });
-        group.add(&row);
+        self.rows.borrow_mut().push((id, row.clone(), label));
+        self.show(id, None);
+        row
     }
-    page.add(&group);
-    page
+
+    fn set(&self, id: &str, keys: Option<String>) {
+        let old = self.map.borrow().get(id).cloned();
+        let put = |k: &Option<String>| match k {
+            Some(k) => self.map.borrow_mut().insert(id.to_string(), k.clone()),
+            None => self.map.borrow_mut().remove(id),
+        };
+        put(&keys);
+        if self.write
+            && let Err(e) = self.save()
+        {
+            // niri refused it: keep the old shortcut.
+            put(&old);
+            return self.show(id, Some(&format!("niri refused it: {e}")));
+        }
+        let all = self.map.borrow().clone();
+        (self.edit)(&mut |c| c.keybindings = all.clone());
+        self.show(id, None);
+    }
+
+    /// The module was turned on or off: its keys are bound or freed.
+    pub fn module_toggled(&self, module: &str, on: bool) {
+        self.disabled.borrow_mut().retain(|d| d != module);
+        if !on {
+            self.disabled.borrow_mut().push(module.to_string());
+        }
+        if self.write
+            && let Err(e) = self.save()
+        {
+            eprintln!("shortcuts: {e}");
+        }
+        for (id, _, m, _) in ACTIONS {
+            if *m == Some(module) {
+                self.show(id, None);
+            }
+        }
+    }
+
+    /// Refreshes every row of action `id`.
+    fn show(&self, id: &str, error: Option<&str>) {
+        let keys = self.map.borrow().get(id).cloned();
+        let module = ACTIONS.iter().find(|a| a.0 == id).and_then(|a| a.2);
+        let off = module.is_some_and(|m| self.disabled.borrow().iter().any(|d| d == m));
+        let clash = keys.as_deref().and_then(|k| self.taken.get(&binds::normalize(k)));
+        let subtitle = match (error, off, clash) {
+            (Some(e), _, _) => glib::markup_escape_text(e).to_string(),
+            (None, true, _) => "Module is off".to_string(),
+            (None, false, Some(file)) => {
+                format!("Also bound in {file}. The shell's shortcut wins if its include comes last.")
+            }
+            _ => String::new(),
+        };
+        for (_, row, label) in self.rows.borrow().iter().filter(|r| r.0 == id) {
+            label.set_accelerator(&keys.as_deref().map(accelerator).unwrap_or_default());
+            label.set_sensitive(!off);
+            row.set_subtitle(&subtitle);
+        }
+    }
+
+    /// The Keyboard page: the shell's own actions, then the modules'.
+    pub fn page(self: &Rc<Self>) -> adw::PreferencesPage {
+        let page = adw::PreferencesPage::new();
+        let description = if !self.write || binds::included() {
+            "niri runs these shortcuts. They work while the shell runs.".to_string()
+        } else {
+            format!(
+                "Add this line at the end of ~/.config/niri/config.kdl, so niri reads the shortcuts:\ninclude optional=true \"{}\"",
+                binds::FILE_NAME
+            )
+        };
+        let shell = adw::PreferencesGroup::builder().title("Shell").description(description).build();
+        let modules = adw::PreferencesGroup::builder().title("Modules").build();
+        for &(id, title, module, _) in ACTIONS {
+            let group = if module.is_some() { &modules } else { &shell };
+            group.add(&self.row(id, title));
+        }
+        page.add(&shell);
+        page.add(&modules);
+        page
+    }
+
+    /// The module's shortcuts, for its own page. `None` if it has none.
+    pub fn group(self: &Rc<Self>, module: &str) -> Option<adw::PreferencesGroup> {
+        let mine: Vec<_> = ACTIONS.iter().filter(|a| a.2 == Some(module)).collect();
+        if mine.is_empty() {
+            return None;
+        }
+        let group = adw::PreferencesGroup::builder().title("Shortcut").build();
+        for &&(id, title, _, _) in &mine {
+            group.add(&self.row(id, title));
+        }
+        Some(group)
+    }
 }
 
 /// Asks for a shortcut. `done(None)` disables it; Escape cancels.
@@ -155,6 +243,19 @@ fn accelerator(keys: &str) -> String {
             other => format!("<{}{}>", other[..1].to_uppercase(), &other[1..]),
         })
         .collect();
-    let key = if key.chars().count() == 1 { key.to_lowercase() } else { key.to_string() };
+    // niri writes "Space" or "V"; GTK knows them as "space" and "v".
+    let lower = key.chars().count() == 1 || gdk::Key::from_name(key).is_none();
+    let key = if lower { key.to_lowercase() } else { key.to_string() };
     mods + &key
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn accelerators_use_gtk_key_names() {
+        assert_eq!(super::accelerator("Super+Space"), "<Super>space");
+        assert_eq!(super::accelerator("Mod+Shift+V"), "<Super><Shift>v");
+        assert_eq!(super::accelerator("Super+F1"), "<Super>F1");
+        assert_eq!(super::accelerator("Print"), "Print");
+    }
 }

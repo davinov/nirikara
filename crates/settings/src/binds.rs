@@ -5,16 +5,19 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-/// (action, title, command). Shell pages go through `gapplication action` (about 10 ms).
-pub const ACTIONS: &[(&str, &str, &[&str])] = &[
-    ("launcher", "App Launcher", &["gapplication", "action", "dev.nirigtk.Shell", "launcher"]),
-    ("clipboard", "Clipboard History", &["gapplication", "action", "dev.nirigtk.Shell", "clipboard"]),
-    ("quick-settings", "Quick Settings", &["gapplication", "action", "dev.nirigtk.Shell", "quick-settings"]),
-    ("calendar", "Calendar and Notifications", &["gapplication", "action", "dev.nirigtk.Shell", "calendar"]),
-    ("capture", "Screen Capture", &["gapplication", "action", "dev.nirigtk.Shell", "capture"]),
-    ("power-menu", "Power Menu", &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
+/// (action, title, module, command). The module is the one that owns the
+/// action; `None` is the shell itself. Shell pages go through `gapplication
+/// action` (about 10 ms).
+pub const ACTIONS: &[(&str, &str, Option<&str>, &[&str])] = &[
+    ("launcher", "App Launcher", Some("launcher"), &["gapplication", "action", "dev.nirigtk.Shell", "launcher"]),
+    ("clipboard", "Clipboard History", Some("clipboard"), &["gapplication", "action", "dev.nirigtk.Shell", "clipboard"]),
+    ("quick-settings", "Quick Settings", None, &["gapplication", "action", "dev.nirigtk.Shell", "quick-settings"]),
+    ("calendar", "Calendar and Notifications", Some("notifications"), &["gapplication", "action", "dev.nirigtk.Shell", "calendar"]),
+    ("capture", "Screen Capture", Some("capture"), &["gapplication", "action", "dev.nirigtk.Shell", "capture"]),
+    ("monitor", "System Monitor", Some("monitor"), &["gapplication", "action", "dev.nirigtk.Shell", "monitor"]),
+    ("power-menu", "Power Menu", Some("power"), &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
     // Through logind, so it locks with whichever shell runs.
-    ("lock", "Lock Screen", &["loginctl", "lock-session"]),
+    ("lock", "Lock Screen", Some("lock"), &["loginctl", "lock-session"]),
 ];
 
 /// Not `niri-gtk-shell.kdl`: that name is for the layer rules from `contrib/niri.kdl`.
@@ -34,13 +37,17 @@ pub fn valid(keys: &str) -> bool {
         && keys.split('+').all(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
 }
 
-/// The file's text. Unknown actions and invalid keys are left out.
-pub fn render(binds: &BTreeMap<String, String>) -> String {
+/// The file's text. Unknown actions, invalid keys and the actions of modules
+/// that are off (`disabled`) are left out, so their keys stay free.
+pub fn render(binds: &BTreeMap<String, String>, disabled: &[String]) -> String {
     let mut out = String::from(
-        "// Written by niri-gtk-shell-settings (Keyboard tab). Changes made here are lost.\n\
+        "// Written by niri-gtk-shell-settings (Keyboard page). Changes made here are lost.\n\
          // Include it at the end of config.kdl: include optional=true \"niri-gtk-shell-binds.kdl\"\nbinds {\n",
     );
-    for (id, title, cmd) in ACTIONS {
+    for (id, title, module, cmd) in ACTIONS {
+        if module.is_some_and(|m| disabled.iter().any(|d| d == m)) {
+            continue;
+        }
         let Some(keys) = binds.get(*id).filter(|k| valid(k)) else { continue };
         let args: Vec<String> = cmd.iter().map(|a| format!("\"{a}\"")).collect();
         out += &format!("    {keys} hotkey-overlay-title=\"{title}\" {{ spawn {}; }}\n", args.join(" "));
@@ -49,11 +56,15 @@ pub fn render(binds: &BTreeMap<String, String>) -> String {
 }
 
 /// Writes the file if niri accepts it. Returns niri's error otherwise.
-pub fn write(binds: &BTreeMap<String, String>) -> Result<(), String> {
+pub fn write(binds: &BTreeMap<String, String>, disabled: &[String]) -> Result<(), String> {
     let path = path();
+    let text = render(binds, disabled);
+    if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
+        return Ok(());
+    }
     let new = path.with_extension("kdl.new");
     std::fs::create_dir_all(niri_dir()).map_err(|e| e.to_string())?;
-    std::fs::write(&new, render(binds)).map_err(|e| e.to_string())?;
+    std::fs::write(&new, text).map_err(|e| e.to_string())?;
     let check = std::process::Command::new("niri").args(["validate", "-c"]).arg(&new).output();
     match check {
         Ok(out) if out.status.success() => std::fs::rename(&new, &path).map_err(|e| e.to_string()),
@@ -141,7 +152,7 @@ mod tests {
             ("clipboard".to_string(), "Super+\"; spawn \"rm".to_string()),
             ("unknown".to_string(), "Super+U".to_string()),
         ]);
-        let kdl = render(&binds);
+        let kdl = render(&binds, &[]);
         assert!(kdl.contains(
             "Super+Space hotkey-overlay-title=\"App Launcher\" { spawn \"gapplication\" \"action\" \"dev.nirigtk.Shell\" \"launcher\"; }"
         ));
@@ -150,6 +161,17 @@ mod tests {
         );
         assert!(!kdl.contains("rm"));
         assert!(!kdl.contains("Super+U"));
+    }
+
+    #[test]
+    fn leaves_out_modules_that_are_off() {
+        let binds = BTreeMap::from([
+            ("launcher".to_string(), "Super+Space".to_string()),
+            ("quick-settings".to_string(), "Super+S".to_string()),
+        ]);
+        let kdl = render(&binds, &["launcher".to_string()]);
+        assert!(!kdl.contains("Super+Space"));
+        assert!(kdl.contains("Super+S "));
     }
 
     #[test]

@@ -223,7 +223,8 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
   (Tested: niri 26.04 accepts `include`, and binds from both files merge.)
 - A "Keyboard" page in the settings app, like GNOME's "Keyboard Shortcuts":
   one row per shell action (launcher, clipboard, quick settings, calendar, screen capture,
-  power menu, lock).
+  system monitor, power menu, lock). An action that belongs to a module also shows on
+  that module's page, and leaves the binds file while the module is off.
   Click a row, press the new keys, done. A button clears a shortcut.
 - Binds call `gapplication action dev.nirigtk.Shell <action>` (about 10 ms).
 - Conflicts: the settings app shows a warning when the keys are already bound in `config.kdl`.
