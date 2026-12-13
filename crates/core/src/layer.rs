@@ -106,7 +106,8 @@ pub fn slide_in(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32)
         let from = -size;
         let t = (((now - first) as f64 - delay) / INTRO_US).clamp(0.0, 1.0);
         // Ease out with a slight overshoot ("back"), so the pane settles in place.
-        let (c1, u) = (1.2, t - 1.0);
+        // Attached, an overshoot would lift it off the edge: no overshoot then.
+        let (c1, u) = (if attached { 0.0 } else { 1.2 }, t - 1.0);
         let ease = 1.0 + (c1 + 1.0) * u.powi(3) + c1 * u.powi(2);
         w.set_margin(edge, from + ((to - from) as f64 * ease).round() as i32);
         if t < 1.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
