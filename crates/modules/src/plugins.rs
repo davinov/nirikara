@@ -110,6 +110,8 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
         eprintln!("{}: cannot load", reg.module());
         return;
     }
+    // Every object first: the status icon depends on whether there is a page.
+    let mut objects = Vec::new();
     for point in Point::ALL {
         let Some(t) = point.type_() else { continue };
         if point == Point::GalleryKnobs && !api::is_gallery() {
@@ -123,7 +125,11 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
             let o = peas_engine_create_extension_with_properties(engine, ptr, t.into_glib(), 0, std::ptr::null(), std::ptr::null());
             (!o.is_null()).then(|| from_glib_full(o))
         };
-        let Some(obj) = obj else { continue };
+        objects.extend(obj.map(|o| (point, o)));
+    }
+    let page = reg.module();
+    let has_page = objects.iter().any(|(p, _)| *p == Point::IslandPage);
+    for (point, obj) in objects {
         if point == Point::GalleryKnobs {
             if let Some(row) = api::create(point, &obj) {
                 reg.gallery_row("hardware", "", &row);
@@ -134,7 +140,13 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
         }
         let make = move |_: &nirikara_core::Ctx| api::create(point, &obj).unwrap_or_else(|| gtk::Box::default().into());
         match point {
+            Point::StatusIcon if has_page => reg.status_zone(page, make),
             Point::StatusIcon => reg.status_icon(make),
+            Point::IslandPage => reg.page(page, true, move |ctx| nirikara_core::module::Page {
+                widget: make(ctx),
+                on_show: None,
+                on_hide: None,
+            }),
             Point::QuickTile => reg.quick_tile(make),
             Point::GalleryKnobs => unreachable!(),
         }

@@ -9,7 +9,11 @@
 //!
 //! Extension points (each one is an interface with one method, `create`, which
 //! returns a new widget, transfer full; it is called once per screen):
-//! - `NirikaraStatusIcon`: an icon in the island, next to the others.
+//! - `NirikaraStatusIcon`: an icon in the island, next to the others. A click
+//!   opens quick settings, or the plugin's island page when it has one.
+//! - `NirikaraIslandPage`: a page in the island (380 px wide), opened by a click
+//!   on the plugin's status icon. It is also an app action named after the plugin's
+//!   module (`plugin.<name>`): activate it again to close the page.
 //! - `NirikaraQuickTile`: a tile in quick settings.
 //! - `NirikaraGalleryKnobs`: rows for the gallery's Hardware tab, which set the
 //!   plugin's fake state. Created once, and only in the gallery.
@@ -41,16 +45,18 @@ pub fn is_gallery() -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Point {
     StatusIcon,
+    IslandPage,
     QuickTile,
     GalleryKnobs,
 }
 
 impl Point {
-    pub const ALL: [Point; 3] = [Point::StatusIcon, Point::QuickTile, Point::GalleryKnobs];
+    pub const ALL: [Point; 4] = [Point::StatusIcon, Point::IslandPage, Point::QuickTile, Point::GalleryKnobs];
 
     pub fn type_name(self) -> &'static str {
         match self {
             Point::StatusIcon => "NirikaraStatusIcon",
+            Point::IslandPage => "NirikaraIslandPage",
             Point::QuickTile => "NirikaraQuickTile",
             Point::GalleryKnobs => "NirikaraGalleryKnobs",
         }

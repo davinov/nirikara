@@ -108,7 +108,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 | `crates/gallery` | The gallery: each component on fake data, for design work |
 | `crates/plugin` | The plugin API: GObject interfaces with a C ABI, for plugins and the shell |
 | `plugins/updates` | A plugin: pending system updates (`checkupdates`, Arch) |
-| `plugins/kdeconnect` | A plugin: your phone through KDE Connect (battery, ring it) |
+| `plugins/kdeconnect` | A plugin: your phone through KDE Connect (battery, and a page with its actions) |
 
 A module holds everything about one feature: its service, its status icon,
 tile, island page or wing, its CSS, its settings rows, and its gallery knobs

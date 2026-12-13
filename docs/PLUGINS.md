@@ -25,7 +25,7 @@ This repository has two plugins:
 | Plugin | What it does | Needs |
 |---|---|---|
 | `plugins/updates` | An island badge with the number of pending updates | `checkupdates` (pacman-contrib) |
-| `plugins/kdeconnect` | Your phone's battery in the island, and a tile that rings it | `kdeconnectd`, with a paired phone |
+| `plugins/kdeconnect` | Your phone's battery in the island, and a page to ring it, send the clipboard or browse its files | `kdeconnectd`, with a paired phone |
 
 Restart the shell to find a new plugin. Each plugin is a module: it shows in
 Settings > Modules, and turns on and off at once, like a built-in
@@ -74,7 +74,8 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 
 | Interface | Where the widget goes |
 |---|---|
-| `NirikaraStatusIcon` | In the island, next to the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. |
+| `NirikaraStatusIcon` | In the island, next to the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. A click opens quick settings, or the plugin's island page when it has one. |
+| `NirikaraIslandPage` | A page in the island, opened by a click on the plugin's status icon. Give it the `island-page` and `panel` style classes, and about 360 px of width. It is also an app action named `plugin.<module>`: activate it again to close the page (after launching an app, for example). |
 | `NirikaraQuickTile` | In quick settings, with the other tiles. |
 | `NirikaraGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
 
@@ -139,7 +140,7 @@ pub unsafe extern "C" fn peas_register_types(module: *mut std::ffi::c_void) {
 One type can implement several points: call `implement` once per point. Then
 the shell creates one object per point. `plugins/updates` is a full example,
 with a service that runs every hour. `plugins/kdeconnect` shows a status icon
-and a tile that share one state, which follows a D-Bus service.
+and an island page that share one state, which follows a D-Bus service.
 
 ## Write a plugin in C
 

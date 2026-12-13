@@ -121,6 +121,7 @@ pub struct Registry {
     pub(crate) module: &'static str,
     pub(crate) css: Vec<Css>,
     pub(crate) status_icons: Vec<Make>,
+    pub(crate) status_zones: Vec<(&'static str, Make)>,
     pub(crate) island_items: Vec<Make>,
     pub(crate) clock_badges: Vec<Make>,
     pub(crate) quick_header: Vec<Make>,
@@ -148,6 +149,7 @@ impl Registry {
         for r in regs {
             all.css.extend(r.css.iter().copied());
             all.status_icons.extend(r.status_icons.iter().cloned());
+            all.status_zones.extend(r.status_zones.iter().cloned());
             all.island_items.extend(r.island_items.iter().cloned());
             all.clock_badges.extend(r.clock_badges.iter().cloned());
             all.quick_header.extend(r.quick_header.iter().cloned());
@@ -171,6 +173,7 @@ impl Registry {
     /// Has pieces inside the island (icons, quick settings, pages).
     pub(crate) fn in_island(&self) -> bool {
         !(self.status_icons.is_empty()
+            && self.status_zones.is_empty()
             && self.island_items.is_empty()
             && self.clock_badges.is_empty()
             && self.quick_header.is_empty()
@@ -188,6 +191,11 @@ impl Registry {
     /// An icon in the collapsed island, right of the clock. A click opens quick settings.
     pub fn status_icon(&mut self, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
         self.status_icons.push(Rc::new(make));
+    }
+
+    /// An icon right of the status icons, with its own click zone: a click opens `page`.
+    pub fn status_zone(&mut self, page: &'static str, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        self.status_zones.push((page, Rc::new(make)));
     }
 
     /// An item at the start of the collapsed island, left of the clock. It

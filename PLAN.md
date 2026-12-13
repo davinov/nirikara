@@ -260,12 +260,14 @@ Built (API 1):
   layout, registered by the shell at run time. Plugins find them by name, so they
   link nothing from the shell and need only the same API version, not the same
   compiler or crates. Each interface has one `create` method that returns a widget:
-  `NirikaraStatusIcon` (island), `NirikaraQuickTile` (quick settings), and
+  `NirikaraStatusIcon` (island), `NirikaraIslandPage` (a page its status icon
+  opens), `NirikaraQuickTile` (quick settings), and
   `NirikaraGalleryKnobs` (gallery only). A `Tile` helper builds tiles like the shell's.
 - **Gallery**: it loads plugins too. `is_gallery()` tells a plugin to run no service
   and show fake data; its knobs go in the Hardware tab.
 - **Plugins in this repository**: System Updates (`checkupdates`, Arch), and KDE
-  Connect (phone battery, a tile that rings the phone), through `kdeconnectd`.
+  Connect (phone battery; a page to ring it, send the clipboard, browse its files,
+  or open the KDE Connect app), through `kdeconnectd`.
   Valent has its own D-Bus API; KDE Connect is what is paired here.
 
 Next:
