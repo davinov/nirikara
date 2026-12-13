@@ -2,15 +2,12 @@
 // after copying this file next to it. It is safe to keep with another shell:
 // the rule only matches our surfaces.
 
-// Blur behind the island and the wings. The radius matches the CSS (16px).
-// Attached glass panes (Settings > Attached to Screen Edges) use this rule too, so the
-// switch can animate: their corners on the screen edge are blurred round, and a
-// light haze shows there and in the curves. Use `blur false` for no haze.
+// The island and the wings. The shell asks niri to blur exactly behind the
+// glass (ext-background-effect-v1), so the blur follows the round corners and
+// the curves of attached glass panes. This rule only turns off xray.
 layer-rule {
     match namespace="^nirikara$"
-    geometry-corner-radius 16
     background-effect {
-        blur true
         xray false
     }
 }

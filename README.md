@@ -13,9 +13,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **Right wing**: the system tray. Hidden when no app has a tray icon.
 - **Floating or attached**: the glass panes float near the screen edges, or touch them
   ("Attached to Screen Edges" in the settings); the tray then sits in the top-right
-  corner. The switch animates. Attached glass panes curve into the edge. niri blurs the
-  whole surface with round corners, so a light haze shows in the curves and in the
-  corners on the edge. Set `blur false` in the niri rule for no haze.
+  corner. The switch animates. Attached glass panes curve into the edge. The blur
+  follows the glass exactly: GTK asks niri for it through `backdrop-filter`
+  (ext-background-effect-v1). The small curves themselves are not blurred.
 - **Login intro**: when the shell starts, the wallpaper fades in once its image is
   loaded, then the island drops in from the top and the wings slide in from their
   edges. Turning a module on later does not replay it.

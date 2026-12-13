@@ -2,9 +2,11 @@ window.shell {
   background: none;
 }
 
-/* Every visible surface is one glass pane. niri blurs the whole surface and
-   rounds it with the layer-rule geometry-corner-radius (16). */
+/* Every visible surface is one glass pane. backdrop-filter makes GTK ask niri
+   (ext-background-effect-v1) to blur exactly behind it, round corners included.
+   niri picks the blur strength. */
 .glass {
+  backdrop-filter: blur(16px);
   border-radius: 16px;
   min-height: 34px;
   box-shadow: inset 0 0 0 1px alpha(currentColor, 0.08);
@@ -14,7 +16,7 @@ window.shell {
 }
 
 /* Attached: square corners on the screen edge, and concave "ears" that curve
-   the glass pane into the edge. Keep the radius in sync with the niri rule. */
+   the glass pane into the edge. */
 .ears.attached-top .glass.island,
 .ears.attached-top > .glass.wing {
   border-radius: 0 0 16px 16px;
