@@ -6,10 +6,15 @@ Description=nirikara (island, wings, notifications, tray)
 BindsTo=niri.service
 Requisite=niri.service
 After=niri.service
+# Apps that start with the session (Slack…) add their tray icon only once, so
+# they must start after the shell's tray is up.
+Before=xdg-desktop-autostart.target
 
 [Service]
 Type=exec
 ExecStart=%h/.local/bin/nirikara
+# Ready once the tray answers (at most 3 s, as the tray module may be off).
+ExecStartPost=-/bin/sh -c 'for i in $(seq 30); do busctl --user status org.kde.StatusNotifierWatcher >/dev/null 2>&1 && exit 0; sleep 0.1; done'
 Restart=on-failure
 RestartSec=2
 
