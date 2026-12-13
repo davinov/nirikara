@@ -114,7 +114,7 @@ Order: the gallery first, because it makes the other three easier to build.
 - **Media controls**: MPRIS players. While one plays or is paused, the idle island shows
   its cover and three bars that follow the bass, mids and highs. A click opens the media
   page: cover, title, progress, previous / play / next, and arrows for several players.
-- **System monitor** (module): a Monitor page (rings for CPU, memory, temperature and
+- **System monitor** (module): a button in the quick settings header opens a Monitor page (rings for CPU, memory, temperature and
   disk; network; battery drain; the busiest apps, grouped by the app that started them,
   with End) and a button to Resources. Alerts grow the island only when something
   matters, after a set time, once until the cause goes away. Readings from `/proc` and

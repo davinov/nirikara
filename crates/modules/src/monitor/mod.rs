@@ -30,6 +30,13 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         false => niri_shell_core::spawn(run(Rc::downgrade(shell), reading.clone(), open.clone())),
     }
 
+    reg.quick_button(|ctx| {
+        // GNOME System Monitor's icon when installed: Adwaita has no gauge icon.
+        let theme = gtk::IconTheme::for_display(&gtk::gdk::Display::default().expect("a display"));
+        let icon = ["org.gnome.SystemMonitor-symbolic", "computer-symbolic"].into_iter().find(|i| theme.has_icon(i)).unwrap_or("computer-symbolic");
+        let ctx = ctx.clone();
+        niri_shell_core::widgets::round_button(icon, "System Monitor", move || ctx.show(PAGE)).upcast()
+    });
     let (r, sh) = (reading.clone(), Rc::downgrade(shell));
     reg.page(PAGE, true, move |ctx| {
         let root = page::build(&r, &sh, ctx);
