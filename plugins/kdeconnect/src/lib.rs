@@ -37,18 +37,47 @@ struct State {
     plugins: Vec<String>,
 }
 
-/// The page's actions: (label, icon, KDE Connect plugin, D-Bus object, interface, method).
-const ACTIONS: [(&str, &str, &str, &str, &str, &str); 3] = [
-    ("Ring", "find-location-symbolic", "kdeconnect_findmyphone", "findmyphone", "org.kde.kdeconnect.device.findmyphone", "ring"),
-    (
-        "Send Clipboard",
-        "edit-paste-symbolic",
-        "kdeconnect_clipboard",
-        "clipboard",
-        "org.kde.kdeconnect.device.clipboard",
-        "sendClipboard",
-    ),
-    ("Browse Files", "folder-symbolic", "kdeconnect_sftp", "sftp", "org.kde.kdeconnect.device.sftp", "startBrowsing"),
+/// One of the page's buttons: a method of one of KDE Connect's device plugins.
+struct Action {
+    label: &'static str,
+    tooltip: &'static str,
+    icon: &'static str,
+    /// The KDE Connect plugin that must be on for the phone.
+    plugin: &'static str,
+    /// The plugin's D-Bus object, under the device.
+    object: &'static str,
+    iface: &'static str,
+    method: &'static str,
+}
+
+const ACTIONS: [Action; 3] = [
+    Action {
+        label: "Ring",
+        tooltip: "Ring the phone, to find it",
+        icon: "find-location-symbolic",
+        plugin: "kdeconnect_findmyphone",
+        object: "findmyphone",
+        iface: "org.kde.kdeconnect.device.findmyphone",
+        method: "ring",
+    },
+    Action {
+        label: "Clipboard",
+        tooltip: "Send the clipboard to the phone",
+        icon: "edit-paste-symbolic",
+        plugin: "kdeconnect_clipboard",
+        object: "clipboard",
+        iface: "org.kde.kdeconnect.device.clipboard",
+        method: "sendClipboard",
+    },
+    Action {
+        label: "Files",
+        tooltip: "Browse the phone's files",
+        icon: "folder-symbolic",
+        plugin: "kdeconnect_sftp",
+        object: "sftp",
+        iface: "org.kde.kdeconnect.device.sftp",
+        method: "startBrowsing",
+    },
 ];
 
 type Watcher = Box<dyn Fn(&State)>;
@@ -254,7 +283,7 @@ fn gallery_phone(connected: bool, charge: i32, charging: bool) -> State {
             charging,
             network: "5G".into(),
             signal: 3,
-            plugins: ACTIONS.iter().map(|a| a.2.to_string()).collect(),
+            plugins: ACTIONS.iter().map(|a| a.plugin.to_string()).collect(),
         },
         false => State::default(),
     }
@@ -310,98 +339,119 @@ impl Extension for PhoneIcon {
     }
 }
 
+/// A line of the status card: an icon, a name, and a value on the right.
+fn status_line(card: &gtk::Box, name: &str) -> (gtk::Box, gtk::Image, gtk::Label) {
+    let row = gtk::Box::builder().spacing(10).margin_top(8).margin_bottom(8).margin_start(12).margin_end(12).build();
+    let icon = gtk::Image::new();
+    let value = gtk::Label::builder().css_classes(["dim-label", "numeric"]).build();
+    row.append(&icon);
+    row.append(&gtk::Label::builder().label(name).hexpand(true).xalign(0.0).build());
+    row.append(&value);
+    card.append(&row);
+    (row, icon, value)
+}
+
 impl Extension for PhonePage {
     fn create(&self) -> gtk::Widget {
+        // Laid out like the shell's System page: a title with a link to the full
+        // app, a status card, then the actions.
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(14)
+            .spacing(12)
             .css_classes(["island-page", "panel"])
-            .width_request(360)
+            .width_request(340)
             .build();
 
-        // The phone: name, battery and signal.
-        let top = gtk::Box::builder().spacing(14).build();
-        top.append(&gtk::Image::builder().icon_name("phone-symbolic").pixel_size(40).build());
-        let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).valign(gtk::Align::Center).build();
+        let head = gtk::Box::builder().spacing(6).build();
+        let titles = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Center).build();
         let name = gtk::Label::builder().css_classes(["title-4"]).xalign(0.0).build();
-        let details = gtk::Box::builder().spacing(12).build();
-        let battery_icon = gtk::Image::new();
-        let battery_text = gtk::Label::builder().css_classes(["dim-label"]).build();
-        let signal_icon_ = gtk::Image::new();
-        let signal_text = gtk::Label::builder().css_classes(["dim-label"]).build();
-        let bat = gtk::Box::builder().spacing(4).build();
-        bat.append(&battery_icon);
-        bat.append(&battery_text);
-        let sig = gtk::Box::builder().spacing(4).build();
-        sig.append(&signal_icon_);
-        sig.append(&signal_text);
-        details.append(&bat);
-        details.append(&sig);
-        texts.append(&name);
-        texts.append(&details);
-        top.append(&texts);
-        root.append(&top);
+        let state = gtk::Label::builder().label("Not connected").css_classes(["caption", "dim-label"]).xalign(0.0).build();
+        titles.append(&name);
+        titles.append(&state);
+        head.append(&titles);
+        // Everything else is in the KDE Connect app.
+        if let Some(app) = gio::AppInfo::all().into_iter().find(|a| a.id().as_deref() == Some(APP)) {
+            let open = gtk::Button::builder()
+                .icon_name("adw-external-link-symbolic")
+                .tooltip_text("Open KDE Connect")
+                .css_classes(["round"])
+                .valign(gtk::Align::Center)
+                .build();
+            open.connect_clicked(move |_| {
+                // Activating the page's action again closes it.
+                if let Some(shell) = gio::Application::default() {
+                    shell.activate_action(PAGE, None);
+                }
+                if is_gallery() {
+                    return eprintln!("kdeconnect: open the app (gallery: not opened)");
+                }
+                if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
+                    eprintln!("kdeconnect: cannot open the app: {e}");
+                }
+            });
+            head.append(&open);
+        }
+        root.append(&head);
 
-        // The actions, side by side: an icon above a label.
-        let actions = gtk::Box::builder().spacing(6).homogeneous(true).build();
+        // Battery and mobile network, like the System page's card.
+        let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["card"]).build();
+        let (bat, bat_icon, bat_value) = status_line(&card, "Battery");
+        let (net, net_icon, net_value) = status_line(&card, "Mobile Network");
+        root.append(&card);
+
+        // The actions, as tiles like quick settings.
+        let actions = gtk::Box::builder().spacing(8).homogeneous(true).build();
         let mut buttons = Vec::new();
         let phone = self.phone();
-        for (label, icon, plugin, object, iface, method) in ACTIONS {
-            let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
-            content.append(&gtk::Image::builder().icon_name(icon).pixel_size(20).build());
-            content.append(&gtk::Label::builder().label(label).css_classes(["caption"]).build());
-            let button = gtk::Button::builder().child(&content).css_classes(["tile-button"]).build();
+        for a in &ACTIONS {
+            let content = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build();
+            content.append(&gtk::Image::from_icon_name(a.icon));
+            content.append(&gtk::Label::builder().label(a.label).build());
+            let button = gtk::Button::builder().child(&content).tooltip_text(a.tooltip).hexpand(true).build();
             let p = phone.as_ref().map(Rc::downgrade);
+            let (object, iface, method) = (a.object, a.iface, a.method);
             button.connect_clicked(move |_| {
                 if let Some(p) = p.as_ref().and_then(Weak::upgrade) {
                     p.run(object, iface, method);
                 }
             });
-            actions.append(&button);
-            buttons.push((plugin, button.downgrade()));
+            let tile = gtk::Box::builder().css_classes(["tile"]).build();
+            tile.append(&button);
+            actions.append(&tile);
+            buttons.push((a.plugin, button.downgrade()));
         }
         root.append(&actions);
 
-        // Everything else is in the KDE Connect app.
-        if let Some(app) = gio::AppInfo::all().into_iter().find(|a| a.id().as_deref() == Some(APP)) {
-            let open = gtk::Button::builder().label("Open KDE Connect").css_classes(["pill"]).halign(gtk::Align::Center).build();
-            open.connect_clicked(move |_| {
-                if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
-                    eprintln!("kdeconnect: cannot open the app: {e}");
-                }
-                // Activating the page's action again closes it.
-                if let Some(shell) = gio::Application::default() {
-                    shell.activate_action(PAGE, None);
-                }
-            });
-            root.append(&open);
-        }
-
         if let Some(phone) = phone {
-            let (n, bi, bt, si, st) =
-                (name.downgrade(), bat.downgrade(), battery_text.downgrade(), sig.downgrade(), signal_text.downgrade());
-            let sicon = signal_icon_.downgrade();
+            let w = (name.downgrade(), state.downgrade(), card.downgrade(), bat.downgrade(), net.downgrade());
+            let v = (bat_icon.downgrade(), bat_value.downgrade(), net_icon.downgrade(), net_value.downgrade());
             phone.watch(move |s| {
-                let (Some(n), Some(bi), Some(bt), Some(si), Some(st), Some(sicon)) =
-                    (n.upgrade(), bi.upgrade(), bt.upgrade(), si.upgrade(), st.upgrade(), sicon.upgrade())
+                let (Some(name), Some(state), Some(card), Some(bat), Some(net)) =
+                    (w.0.upgrade(), w.1.upgrade(), w.2.upgrade(), w.3.upgrade(), w.4.upgrade())
                 else {
                     return;
                 };
-                n.set_label(if s.id.is_empty() { "No phone" } else { &s.name });
-                bi.set_visible(s.charge >= 0);
-                if let Some(icon) = bi.first_child().and_downcast::<gtk::Image>() {
-                    // Adwaita has one icon per 10 %.
-                    let level = (s.charge.clamp(0, 100) + 5) / 10 * 10;
-                    let charging = if s.charging { "-charging" } else { "" };
-                    icon.set_icon_name(Some(&format!("battery-level-{level}{charging}-symbolic")));
-                }
-                bt.set_label(&battery(s).unwrap_or_default());
-                si.set_visible(s.signal >= 0);
-                sicon.set_icon_name(Some(signal_icon(s.signal)));
-                st.set_label(&s.network);
+                let (Some(bat_icon), Some(bat_value), Some(net_icon), Some(net_value)) =
+                    (v.0.upgrade(), v.1.upgrade(), v.2.upgrade(), v.3.upgrade())
+                else {
+                    return;
+                };
+                let connected = !s.id.is_empty();
+                name.set_label(if connected { &s.name } else { "Phone" });
+                state.set_visible(!connected);
+                card.set_visible(connected && (s.charge >= 0 || s.signal >= 0));
+                bat.set_visible(s.charge >= 0);
+                // Adwaita has one icon per 10 %.
+                let level = (s.charge.clamp(0, 100) + 5) / 10 * 10;
+                let charging = if s.charging { "-charging" } else { "" };
+                bat_icon.set_icon_name(Some(&format!("battery-level-{level}{charging}-symbolic")));
+                bat_value.set_label(&battery(s).unwrap_or_default());
+                net.set_visible(s.signal >= 0);
+                net_icon.set_icon_name(Some(signal_icon(s.signal)));
+                net_value.set_label(&s.network);
                 for (plugin, b) in &buttons {
                     if let Some(b) = b.upgrade() {
-                        b.set_sensitive(s.plugins.iter().any(|p| p == plugin));
+                        b.set_sensitive(connected && s.plugins.iter().any(|p| p == plugin));
                     }
                 }
             });
