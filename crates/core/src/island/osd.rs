@@ -1,4 +1,4 @@
-//! Volume and brightness feedback.
+//! Volume and brightness feedback: a small glass pane under the island.
 
 use gtk::prelude::*;
 
@@ -12,7 +12,11 @@ impl Osd {
     pub fn new() -> Self {
         let icon = gtk::Image::new();
         let bar = gtk::LevelBar::builder().width_request(160).valign(gtk::Align::Center).build();
-        let root = gtk::Box::builder().spacing(12).css_classes(["island-page"]).build();
+        // One color at every level: Adwaita styles the default "high" range (over 75 %) differently.
+        for name in [gtk::LEVEL_BAR_OFFSET_LOW, gtk::LEVEL_BAR_OFFSET_HIGH, gtk::LEVEL_BAR_OFFSET_FULL] {
+            bar.remove_offset_value(Some(name));
+        }
+        let root = gtk::Box::builder().spacing(12).css_classes(["glass", "island-page", "osd-pane"]).build();
         root.append(&icon);
         root.append(&bar);
         Self { root, icon, bar }

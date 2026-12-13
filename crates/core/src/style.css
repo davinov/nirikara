@@ -20,6 +20,7 @@ window.shell {
 /* Attached: square corners on the screen edge, and concave "ears" that curve
    the glass pane into the edge. */
 .ears.attached-top .glass.island,
+.ears.attached-top > .glass.osd-pane,
 .ears.attached-top > .glass.wing {
   border-radius: 0 0 16px 16px;
   /* The inner border would draw a line between the glass pane and its ears. */
@@ -67,6 +68,14 @@ window.shell {
 
 .wing {
   padding: 0 5px;
+}
+
+/* Volume and brightness, under the island; attached, it hangs from it. */
+.osd-pane {
+  margin-top: 6px;
+}
+.ears.attached-top > .osd-pane {
+  margin-top: 0;
 }
 
 .island-page.panel {

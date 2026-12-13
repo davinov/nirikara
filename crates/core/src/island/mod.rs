@@ -1,6 +1,7 @@
 //! The dynamic island: one glass pane per monitor at the top center.
 //! It is a `gtk::Stack` whose size animates between pages, so the glass pane
-//! seems to grow from the clock into an OSD, a popup or a panel.
+//! seems to grow from the clock into a popup or a panel. Volume and brightness
+//! show in a small pane under it (the OSD).
 //! The core pages are below; modules add the others (launcher, calendar…).
 
 mod idle;
@@ -20,7 +21,6 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 pub const IDLE: &str = "idle";
-pub const OSD: &str = "osd";
 pub const POPUP: &str = "popup";
 pub const QUICK_SETTINGS: &str = "quick-settings";
 
@@ -60,8 +60,15 @@ struct ModulePage {
 }
 
 pub struct Island {
-    /// The glass pane content. A layer window holds it, or the gallery.
+    /// The island's glass pane, with the OSD pane under it. A layer window holds
+    /// it, or the gallery.
     pub root: gtk::Widget,
+    /// The glass pane in its ears (see `layer::with_ears`).
+    ears: gtk::Widget,
+    /// Shows the OSD pane under the island.
+    osd_reveal: gtk::Revealer,
+    /// The OSD pane in its ears: attached, it hangs from the island.
+    osd_ears: gtk::Widget,
     /// `None` when the island is embedded (gallery).
     pub surface: Option<Surface>,
     me: Weak<Island>,
@@ -73,6 +80,8 @@ pub struct Island {
     /// Bumped on every page change, so an old auto-collapse timer does nothing.
     generation: Cell<u64>,
     osd: osd::Osd,
+    /// Bumped on every OSD flash, so only the last one hides the pane.
+    osd_flash: Cell<u64>,
     popup: gtk::Box,
     connector: Option<String>,
     /// The parts the modules fill: rebuilt in place when a module starts or stops.
@@ -101,7 +110,15 @@ impl Island {
         let connector = monitor.connector().map(|c| c.to_string());
         let surface = Surface { window: window.clone(), catcher: catcher.clone() };
         let this = Self::build(shell, Some(surface), connector);
-        window.set_child(Some(&this.root));
+        // Like `frame` in `build`: the surface grows one frame after the OSD pane.
+        let fit = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::External)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
+            .child(&this.root)
+            .build();
+        window.set_child(Some(&fit));
         // Attached or floating: the margins move, and CSS animates the corners.
         let mover = layer::margin_mover(&window, &[Edge::Top]);
         let weak = this.me.clone();
@@ -143,7 +160,8 @@ impl Island {
 
     /// Squares the top corners, for an island that touches the top edge.
     pub fn set_attached(&self, attached: bool) {
-        layer::set_attached(&self.root, layer::Side::Top, attached);
+        layer::set_attached(&self.ears, layer::Side::Top, attached);
+        layer::set_attached(&self.osd_ears, layer::Side::Top, attached);
     }
 
     /// An island with no window: put [`Island::root`] in any container.
@@ -171,12 +189,27 @@ impl Island {
             .child(&stack)
             .build();
 
-        let osd = osd::Osd::new();
         let popup = gtk::Box::builder().width_request(380).css_classes(["island-page", "panel"]).build();
-        stack.add_named(&osd.root, Some(OSD));
         stack.add_named(&popup, Some(POPUP));
+        // Volume and brightness show in their own glass pane under the island,
+        // so the island keeps its content (and the pointer its target).
+        let osd = osd::Osd::new();
+        let osd_ears = layer::with_ears(&osd.root, layer::Side::Top);
+        let osd_reveal = gtk::Revealer::builder()
+            .child(&osd_ears)
+            .transition_type(gtk::RevealerTransitionType::SlideDown)
+            .transition_duration(150)
+            .halign(gtk::Align::Center)
+            .build();
+        let ears = layer::with_ears(&frame, layer::Side::Top);
+        let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        root.append(&ears);
+        root.append(&osd_reveal);
         let this = Rc::new_cyclic(|me: &Weak<Island>| Island {
-            root: layer::with_ears(&frame, layer::Side::Top),
+            root: root.upcast(),
+            ears,
+            osd_reveal,
+            osd_ears,
             surface,
             me: me.clone(),
             shell: Rc::downgrade(shell),
@@ -185,6 +218,7 @@ impl Island {
             page: RefCell::new(IDLE.into()),
             generation: Cell::new(0),
             osd,
+            osd_flash: Cell::new(0),
             popup,
             connector,
             quick: RefCell::new(gtk::Stack::new()),
@@ -270,9 +304,12 @@ impl Island {
         }
         self.stack.set_visible_child_name(page);
         // A second, higher opacity while it shows something: easier to read.
-        match page == IDLE {
-            true => self.root.remove_css_class("island-open"),
-            false => self.root.add_css_class("island-open"),
+        // The OSD pane takes the island's opacity.
+        for w in [&self.ears, &self.osd_ears] {
+            match page == IDLE {
+                true => w.remove_css_class("island-open"),
+                false => w.add_css_class("island-open"),
+            }
         }
         self.sync_surface();
         let modal = self.pages.borrow().get(page).is_some_and(|p| p.modal);
@@ -349,14 +386,22 @@ impl Island {
         });
     }
 
-    /// Volume or brightness feedback. Never covers a popup or a panel.
+    /// Volume or brightness feedback, in the pane under the island, for 1.5 s.
+    /// Not while a panel is open: its own slider shows the change.
     pub fn flash_osd(&self, icon: &str, level: f64) {
-        if !(self.is(IDLE) || self.is(OSD)) {
+        if self.interactive(&self.page.borrow()) {
             return;
         }
         self.osd.set(icon, level);
-        self.show(OSD);
-        self.collapse_later(1500);
+        self.osd_reveal.set_reveal_child(true);
+        let flash = self.osd_flash.get() + 1;
+        self.osd_flash.set(flash);
+        let weak = self.me.clone();
+        glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+            if let Some(this) = weak.upgrade().filter(|t| t.osd_flash.get() == flash) {
+                this.osd_reveal.set_reveal_child(false);
+            }
+        });
     }
 
     /// Shows `content` (a notification) for a while.

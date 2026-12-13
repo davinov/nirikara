@@ -51,6 +51,7 @@ impl Stage {
 
         let island = shell.embed_island();
         let mut panes = vec![(island.root.clone(), Side::Top)];
+        let isl = island.clone();
         let ctx = Ctx { shell: shell.clone(), island: Rc::downgrade(&island), connector: None };
         for (side, make) in &reg.wings {
             let glass = make(&ctx);
@@ -70,6 +71,7 @@ impl Stage {
                 set_margins(pane, *side, c.appearance.attached);
                 layer::set_attached(pane, *side, c.appearance.attached);
             }
+            isl.set_attached(c.appearance.attached);
         });
         Rc::new(Stage { shell: shell.clone(), island, overlay, window: RefCell::new(None) })
     }

@@ -7,7 +7,8 @@ The look follows GNOME. The main element is a "dynamic island".
 
 - One glass pane at the top center of each output: the **island**.
   - Idle: clock, plus a few small status icons (battery, network, sound).
-  - It grows on events: volume/brightness OSD, new notification, media.
+  - It grows on events: new notification, media. Volume and brightness show in a
+    small glass pane that slides out under it (the OSD), so the island keeps its content.
   - Click: it expands into the **quick settings** panel.
 - Optional small "wings": workspaces (a vertical glass pane on the left edge), tray (top right).
 - No full-width bar. Windows use the whole screen except the island height.
@@ -65,7 +66,7 @@ Each milestone is usable on its own. We stop and test on niri after each one.
 0. **Skeleton** — cargo project, one layer surface per output, island glass pane with clock,
    CSS, niri layer-rule for blur. Run it next to another shell to compare.
 1. **Status** — battery, network, sound, brightness icons in the island.
-   OSD: the island grows when volume or brightness changes.
+   OSD: a small pane under the island when volume or brightness changes.
 2. **Quick settings** — island expands into a panel: volume and brightness sliders,
    Wi-Fi / Bluetooth / VPN toggles with lists, power profile, dark mode toggle, power menu.
 3. **Notifications** — daemon, popups inside the island, history in quick settings, do-not-disturb.
