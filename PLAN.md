@@ -185,8 +185,9 @@ Work needed in the existing code:
   - Before sleep: a logind delay inhibitor, so the screen is locked before suspend.
   - After idle time: `ext-idle-notify-v1` (niri supports it). A setting for the delay,
     and another one to turn off the screen (`niri msg action power-off-monitors`).
-- Not covered yet: fingerprint and smart cards. The polkit agent's PAM conversation
-  (milestone 15) brings them, and the lock screen will share it.
+- Fingerprint, security keys and smart cards: the lock shows PAM's full conversation
+  (shared with the polkit agent), so they work when PAM has them. PAM runs them one
+  after the other.
 
 ### 12. Keybindings — done
 
@@ -236,8 +237,8 @@ rebuilding the shell, like gedit or GNOME Builder do.
 
 Built with polkit's own `libpolkit-agent-1` for the talk with the helper: since polkit
 126 the helper is started through a systemd socket, not setuid, and the library handles
-both. The PAM conversation is not shared with the lock screen yet: the lock still asks
-for a password only.
+both. The PAM conversation (`core::auth`) is shared with the lock screen, so the lock
+shows PAM's questions and messages too.
 
 When an app asks for admin rights (GNOME Disks, a system network connection,
 `pkexec`), polkit needs an agent in the session to ask for the password. Without

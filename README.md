@@ -24,7 +24,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   frames a second; the shell then uses about 4% of one core in a release build. It also shows, blurred, behind the workspaces in the overview, with the
   `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.
 - **Lock screen**: `niri-gtk-shell-lock`, its own binary. It shows the blurred
-  wallpaper, the clock and a password field, and checks the password with PAM.
+  wallpaper, the clock and a password field, and checks the password with PAM. It
+  shows PAM's own questions and messages, so fingerprint or a security key work when
+  PAM has them.
   It uses niri's session lock, so the screens stay locked even if it crashes.
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
@@ -186,7 +188,7 @@ gapplication action dev.nirigtk.Shell launcher
 ## Not done yet
 
 - Bluetooth: no typed PIN for old devices (use `bluetoothctl`).
-- Lock screen: fingerprint and smart cards, notifications on the lock screen.
+- Lock screen: notifications on the lock screen. PAM runs fingerprint and password one after the other, not side by side.
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
   follow them, unless a `~/.config/gtk-{3,4}.0/gtk.css` forces fixed colors.
 - Custom accent colors: GNOME only has presets, so a custom color needs a `gtk.css` override.

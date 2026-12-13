@@ -59,7 +59,8 @@ pub fn build(agent: &Rc<Agent>) -> niri_shell_core::module::Page {
     let e = entry.clone();
     agent.view.subscribe(move |v| {
         let Some(v) = v else { return };
-        let View { message: m, icon: i, user: u, prompt, info: n, error: r, busy } = v;
+        let View { message: m, icon: i, user: u, conv } = v;
+        let (n, r, busy) = (&conv.info, &conv.error, &conv.busy);
         icon.set_icon_name(Some(if i.is_empty() { "dialog-password-symbolic" } else { i }));
         message.set_label(m);
         user.set_label(&format!("Authenticate as {u}"));
@@ -69,10 +70,10 @@ pub fn build(agent: &Rc<Agent>) -> niri_shell_core::module::Page {
         error.set_visible(!r.is_empty());
         spinner.set_visible(*busy);
         spinner.set_spinning(*busy);
-        e.set_visible(prompt.is_some());
-        ok.set_sensitive(prompt.is_some());
-        if let Some((label, echo)) = prompt {
-            e.set_placeholder_text(Some(label.trim_end_matches(':').trim()));
+        e.set_visible(conv.prompt.is_some());
+        ok.set_sensitive(conv.prompt.is_some());
+        if let Some((_, echo)) = &conv.prompt {
+            e.set_placeholder_text(conv.label());
             e.set_visibility(*echo);
             e.grab_focus();
         }

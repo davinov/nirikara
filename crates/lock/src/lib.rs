@@ -3,6 +3,7 @@
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use niri_shell_core::auth::Conversation;
 use niri_shell_modules::background::Background;
 use std::rc::Rc;
 
@@ -94,27 +95,29 @@ impl View {
         Rc::new(Self { root: root.upcast(), entry, status })
     }
 
-    /// Calls `f` with the typed password when Enter is pressed. The field is
-    /// cleared and disabled until [`View::done`].
-    pub fn connect_submit(self: &Rc<Self>, f: impl Fn(String) + 'static) {
-        let this = self.clone();
+    /// Calls `f` with the typed answer when Enter is pressed. The field is cleared.
+    pub fn connect_submit(&self, f: impl Fn(String) + 'static) {
         self.entry.connect_activate(move |e| {
-            let password = e.text().to_string();
-            if password.is_empty() {
+            let answer = e.text().to_string();
+            if answer.is_empty() {
                 return;
             }
             e.set_text("");
-            e.set_sensitive(false);
-            this.status.set_label("");
-            f(password);
+            f(answer);
         });
     }
 
-    /// The check is over: shows `error` if any, and gives the field back.
-    pub fn done(&self, error: Option<&str>) {
-        self.status.set_label(error.unwrap_or(""));
-        self.entry.set_sensitive(true);
-        self.entry.grab_focus();
+    /// Shows PAM's conversation: its question in the field, its message below.
+    /// shortcut: a question whose answer may show (a user name) is still hidden; no PAM setup asks one at unlock.
+    pub fn set(&self, conv: &Conversation) {
+        let status = if conv.error.is_empty() { &conv.info } else { &conv.error };
+        self.status.set_label(status);
+        let asks = conv.prompt.is_some();
+        self.entry.set_sensitive(asks);
+        self.entry.set_placeholder_text(conv.label().or(Some("Password")));
+        if asks {
+            self.entry.grab_focus();
+        }
     }
 
     /// Blurs the screen into the lock screen. Call it once the view is shown.
@@ -128,10 +131,6 @@ impl View {
     pub fn hide(&self, done: impl FnOnce() + 'static) {
         self.root.remove_css_class("shown");
         glib::timeout_add_local_once(std::time::Duration::from_millis(ANIMATION_MS), done);
-    }
-
-    pub fn hint(&self, text: &str) {
-        self.status.set_label(text);
     }
 }
 

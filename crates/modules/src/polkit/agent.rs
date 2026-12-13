@@ -5,6 +5,7 @@ use super::session::{Event, Session};
 use gtk::gio;
 use gtk::glib::{self, Variant, VariantDict};
 use gtk::prelude::*;
+use niri_shell_core::auth::Conversation;
 use niri_shell_core::{Observable, Shell};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -31,12 +32,7 @@ pub struct View {
     pub icon: String,
     /// Who authenticates, as shown ("David Nowinsky").
     pub user: String,
-    /// PAM's question, and whether the answer may show.
-    pub prompt: Option<(String, bool)>,
-    pub info: String,
-    pub error: String,
-    /// An answer is being checked.
-    pub busy: bool,
+    pub conv: Conversation,
 }
 
 struct Request {
@@ -154,32 +150,21 @@ impl Agent {
             return;
         }
         let Some(mut v) = self.view.get() else { return };
-        match event {
-            Event::Prompt(label, echo) => {
-                v.prompt = Some((label, echo));
-                v.busy = false;
-            }
-            Event::Info(text) => v.info = text,
-            Event::Error(text) => v.error = text,
-            Event::Done(true) => return self.finish(Ok(())),
-            Event::Done(false) => {
-                // Wrong password (or PAM refused): ask again.
-                v.error = "Sorry, that did not work. Please try again.".into();
-                v.prompt = None;
-                v.busy = false;
-                self.view.set(Some(v));
-                return self.start_try();
-            }
+        let done = v.conv.apply(event);
+        if done == Some(true) {
+            return self.finish(Ok(()));
         }
         self.view.set(Some(v));
+        if done == Some(false) {
+            // Wrong password (or PAM refused): ask again.
+            self.start_try();
+        }
     }
 
     /// The user's answer to the prompt.
     pub fn answer(&self, text: &str) {
-        let Some(mut v) = self.view.get().filter(|v| v.prompt.is_some() && !v.busy) else { return };
-        v.busy = true;
-        v.error.clear();
-        v.prompt = None;
+        let Some(mut v) = self.view.get().filter(|v| v.conv.prompt.is_some()) else { return };
+        v.conv.answered();
         self.view.set(Some(v));
         let active = self.active.borrow();
         let Some(a) = active.as_ref() else { return };

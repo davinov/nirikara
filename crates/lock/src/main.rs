@@ -8,6 +8,7 @@ use gtk4_session_lock::Instance;
 use niri_gtk_shell_lock::{View, auth, shots};
 use niri_shell_config::Config;
 use niri_shell_core::Observable;
+use niri_shell_core::auth::Conversation;
 use niri_shell_modules::background::Background;
 use std::cell::RefCell;
 use std::io::Write;
@@ -68,39 +69,18 @@ fn lock(app: &adw::Application, demo: bool, shots: shots::Shots, background: Rc<
     });
     let a = app.clone();
     lock.connect_unlocked(move |_| a.quit());
-    let views: Rc<RefCell<Vec<Rc<View>>>> = Rc::default();
+    // One PAM conversation for every screen: any screen can answer.
+    let unlock = Unlock { views: RefCell::default(), conv: RefCell::default(), current: RefCell::default(), demo };
+    let unlock = Rc::new(unlock);
+    unlock.next_try(&lock);
     let a = app.clone();
     lock.connect_monitor(move |lock, monitor| {
         let shot = monitor.connector().and_then(|name| shots.get(name.as_str()));
         let view = View::new(&background, shot);
-        views.borrow_mut().push(view.clone());
-        if demo {
-            view.hint("Demo mode: the password is \"demo\"");
-        }
-        let (v, l, all) = (view.clone(), lock.clone(), views.clone());
-        view.connect_submit(move |password| {
-            let (v, lock, all) = (v.clone(), l.clone(), all.clone());
-            glib::spawn_future_local(async move {
-                let result = if demo {
-                    if password == "demo" { Ok(()) } else { Err("Wrong password".into()) }
-                } else {
-                    auth::check(password).await
-                };
-                match result {
-                    Ok(()) => {
-                        // Every screen animates; one unlock is enough.
-                        for view in all.borrow().iter() {
-                            view.hide(|| {});
-                        }
-                        v.hide(move || lock.unlock());
-                    }
-                    Err(e) => {
-                        eprintln!("lock: {e}");
-                        v.done(Some("Wrong password"));
-                    }
-                }
-            });
-        });
+        view.set(&unlock.conv.borrow());
+        unlock.views.borrow_mut().push(view.clone());
+        let u = unlock.clone();
+        view.connect_submit(move |answer| u.answer(answer));
         let window = gtk::Window::builder().application(&a).child(&view.root).build();
         lock.assign_window_to_monitor(&window, monitor);
         window.present();
@@ -108,4 +88,57 @@ fn lock(app: &adw::Application, demo: bool, shots: shots::Shots, background: Rc<
         view.show();
     });
     lock.lock();
+}
+
+struct Unlock {
+    views: RefCell<Vec<Rc<View>>>,
+    conv: RefCell<Conversation>,
+    current: RefCell<Option<auth::Try>>,
+    demo: bool,
+}
+
+impl Unlock {
+    /// Starts a PAM try, and shows its messages on every screen until it ends.
+    fn next_try(self: &Rc<Self>, lock: &Instance) {
+        let t = auth::start(self.demo);
+        let events = t.events.clone();
+        self.current.replace(Some(t));
+        let (this, lock) = (self.clone(), lock.clone());
+        glib::spawn_future_local(async move {
+            while let Ok(event) = events.recv().await {
+                let done = this.conv.borrow_mut().apply(event);
+                this.show();
+                match done {
+                    Some(true) => {
+                        // Every screen animates; one unlock is enough.
+                        let views = this.views.borrow();
+                        views.iter().skip(1).for_each(|v| v.hide(|| {}));
+                        match views.first() {
+                            Some(v) => v.hide(move || lock.unlock()),
+                            None => lock.unlock(),
+                        }
+                        return;
+                    }
+                    Some(false) => return this.next_try(&lock),
+                    None => {}
+                }
+            }
+        });
+    }
+
+    fn answer(&self, text: String) {
+        if self.conv.borrow().prompt.is_none() {
+            return;
+        }
+        self.conv.borrow_mut().answered();
+        self.show();
+        if let Some(t) = self.current.borrow().as_ref() {
+            t.answer(text);
+        }
+    }
+
+    fn show(&self) {
+        let conv = self.conv.borrow();
+        self.views.borrow().iter().for_each(|v| v.set(&conv));
+    }
 }

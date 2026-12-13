@@ -6,6 +6,8 @@ use gtk::glib::{self, prelude::*, translate::FromGlibPtrFull};
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::rc::Rc;
 
+pub use niri_shell_core::auth::Event;
+
 #[link(name = "polkit-gobject-1")]
 unsafe extern "C" {
     fn polkit_unix_user_new(uid: c_int) -> *mut c_void;
@@ -17,17 +19,6 @@ unsafe extern "C" {
     fn polkit_agent_session_initiate(session: *mut c_void);
     fn polkit_agent_session_response(session: *mut c_void, response: *const c_char);
     fn polkit_agent_session_cancel(session: *mut c_void);
-}
-
-/// What PAM says during a try.
-pub enum Event {
-    /// A question: its label, and whether the answer may show (a user name) or not (a password).
-    Prompt(String, bool),
-    /// "Place your finger on the reader", "Touch your security key"…
-    Info(String),
-    Error(String),
-    /// The try ended: the user is authorized, or not.
-    Done(bool),
 }
 
 pub struct Session {

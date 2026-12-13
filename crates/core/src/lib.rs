@@ -4,6 +4,7 @@
 //! Everything runs on the GLib main loop, except niri, which reads in its own thread.
 
 pub mod appearance;
+pub mod auth;
 pub mod cmd;
 pub mod dbus;
 pub mod island;
