@@ -90,6 +90,8 @@ Order: the gallery first, because it makes the other three easier to build.
 12. **Keybindings** — edit the shell's shortcuts in the settings app. **Done.**
 13. **Modules** — one folder per feature (service, UI pieces, settings, gallery),
     registered in a `Registry`; `[modules] disabled` turns one off. **Done.**
+14. **Plugins** — modules loaded from files with libpeas, so anyone can add one on their
+    machine, in Rust, C, Python or JavaScript. Not started. See below.
 
 ### 8. Gallery
 
@@ -178,6 +180,32 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
 - The file is written on each change, then `niri validate` checks it. If niri refuses it,
   the old file is restored and the settings app shows the error.
 - Not planned: editing all of niri's binds (focus, move, workspaces). They stay in `config.kdl`.
+
+### 14. Plugins (libpeas)
+
+Today every module is compiled into the shell. Plugins let a user add one without
+rebuilding the shell, like gedit or GNOME Builder do.
+
+- **libpeas** loads them: a `.plugin` file describes each one, from the system folder
+  or `~/.local/share/niri-gtk-shell/plugins/`. Native plugins are shared libraries:
+  a Rust crate built as a `cdylib`, or C. Python and JavaScript use libpeas's loaders.
+- **The plugin API** is a set of GObject interfaces, one per extension point: status
+  icon, quick-settings tile, slider, island page, settings group, gallery story. They
+  match today's `Registry` slots, so built-in modules and plugins look the same.
+- The interfaces live in a small C library (`libniri-gtk-shell`), only for their
+  definitions. Its header gives the GIR for Python and JavaScript. The shell, in Rust,
+  hosts them. Plugins and the shell talk only through these C interfaces, so a Rust
+  plugin does not need the shell's compiler or crate versions, only the same API version.
+- Settings: a Plugins list in the settings app, next to the modules, to turn each on or off.
+- Cost: none for Rust or C plugins (an indirect call). The first Python or JavaScript
+  plugin starts its interpreter (about 20–40 MB, a fraction of a second at start).
+- Risk: a plugin runs inside the shell. If it blocks, the island freezes; if it
+  crashes, the shell restarts (systemd). Process-isolated "script modules" (a program
+  that talks to the shell over D-Bus) stay possible later, as one plugin among others.
+- To check first: whether maintained Rust bindings for libpeas 2 exist, else call its
+  C API directly; how a plugin's API version is checked when the shell updates.
+- Rejected: loading Rust `.so` files directly. Rust has no stable binary interface, so
+  every shell update would break every plugin.
 
 ## Open questions
 
