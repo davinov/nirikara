@@ -23,6 +23,8 @@ scale=$(niri msg -j focused-output 2>/dev/null | grep -o '"scale":[0-9.]*' | cut
 cat "$root/contrib/niri.kdl" > "$dir/config.kdl"
 cat >> "$dir/config.kdl" <<KDL
 hotkey-overlay { skip-at-startup; }
+// Explicit: in the host, Super belongs to the real session.
+input { mod-key-nested "Alt"; }
 output "winit" { scale ${scale:-1}; }
 prefer-no-csd
 // GTK_A11Y=none: there is no accessibility bus in the private D-Bus session.
