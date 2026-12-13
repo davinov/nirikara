@@ -26,6 +26,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
   later. Both delays are in Settings > Shell > Screen Lock.
+- **Bluetooth**: the quick settings page lists paired devices (click to connect or
+  disconnect). While it is open, it scans: click a new device to pair, trust and
+  connect it. A phone asks to check a code, a keyboard to type one.
 - **Clipboard history**: the last 50 copies, text and images, in an island page
   (Mod+V in `contrib/niri.kdl`). Type to filter, Enter or click to copy one back.
   It needs `wl-clipboard`; without it, the page says so. The history stays in memory only, and copies that password
@@ -178,7 +181,7 @@ gapplication action dev.nirigtk.Shell launcher
 
 ## Not done yet
 
-- Bluetooth pairing (pair with `bluetoothctl` or Blueman; connecting paired devices works).
+- Bluetooth: no "forget device", and no typed PIN for old devices (use `bluetoothctl`).
 - Lock screen: fingerprint and smart cards, notifications on the lock screen.
 - Dark style and accent: they set the GNOME `color-scheme` and `accent-color`. Apps
   follow them, unless a `gtk.css` forces fixed colors (see "Switching with noctalia").

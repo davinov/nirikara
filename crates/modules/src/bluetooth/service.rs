@@ -1,13 +1,10 @@
-//! Bluetooth through BlueZ. Shows paired devices only.
-
-// shortcut: no pairing (it needs a BlueZ agent for PIN prompts). Pair once with
-// bluetoothctl or blueman; add an agent here if pairing from the shell is wanted.
+//! Bluetooth through BlueZ: paired devices, discovery and pairing.
 
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use niri_shell_core::{Observable, dbus};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -16,6 +13,23 @@ pub struct Device {
     pub name: String,
     pub icon: String,
     pub connected: bool,
+    pub paired: bool,
+}
+
+/// What the device asks during pairing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Prompt {
+    /// Check that the device shows the same code.
+    Confirm(String),
+    /// Type this code on the device (keyboards).
+    Type(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pairing {
+    pub path: String,
+    pub prompt: Option<Prompt>,
+    pub failed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -23,12 +37,19 @@ pub struct BluetoothState {
     /// An adapter exists.
     pub available: bool,
     pub powered: bool,
+    pub discovering: bool,
+    /// Paired devices, then the named devices found by discovery.
     pub devices: Vec<Device>,
 }
 
 pub struct Bluetooth {
     pub state: Rc<Observable<BluetoothState>>,
+    pub pairing: Rc<Observable<Option<Pairing>>>,
     manager: RefCell<Option<gio::DBusObjectManagerClient>>,
+    /// The agent's pending `RequestConfirmation`, answered by the user.
+    question: RefCell<Option<gio::DBusMethodInvocation>>,
+    /// Bluetooth pages showing: discovery runs while one is open.
+    scanners: Cell<u32>,
 }
 
 fn proxy_of(obj: &gio::DBusObject, iface: &str) -> Option<gio::DBusProxy> {
@@ -41,9 +62,12 @@ fn read(manager: &gio::DBusObjectManagerClient) -> BluetoothState {
         if let Some(adapter) = proxy_of(&obj, "org.bluez.Adapter1") {
             state.available = true;
             state.powered |= dbus::prop(&adapter, "Powered").unwrap_or(false);
+            state.discovering |= dbus::prop(&adapter, "Discovering").unwrap_or(false);
         }
         if let Some(dev) = proxy_of(&obj, "org.bluez.Device1") {
-            if !dbus::prop::<bool>(&dev, "Paired").unwrap_or(false) {
+            let paired = dbus::prop::<bool>(&dev, "Paired").unwrap_or(false);
+            // Unnamed devices found by discovery are mostly beacons: skip them.
+            if !paired && dbus::prop::<String>(&dev, "Name").is_none() {
                 continue;
             }
             state.devices.push(Device {
@@ -52,16 +76,23 @@ fn read(manager: &gio::DBusObjectManagerClient) -> BluetoothState {
                 icon: dbus::prop::<String>(&dev, "Icon")
                     .map_or("bluetooth-symbolic".into(), |i| format!("{i}-symbolic")),
                 connected: dbus::prop(&dev, "Connected").unwrap_or(false),
+                paired,
             });
         }
     }
-    state.devices.sort_by(|a, b| b.connected.cmp(&a.connected).then(a.name.cmp(&b.name)));
+    state.devices.sort_by(|a, b| b.paired.cmp(&a.paired).then(b.connected.cmp(&a.connected)).then(a.name.cmp(&b.name)));
     state
 }
 
 impl Bluetooth {
     pub fn new() -> Rc<Self> {
-        let this = Rc::new(Self { state: Observable::new(BluetoothState::default()), manager: RefCell::new(None) });
+        let this = Rc::new(Self {
+            state: Observable::new(BluetoothState::default()),
+            pairing: Observable::new(None),
+            manager: RefCell::new(None),
+            question: RefCell::new(None),
+            scanners: Cell::new(0),
+        });
         if niri_shell_core::is_fake() {
             return this;
         }
@@ -90,6 +121,9 @@ impl Bluetooth {
                 refresh(&args[0].get().unwrap());
                 None
             });
+            if let Err(e) = super::agent::register(&manager.connection(), Rc::downgrade(&this)).await {
+                eprintln!("bluetooth: agent: {e}");
+            }
             this.manager.replace(Some(manager));
         });
         this
@@ -99,25 +133,127 @@ impl Bluetooth {
         self.manager.borrow().as_ref().and_then(|m| DBusObjectManagerExt::interface(m, path, iface))?.downcast().ok()
     }
 
+    fn adapters(&self) -> Vec<gio::DBusProxy> {
+        let Some(m) = self.manager.borrow().clone() else { return Vec::new() };
+        m.objects().iter().filter_map(|o| proxy_of(o, "org.bluez.Adapter1")).collect()
+    }
+
+    /// A Bluetooth page opens (`true`) or closes. Discovery runs while one is open.
+    pub fn scan(&self, open: bool) {
+        let n = self.scanners.get();
+        let n = if open { n + 1 } else { n.saturating_sub(1) };
+        self.scanners.set(n);
+        self.discover(n > 0);
+    }
+
+    fn discover(&self, on: bool) {
+        if niri_shell_core::is_fake() {
+            let mut s = self.state.get();
+            s.discovering = on && s.powered;
+            return self.state.update(s);
+        }
+        for adapter in self.adapters() {
+            let on = on && dbus::prop(&adapter, "Powered").unwrap_or(false);
+            if on == dbus::prop::<bool>(&adapter, "Discovering").unwrap_or(false) {
+                continue;
+            }
+            glib::spawn_future_local(async move {
+                dbus::call(&adapter, if on { "StartDiscovery" } else { "StopDiscovery" }, None).await;
+            });
+        }
+    }
+
+    /// Pairs, trusts and connects a device found by discovery.
+    pub fn pair(self: &Rc<Self>, device_path: &str) {
+        self.pairing.set(Some(Pairing { path: device_path.into(), prompt: None, failed: false }));
+        if niri_shell_core::is_fake() {
+            return super::fake_pair(self, device_path);
+        }
+        let Some(dev) = self.proxy(device_path, "org.bluez.Device1") else { return };
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            // The user may take a while to compare codes: wait up to a minute.
+            let paired = dev.call_future("Pair", None, gio::DBusCallFlags::NONE, 60_000).await;
+            if let Some(call) = this.question.take() {
+                super::agent::cancel(call);
+            }
+            if let Err(e) = paired {
+                eprintln!("bluetooth: pair: {e}");
+                return this.pairing.set(this.pairing.get().map(|p| Pairing { prompt: None, failed: true, ..p }));
+            }
+            this.pairing.set(None);
+            if let Err(e) = dbus::set_prop(&dev, "Trusted", true.to_variant()).await {
+                eprintln!("bluetooth: trust: {e}");
+            }
+            dbus::call(&dev, "Connect", None).await;
+        });
+    }
+
+    /// Stops the pairing in progress.
+    pub fn cancel_pairing(&self) {
+        let Some(p) = self.pairing.get() else { return };
+        self.answer(false);
+        self.pairing.set(None);
+        if let Some(dev) = self.proxy(&p.path, "org.bluez.Device1") {
+            glib::spawn_future_local(async move { dbus::call(&dev, "CancelPairing", None).await });
+        }
+    }
+
+    /// Shows a code from the agent; nothing to answer.
+    pub(super) fn show_prompt(&self, prompt: Prompt) {
+        self.pairing.set(self.pairing.get().map(|p| Pairing { prompt: Some(prompt), ..p }));
+    }
+
+    /// Shows a code and waits for the user's answer.
+    pub(super) fn ask(&self, prompt: Prompt, call: gio::DBusMethodInvocation) {
+        if let Some(old) = self.question.replace(Some(call)) {
+            super::agent::cancel(old);
+        }
+        self.show_prompt(prompt);
+    }
+
+    /// The user confirms the code, or not.
+    pub fn answer(&self, yes: bool) {
+        if let Some(call) = self.question.take() {
+            if yes {
+                call.return_value(None);
+            } else {
+                super::agent::cancel(call);
+            }
+        }
+        if !yes {
+            return;
+        }
+        self.pairing.set(self.pairing.get().map(|p| Pairing { prompt: None, ..p }));
+        if niri_shell_core::is_fake()
+            && let Some(p) = self.pairing.get()
+        {
+            super::fake_paired(self, &p.path);
+        }
+    }
+
     pub fn set_powered(&self, on: bool) {
         if niri_shell_core::is_fake() {
             let mut s = self.state.get();
             s.powered = on;
+            s.discovering = on && self.scanners.get() > 0;
             if !on {
                 // Like BlueZ: powering off drops every connection.
                 s.devices.iter_mut().for_each(|d| d.connected = false);
             }
             return self.state.update(s);
         }
-        let Some(m) = self.manager.borrow().clone() else { return };
-        for obj in m.objects() {
-            if let Some(adapter) = proxy_of(&obj, "org.bluez.Adapter1") {
-                glib::spawn_future_local(async move {
-                    if let Err(e) = dbus::set_prop(&adapter, "Powered", on.to_variant()).await {
-                        eprintln!("bluetooth: {e}");
-                    }
-                });
-            }
+        let scanning = self.scanners.get() > 0;
+        for adapter in self.adapters() {
+            glib::spawn_future_local(async move {
+                if let Err(e) = dbus::set_prop(&adapter, "Powered", on.to_variant()).await {
+                    return eprintln!("bluetooth: {e}");
+                }
+                // A page is open: scan now that the adapter is on.
+                if on && scanning {
+                    dbus::call(&adapter, "StartDiscovery", None).await;
+                }
+            });
         }
     }
 

@@ -1,5 +1,6 @@
 //! Bluetooth, through BlueZ: status icon, tile and the devices page.
 
+mod agent;
 mod page;
 mod service;
 
@@ -51,20 +52,41 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
 }
 
 fn sample() -> BluetoothState {
-    let dev = |path: &str, name: &str, icon: &str, connected| Device {
+    let dev = |path: &str, name: &str, icon: &str, connected, paired| Device {
         path: path.into(),
         name: name.into(),
         icon: icon.into(),
         connected,
+        paired,
     };
     BluetoothState {
         available: true,
         powered: true,
+        discovering: false,
         devices: vec![
-            dev("/hci0/dev_1", "Headphones", "audio-headphones", true),
-            dev("/hci0/dev_2", "Keyboard", "input-keyboard", false),
+            dev("/hci0/dev_1", "Headphones", "audio-headphones", true, true),
+            dev("/hci0/dev_2", "Keyboard", "input-keyboard", false, true),
+            // Found by discovery. The phone asks to confirm a code, the mouse does not.
+            dev("/hci0/dev_3", "Pixel Phone", "phone", false, false),
+            dev("/hci0/dev_4", "Travel Mouse", "input-mouse", false, false),
         ],
     }
+}
+
+/// Gallery: pairing without BlueZ. A phone asks to confirm a code first.
+fn fake_pair(bt: &Rc<Bluetooth>, path: &str) {
+    if bt.state.get().devices.iter().any(|d| d.path == path && d.icon == "phone") {
+        return bt.show_prompt(Prompt::Confirm("482913".into()));
+    }
+    let (b, path) = (bt.clone(), path.to_string());
+    gtk::glib::timeout_add_seconds_local_once(1, move || fake_paired(&b, &path));
+}
+
+fn fake_paired(bt: &Bluetooth, path: &str) {
+    let mut s = bt.state.get();
+    s.devices.iter_mut().filter(|d| d.path == path).for_each(|d| (d.paired, d.connected) = (true, true));
+    bt.state.update(s);
+    bt.pairing.set(None);
 }
 
 /// Gallery: a Bluetooth section.
@@ -85,8 +107,11 @@ fn gallery(bt: &Rc<Bluetooth>, reg: &mut Registry) {
         // Keep what the Bluetooth page changed for the other devices.
         let now = st.get();
         for d in &mut b.devices {
-            d.connected = now.devices.iter().find(|o| o.path == d.path).is_some_and(|o| o.connected);
+            if let Some(o) = now.devices.iter().find(|o| o.path == d.path) {
+                (d.connected, d.paired) = (o.connected, o.paired);
+            }
         }
+        b.discovering = now.discovering && b.powered;
         b.devices[0].connected = h.is_active();
         st.update(b);
     });
