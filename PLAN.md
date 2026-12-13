@@ -43,6 +43,8 @@ The look follows GNOME. The main element is a "dynamic island".
 | Notifications | We own `org.freedesktop.Notifications` (GIO D-Bus server) |
 | Media | MPRIS players (D-Bus) |
 | Clipboard | `wl-paste --watch` and `wl-copy` (wl-clipboard) |
+| Screenshots | niri's `screenshot` action (its own UI) |
+| Screen and sound recording | ScreenCast portal, then `gst-launch-1.0` (`pipewiresrc`, `pulsesrc`, openh264, Opus) |
 | Tray | StatusNotifierItem watcher + host (`system-tray` crate, used by ironbar) |
 | Apps for launcher | `gio::AppInfo::all()` + simple fuzzy match |
 
@@ -98,13 +100,13 @@ Order: the gallery first, because it makes the other three easier to build.
     machine, in Rust, C, Python or JavaScript. In progress. See below.
 15. **Polkit agent** — the password prompt when an app asks for admin rights, in the
     island. **Done.** See below.
-16. **Screen and sound capture** (a module, not a plugin: everyone needs it, and it needs
-    nothing else installed) — screenshots through niri's own screenshot actions; screen
-    recording through the ScreenCast portal and GStreamer (`pipewiresrc`, already
-    installed with PipeWire); sound recording through PipeWire. A camera button in the quick
-    settings header opens a capture page; a red badge in the island while recording. **Done.** `gst-launch-1.0` runs the
-    recording (no GStreamer bindings); SIGINT stops it, so the file is finished cleanly,
-    also when the shell dies. Not tested: the portal's picker (it needs a click).
+16. **Screen and sound capture** — a module, not a plugin: everyone needs it, and it
+    needs nothing else installed. **Done.** A camera button in the quick settings header
+    opens a capture page. Screenshot opens niri's own screenshot UI. Record Screen asks the
+    ScreenCast portal for a screen or a window. Record Sound records the microphone. While
+    recording, a red timer shows in the island. `gst-launch-1.0` records (no GStreamer
+    bindings); SIGINT stops it, so the file always ends cleanly, even when the shell dies.
+    Not tested: the portal's picker (it needs a click).
 
 ### Done since (not planned as milestones)
 
