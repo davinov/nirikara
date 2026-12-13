@@ -2,6 +2,8 @@
 //! Two layer windows per screen (the desktop, and a blurred copy for
 //! niri's overview), and a Background tab in the settings app.
 
+mod generative;
+mod generative_prefs;
 mod layer;
 mod prefs;
 

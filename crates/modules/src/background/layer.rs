@@ -1,13 +1,22 @@
 //! The wallpaper: an image and a color from the `[background]` config,
 //! drawn on niri's background layer.
 
+use super::generative::{self, HEIGHT, Params, WIDTH};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use niri_shell_config::{Config, Fit};
+use niri_shell_config::{Config, Fit, Mode};
 use niri_shell_core::Observable;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The generative background redraws this often. It moves slowly, so 5 frames a
+/// second look smooth and cost little.
+const FRAME: Duration = Duration::from_millis(200);
+/// Speed 1.0 in the config: one blob crosses the screen in a few minutes.
+const TIME_SCALE: f64 = 0.35;
 
 const NAMESPACE: &str = "niri-gtk-shell-background";
 /// Matched by the niri `layer-rule` that puts it behind the workspaces in the overview.
@@ -26,6 +35,13 @@ pub struct Background {
     css: gtk::CssProvider,
     /// The last image asked for, and its texture (`None` if it failed to load).
     loaded: RefCell<Option<(String, Option<gdk::Texture>)>>,
+    /// Generative mode: what to draw, and the speed. `None` in image mode.
+    generative: RefCell<Option<(Arc<Params>, f64)>>,
+    timer: RefCell<Option<glib::SourceId>>,
+    /// A frame is being drawn on a worker thread.
+    drawing: Cell<bool>,
+    /// A draw was asked for meanwhile, so the latest settings show even when still.
+    again: Cell<bool>,
 }
 
 impl Background {
@@ -40,6 +56,10 @@ impl Background {
             look: Observable::new(Look { texture: None, fit: gtk::ContentFit::Cover }),
             css,
             loaded: RefCell::new(None),
+            generative: RefCell::new(None),
+            timer: RefCell::new(None),
+            drawing: Cell::new(false),
+            again: Cell::new(false),
         });
         let (weak, c) = (Rc::downgrade(&this), config.clone());
         config.subscribe(move |_| {
@@ -62,6 +82,14 @@ impl Background {
             Fit::Stretch => gtk::ContentFit::Fill,
             Fit::Center => gtk::ContentFit::ScaleDown,
         };
+        if bg.mode == Mode::Generative {
+            let g = &bg.generative;
+            self.generative.replace(Some((Arc::new(Params::new(&g.colors, g.swirl)), g.speed.clamp(0.0, 10.0))));
+            self.animate(g.speed > 0.0);
+            return;
+        }
+        self.generative.replace(None);
+        self.animate(false);
         if bg.image.is_empty() {
             self.look.update(Look { texture: None, fit });
             return;
@@ -87,6 +115,57 @@ impl Background {
             this.loaded.replace(Some((bg.image, texture)));
             // Shows it, unless the config moved on in the meantime: then this loads the new image.
             this.reload(&config);
+        });
+    }
+
+    /// Draws a frame now, and every `FRAME` while `moving`.
+    fn animate(self: &Rc<Self>, moving: bool) {
+        if let Some(id) = self.timer.take() {
+            id.remove();
+        }
+        self.draw();
+        if moving {
+            let weak = Rc::downgrade(self);
+            let id = glib::timeout_add_local(FRAME, move || match weak.upgrade() {
+                Some(this) => {
+                    this.draw();
+                    glib::ControlFlow::Continue
+                }
+                None => glib::ControlFlow::Break,
+            });
+            self.timer.replace(Some(id));
+        }
+    }
+
+    /// One generative frame, drawn off the main thread. Skipped while the last one is still drawing.
+    fn draw(self: &Rc<Self>) {
+        let Some((params, speed)) = self.generative.borrow().clone() else { return };
+        if self.drawing.replace(true) {
+            self.again.set(true);
+            return;
+        }
+        // Wall-clock time: the lock screen and the desktop show the same frame.
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        // shortcut: the pattern jumps once a day at the wrap; a seamless loop would need periodic motion.
+        let t = (now.as_secs_f64() % 86_400.0) * speed * TIME_SCALE;
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let pixels = gio::spawn_blocking(move || generative::render(&params, t)).await;
+            this.drawing.set(false);
+            if this.again.replace(false) {
+                this.draw();
+            }
+            // A late frame after a switch to image mode is dropped.
+            let (Ok(pixels), true) = (pixels, this.generative.borrow().is_some()) else { return };
+            let bytes: Vec<u8> = pixels.iter().flat_map(|v| v.to_ne_bytes()).collect();
+            let texture = gdk::MemoryTexture::new(
+                WIDTH as i32,
+                HEIGHT as i32,
+                gdk::MemoryFormat::R32g32b32Float,
+                &glib::Bytes::from_owned(bytes),
+                WIDTH * 12,
+            );
+            this.look.update(Look { texture: Some(texture.upcast()), fit: gtk::ContentFit::Cover });
         });
     }
 

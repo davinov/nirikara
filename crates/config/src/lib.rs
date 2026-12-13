@@ -45,11 +45,43 @@ pub struct Appearance {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Background {
+    pub mode: Mode,
     /// Image file. Empty: the color only.
     pub image: String,
     pub fit: Fit,
     /// Shown around and behind the image, as `#rrggbb`.
     pub color: String,
+    pub generative: Generative,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// The image and the color.
+    #[default]
+    Image,
+    /// Soft moving colors, drawn by the shell.
+    Generative,
+}
+
+/// A soft gradient with a fold, like GNOME's "amber" wallpaper, slowly moving.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Generative {
+    /// 2 to 6 colors, as `#rrggbb`.
+    pub colors: Vec<String>,
+    /// 1.0 is a slow drift; 0.0 stands still.
+    pub speed: f64,
+    /// Strength of the waves and the fold, 0.0 (flat) to 2.0.
+    pub swirl: f64,
+}
+
+impl Default for Generative {
+    fn default() -> Self {
+        // GNOME's amber: yellow, orange, red, pink, blue.
+        let colors = ["#f8c825", "#f77f0c", "#e3242b", "#c051c8", "#3d82e0"];
+        Self { colors: colors.map(String::from).to_vec(), speed: 1.0, swirl: 1.0 }
+    }
 }
 
 /// How the image fills the screen.
@@ -108,7 +140,13 @@ impl Default for Appearance {
 
 impl Default for Background {
     fn default() -> Self {
-        Self { image: String::new(), fit: Fit::Zoom, color: "#241f31".into() }
+        Self {
+            mode: Mode::Image,
+            image: String::new(),
+            fit: Fit::Zoom,
+            color: "#241f31".into(),
+            generative: Generative::default(),
+        }
     }
 }
 
@@ -175,7 +213,13 @@ mod tests {
     fn roundtrip() {
         let mut c = Config::default();
         c.appearance.opacity = 0.3;
-        c.background = Background { image: "/tmp/a.jxl".into(), fit: Fit::Center, color: "#ff7800".into() };
+        c.background = Background {
+            mode: Mode::Generative,
+            image: "/tmp/a.jxl".into(),
+            fit: Fit::Center,
+            color: "#ff7800".into(),
+            generative: Generative { colors: vec!["#000000".into(), "#ffffff".into()], speed: 0.5, swirl: 1.5 },
+        };
         let text = toml::to_string_pretty(&c).unwrap();
         assert_eq!(Config::parse(&text).unwrap(), c);
     }

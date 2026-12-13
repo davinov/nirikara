@@ -1,8 +1,8 @@
-//! Background tab: the wallpaper image, how it fits, and the color behind it.
+//! Background tab: generative or image mode; the image, how it fits, and the color behind it.
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use niri_shell_config::{Config, Fit};
+use niri_shell_config::{Config, Fit, Mode};
 use niri_shell_core::prefs::{Edit, group, set};
 use std::rc::Rc;
 
@@ -95,16 +95,34 @@ pub fn page(c: &Config, e: &Edit) -> adw::PreferencesPage {
     let on_color = set(e, |c, hex: String| c.background.color = hex);
     button.connect_rgba_notify(move |b| on_color(hex(&b.rgba())));
 
-    page.add(&group(
-        "Background",
-        Some("Drawn behind the windows and in the overview"),
-        &[image.upcast_ref(), fit.upcast_ref(), color.upcast_ref()],
-    ));
+    let modes = [(Mode::Image, "Image"), (Mode::Generative, "Generative")];
+    let mode = adw::ComboRow::builder()
+        .title("Kind")
+        .model(&gtk::StringList::new(&modes.map(|(_, n)| n)))
+        .selected(modes.iter().position(|(m, _)| *m == bg.mode).unwrap_or(0) as u32)
+        .build();
+    page.add(&group("Background", Some("Drawn behind the windows and in the overview"), &[mode.upcast_ref()]));
+    let images = group("Image", None, &[image.upcast_ref(), fit.upcast_ref(), color.upcast_ref()]);
+    let generated = super::generative_prefs::group(&bg.generative, e);
+    page.add(&images);
+    page.add(&generated);
+    // Only the chosen kind's settings show.
+    let show = move |m: Mode| {
+        images.set_visible(m == Mode::Image);
+        generated.set_visible(m == Mode::Generative);
+    };
+    show(bg.mode);
+    let on_mode = set(e, |c, m: Mode| c.background.mode = m);
+    mode.connect_selected_notify(move |r| {
+        let m = modes[r.selected() as usize].0;
+        show(m);
+        on_mode(m);
+    });
     page
 }
 
 /// `#rrggbb`, the form the config stores.
-fn hex(c: &gdk::RGBA) -> String {
+pub(super) fn hex(c: &gdk::RGBA) -> String {
     let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!("#{:02x}{:02x}{:02x}", b(c.red()), b(c.green()), b(c.blue()))
 }
