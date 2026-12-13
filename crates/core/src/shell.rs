@@ -425,15 +425,23 @@ impl Shell {
     }
 
     pub fn open_settings(&self) {
+        self.open_settings_at(None);
+    }
+
+    /// Opens the settings app, on a module's page if given.
+    pub fn open_settings_at(&self, module: Option<&str>) {
         if crate::is_fake() {
             return eprintln!("fake mode: settings app not opened");
         }
         // Prefer the settings binary built next to this one.
         let sibling = std::env::current_exe().ok().map(|p| p.with_file_name("niri-gtk-shell-settings"));
-        let cmd = match sibling.filter(|p| p.exists()) {
+        let mut cmd = match sibling.filter(|p| p.exists()) {
             Some(p) => glib::shell_quote(p).to_string_lossy().to_string(),
             None => "niri-gtk-shell-settings".to_string(),
         };
+        if let Some(m) = module {
+            cmd += &format!(" --module {}", glib::shell_quote(m).to_string_lossy());
+        }
         if let Err(e) = glib::spawn_command_line_async(&cmd) {
             eprintln!("settings: {e}");
         }

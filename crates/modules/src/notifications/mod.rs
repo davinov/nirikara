@@ -11,12 +11,12 @@ pub use service::*;
 
 use adw::prelude::*;
 use niri_shell_core::module::Page;
-use niri_shell_core::prefs::{group, spin_row, switch_row};
+use niri_shell_core::prefs::{spin_row, switch_row};
 use niri_shell_core::widgets::tile::Tile;
 use niri_shell_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "notifications", title: "Notifications", start, prefs };
+pub const MODULE: Module = Module { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic", start, prefs };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let svc = Notifications::new();
@@ -82,7 +82,6 @@ fn prefs(p: &mut niri_shell_core::prefs::Prefs) {
         p.set(|c, v: f64| c.notifications.timeout_secs = v as u32),
     );
     let dnd = switch_row("Do Not Disturb", c.do_not_disturb, p.set(|c, on: bool| c.notifications.do_not_disturb = on));
-    let page = adw::PreferencesPage::new();
-    page.add(&group("Notifications", None, &[timeout.upcast_ref(), dnd.upcast_ref()]));
-    p.page("notifications", "Notifications", "preferences-system-notifications-symbolic", page);
+    p.row("shell", "Popups", &timeout);
+    p.row("shell", "Popups", &dnd);
 }

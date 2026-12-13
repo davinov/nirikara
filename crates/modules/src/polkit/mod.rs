@@ -11,7 +11,7 @@ use agent::{Agent, PAGE};
 use niri_shell_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "polkit", title: "Authentication Agent", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "polkit", title: "Authentication Agent", icon: "dialog-password-symbolic", start, prefs: |_| {} };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("polkit/style.css"));

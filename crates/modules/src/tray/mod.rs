@@ -12,7 +12,7 @@ use niri_shell_core::layer::Side;
 use niri_shell_core::{Module, Registry, Shell, wings};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "tray", title: "System Tray", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "tray", title: "System Tray", icon: "view-more-horizontal-symbolic", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let tray = Tray::new();

@@ -11,7 +11,7 @@ use niri_shell_core::{Ctx, Module, Registry, Shell, css, widgets};
 use service::{Capture, Kind, Status};
 use std::rc::{Rc, Weak};
 
-pub const MODULE: Module = Module { id: "capture", title: "Screen Capture", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "capture", title: "Screen Capture", icon: "camera-photo-symbolic", start, prefs: |_| {} };
 
 const PAGE: &str = "capture";
 

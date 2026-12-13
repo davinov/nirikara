@@ -12,7 +12,7 @@ use niri_shell_core::widgets::tile::Tile;
 use niri_shell_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "bluetooth", title: "Bluetooth", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "bluetooth", title: "Bluetooth", icon: "bluetooth-active-symbolic", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let bt = Bluetooth::new();

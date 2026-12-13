@@ -15,7 +15,7 @@ use niri_shell_core::{Module, Registry, Shell};
 use std::cell::Cell;
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "sound", title: "Sound", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "sound", title: "Sound", icon: "audio-volume-high-symbolic", start, prefs: |_| {} };
 
 pub fn icon(s: Option<AudioState>) -> &'static str {
     match s {

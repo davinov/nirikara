@@ -16,7 +16,7 @@ use niri_shell_core::prefs::Prefs;
 use niri_shell_core::{Module, Observable, Registry, Shell};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "background", title: "Background", start, prefs };
+pub const MODULE: Module = Module { id: "background", title: "Background", icon: "preferences-desktop-wallpaper-symbolic", start, prefs };
 
 /// A GNOME wallpaper for the gallery, when one is installed.
 const GALLERY_WALLPAPER: &str = "/usr/share/backgrounds/gnome/adwaita-l.jxl";

@@ -9,7 +9,7 @@ use niri_shell_core::niri::NiriState;
 use niri_shell_core::{Module, Registry, Shell, css, widgets, wings};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", icon: "view-paged-symbolic", start, prefs: |_| {} };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("workspaces/style.css"));

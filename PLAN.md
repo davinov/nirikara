@@ -113,6 +113,11 @@ Order: the gallery first, because it makes the other three easier to build.
 - **Media controls**: MPRIS players. While one plays or is paused, the idle island shows
   its cover and three bars that follow the bass, mids and highs. A click opens the media
   page: cover, title, progress, previous / play / next, and arrows for several players.
+- **Settings sidebar**, like GNOME Settings: one sidebar with a search entry, the main
+  pages (Appearance, Background, Keyboard, About), then each module under "Modules" and
+  each plugin under "Plugins". A module's page has its switch, then its own options.
+  A narrow window shows one side at a time. `--module <id>` opens one (the Monitor
+  page's Alert Settings button).
 - **Sound glow** (module): a soft light from the bottom of each screen while sound plays,
   drawn by a shader on the Bottom layer, a quarter of the screen high at half
   resolution. It hides after 1.5 s of silence.
@@ -160,7 +165,7 @@ Work needed in the existing code:
   puts the other behind the workspaces in the overview (`niri-gtk-shell-backdrop`).
   The shell blurs that copy itself (CSS `filter: blur`): niri cannot, nothing is behind it.
 - Images load off the main thread. GTK loads the GNOME `.jxl` wallpapers through glycin.
-- Settings app: a Background tab. The gallery stage uses the same background.
+- Settings app: a Background page. The gallery stage uses the same background.
 - Another shell may draw its own wallpaper: run one shell at a time.
 - A generative mode: soft drifting colors with a fold, drawn by a shader on the GPU,
   with presets (Amber, Night, Indigo) and a dark palette for each. Done.
@@ -209,7 +214,8 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
   niri watches its config files and reloads them, so a change applies at once.
   (Tested: niri 26.04 accepts `include`, and binds from both files merge.)
 - New "Keyboard" tab in the settings app, like GNOME's "Keyboard Shortcuts":
-  one row per shell action (launcher, quick settings, calendar, power menu, clipboard, lock).
+  one row per shell action (launcher, clipboard, quick settings, calendar, screen capture,
+  power menu, lock).
   Click a row, press the new keys, done. A button clears a shortcut.
 - Binds call `gapplication action dev.nirigtk.Shell <action>` (about 10 ms).
 - Conflicts: the settings app shows a warning when the keys are already bound in `config.kdl`.

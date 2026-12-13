@@ -1,5 +1,6 @@
 //! The settings app's side of a module: rows for its options.
-//! Rows go into tabs by name, and groups by title; a module may also add a whole tab.
+//! Rows go into the module's own page in the Modules tab (or the Appearance tab),
+//! in groups by title; a module may also add a whole tab.
 
 use adw::prelude::*;
 use niri_shell_config::Config;
@@ -12,24 +13,27 @@ pub struct Prefs {
     /// The config shown when the window opens.
     pub config: Config,
     pub edit: Edit,
-    /// (tab, group title, row), in the order the modules add them.
-    pub rows: Vec<(&'static str, &'static str, gtk::Widget)>,
-    /// (name, title, icon, page): a whole tab.
-    pub pages: Vec<(&'static str, &'static str, &'static str, adw::PreferencesPage)>,
+    /// The module whose options are being added; set by the settings app.
+    pub module: &'static str,
+    /// (module, tab, group title, row), in the order the modules add them.
+    pub rows: Vec<(&'static str, &'static str, &'static str, gtk::Widget)>,
+    /// (module, name, title, icon, page): a whole page of its own in the sidebar.
+    pub pages: Vec<(&'static str, &'static str, &'static str, &'static str, adw::PreferencesPage)>,
 }
 
 impl Prefs {
     pub fn new(config: Config, edit: Edit) -> Self {
-        Self { config, edit, rows: Vec::new(), pages: Vec::new() }
+        Self { config, edit, module: "", rows: Vec::new(), pages: Vec::new() }
     }
 
-    /// A row in `tab` ("appearance" or "shell"), in the group titled `group`.
+    /// A row in `tab`, in the group titled `group`. "shell" means the module's
+    /// own page in the Modules tab; "appearance" the Appearance tab.
     pub fn row(&mut self, tab: &'static str, group: &'static str, row: &impl IsA<gtk::Widget>) {
-        self.rows.push((tab, group, row.clone().upcast()));
+        self.rows.push((self.module, tab, group, row.clone().upcast()));
     }
 
     pub fn page(&mut self, name: &'static str, title: &'static str, icon: &'static str, page: adw::PreferencesPage) {
-        self.pages.push((name, title, icon, page));
+        self.pages.push((self.module, name, title, icon, page));
     }
 
     /// A setter for one config field, for the row callbacks.

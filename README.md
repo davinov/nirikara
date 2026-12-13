@@ -20,7 +20,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   edges. Turning a module on later does not replay it.
 - **Background**: an image and a color, or a generative background: soft colors that
   drift slowly, with a fold, like GNOME's amber wallpaper. Its colors (with presets, and a second palette for dark style),
-  speed and swirl are in the settings' Background tab. A GPU shader draws it at 30
+  speed and swirl are in Settings > Background. A GPU shader draws it at 30
   frames a second; the shell then uses about 4% of one core in a release build. It also shows, blurred, behind the workspaces in the overview, with the
   `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.
 - **Lock screen**: `niri-gtk-shell-lock`, its own binary. It shows the blurred
@@ -31,7 +31,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   It uses niri's session lock, so the screens stay locked even if it crashes.
   The shell starts it on `loginctl lock-session` (the lock button), before sleep,
   and after idle time (5 minutes by default). It turns the screens off 30 s
-  later. Both delays are in Settings > Shell > Screen Lock.
+  later. Both delays are in Settings > Modules > Screen Lock.
 - **Authentication agent** (polkit): when an app asks for admin rights (`pkexec`, GNOME
   Disks…), the island asks for the password. The other screens are dimmed and blurred,
   and a click outside does nothing; Escape cancels. polkit's own helper checks the
@@ -47,7 +47,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   rises from the bottom of each screen, in front of the wallpaper and behind the
   windows. Bass lifts it, mids and highs ripple it. A shader draws it, and its
   windows hide in silence, so it costs nothing then. Turn it off in Settings >
-  Shell > Modules ("Sound Glow").
+  Modules > Sound Glow.
 - **Sound devices**: the arrow next to the volume slider opens a page to pick the
   output and the input. A Bluetooth device also gets a profile drop-down: high
   fidelity (A2DP) with each codec it supports (SBC, AAC, LDAC…), or headset mode.
@@ -68,9 +68,11 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   It needs `wl-clipboard`; without it, the page says so. The history stays in memory only, and copies that password
   managers mark as secret are skipped.
 - **Settings app**: `niri-gtk-shell-settings` edits the config file. The shell reloads it at once.
+  Like GNOME Settings, it has one sidebar with a search entry: the main pages, then every
+  module and plugin with its own page. `--module <id>` opens a module's page.
   It also sets dark style, the accent color (GNOME presets), fonts and text size for every
   GTK app. These are the GNOME settings, so GNOME and the shell share them.
-- **Keyboard shortcuts**: the settings app's Keyboard tab sets the shell's shortcuts
+- **Keyboard shortcuts**: Settings > Keyboard sets the shell's shortcuts
   (launcher, clipboard, quick settings, calendar, screen capture, power menu, lock). niri runs binds, so
   the app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl` and checks the file with
   `niri validate`. Include it once, at the end of `config.kdl`:
@@ -96,7 +98,8 @@ and stories. It registers these pieces in a `Registry`; the hosts in `core`
 place them. The order is the list in `crates/modules/src/lib.rs`.
 
 To leave a module out, list its id in the config, or use the switches in the
-settings app (Shell tab). A module that is off does not run at all. A change
+settings app: each module has its page in the sidebar, under Modules (or
+Plugins), with its switch and its own options. A module that is off does not run at all. A change
 applies at once: the shell stops or starts the module, without restarting.
 
 ```toml
@@ -174,7 +177,7 @@ cargo install --path crates/lock --root ~/.local
 sudo cp contrib/pam.d/niri-gtk-shell-lock /etc/pam.d/   # optional: else PAM's "login" service
 sudo cp contrib/pam.d/niri-gtk-shell-lock-fingerprint /etc/pam.d/   # optional: fingerprint beside the password
 cp contrib/niri.kdl ~/.config/niri/niri-gtk-shell.kdl   # then include it from config.kdl
-# The Keyboard tab writes your shortcuts to niri-gtk-shell-binds.kdl: include that too.
+# Settings > Keyboard writes your shortcuts to niri-gtk-shell-binds.kdl: include that too.
 cp contrib/niri-gtk-shell.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now niri-gtk-shell   # starts with niri from now on

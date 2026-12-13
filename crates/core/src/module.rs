@@ -16,6 +16,8 @@ pub struct Module {
     /// Stable name, used in `[modules] disabled`.
     pub id: &'static str,
     pub title: &'static str,
+    /// A symbolic icon name, for the settings app's sidebar.
+    pub icon: &'static str,
     /// Shell and gallery: starts the service and registers the UI pieces.
     pub start: fn(&Rc<Shell>, &mut Registry),
     /// Settings app: the module's options. No service runs there.

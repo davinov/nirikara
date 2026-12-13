@@ -10,7 +10,7 @@ use niri_shell_core::knobs::{Apply, on_enable, on_spin, on_switch, section, spin
 use niri_shell_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "battery", title: "Battery", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "battery", title: "Battery", icon: "battery-full-symbolic", start, prefs: |_| {} };
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let battery = Battery::new();

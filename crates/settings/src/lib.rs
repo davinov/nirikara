@@ -5,11 +5,14 @@ mod accent;
 mod binds;
 mod fonts;
 mod keyboard;
+mod modules;
+mod sidebar;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 use niri_shell_config::Config;
 use niri_shell_core::prefs::{Prefs, entry_row, group, set, spin_row, switch_row};
+use sidebar::Panel;
 use std::rc::Rc;
 
 pub use niri_shell_core::prefs::Edit;
@@ -53,23 +56,53 @@ impl Backend {
     }
 }
 
+/// Rows into groups by title, in order, on `page`.
+pub(crate) fn add_groups(page: &adw::PreferencesPage, rows: &[(&'static str, &'static str, &'static str, gtk::Widget)]) {
+    let mut groups: Vec<(&str, adw::PreferencesGroup)> = Vec::new();
+    for (_, _, title, row) in rows {
+        let g = match groups.iter().find(|(t, _)| t == title) {
+            Some((_, g)) => g.clone(),
+            None => {
+                let g = adw::PreferencesGroup::builder().title(*title).build();
+                page.add(&g);
+                groups.push((title, g.clone()));
+                g
+            }
+        };
+        g.add(row);
+    }
+}
+
+/// Shows module `id`'s page.
+pub fn show_module(id: &str) {
+    sidebar::select(&format!("module:{id}"));
+}
+
 pub fn window(app: &adw::Application, backend: Backend) -> adw::ApplicationWindow {
-    adw::ApplicationWindow::builder()
+    let split = content(backend, true);
+    let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Shell Settings")
-        .default_width(560)
+        .default_width(900)
         .default_height(720)
-        .content(&content(backend, true))
-        .build()
+        .width_request(360)
+        .height_request(300)
+        .content(&split)
+        .build();
+    // Narrow: one pane at a time, like GNOME Settings.
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 640.0, adw::LengthUnit::Sp));
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(narrow);
+    window
 }
 
 /// The window's content. `in_window` false hides the close button, for the gallery,
 /// where it would close the gallery's own window.
-pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
+pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     let c = &backend.config;
     let e = &backend.edit;
     let page = adw::PreferencesPage::new();
-    let shell = adw::PreferencesPage::new();
+    let about = adw::PreferencesPage::new();
 
     // Dark style and accent color are system settings, shared with every app.
     let gnome = backend.gnome.clone();
@@ -121,47 +154,17 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
     }
 
     let clock = entry_row("Clock Format", &c.clock.format, set(e, |c, t: String| c.clock.format = t));
-    shell.add(&group("Clock", Some("strftime syntax, for example %H:%M or %a %e %b  %H:%M"), &[clock.upcast_ref()]));
+    page.add(&group("Clock", Some("strftime syntax, for example %H:%M or %a %e %b  %H:%M"), &[clock.upcast_ref()]));
 
-    // The modules' options: rows in the tabs above, or tabs of their own.
+    // The modules' options: Appearance rows, pages of their own, and module pages.
     let mut prefs = Prefs::new(c.clone(), e.clone());
-    for m in niri_shell_modules::with_plugins() {
+    let modules = niri_shell_modules::with_plugins();
+    for m in &modules {
+        prefs.module = m.id;
         (m.prefs)(&mut prefs);
     }
-    let mut groups: Vec<(&str, &str, adw::PreferencesGroup)> = Vec::new();
-    for (tab, title, row) in &prefs.rows {
-        let g = match groups.iter().find(|(t, n, _)| t == tab && n == title) {
-            Some((_, _, g)) => g.clone(),
-            None => {
-                let g = adw::PreferencesGroup::builder().title(*title).build();
-                (if *tab == "appearance" { &page } else { &shell }).add(&g);
-                groups.push((tab, title, g.clone()));
-                g
-            }
-        };
-        g.add(row);
-    }
-
-    // A switch per module. The shell stops or starts it at once.
-    let modules = adw::PreferencesGroup::builder()
-        .title("Modules")
-        .description("A module that is off does not run at all. A change applies at once.")
-        .build();
-    for m in niri_shell_modules::with_plugins() {
-        let on = !c.modules.disabled.iter().any(|d| d == m.id);
-        let row = switch_row(
-            m.title,
-            on,
-            set(e, move |c, on: bool| {
-                c.modules.disabled.retain(|d| d != m.id);
-                if !on {
-                    c.modules.disabled.push(m.id.to_string());
-                }
-            }),
-        );
-        modules.add(&row);
-    }
-    shell.add(&modules);
+    let appearance_rows: Vec<_> = prefs.rows.iter().filter(|r| r.1 == "appearance").cloned().collect();
+    add_groups(&page, &appearance_rows);
 
     let path = adw::ActionRow::builder()
         .title("Config File")
@@ -182,24 +185,22 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
             });
         });
     }
-    shell.add(&group("About", None, &[path.upcast_ref()]));
+    about.add(&group("Shell", None, &[path.upcast_ref()]));
 
-    // GNOME-style tabs: the switcher sits in the header bar.
-    let stack = adw::ViewStack::new();
-    stack.add_titled_with_icon(&page, Some("appearance"), "Appearance", "applications-graphics-symbolic");
-    for (name, title, icon, p) in &prefs.pages {
-        stack.add_titled_with_icon(p, Some(name), title, icon);
-    }
-    stack.add_titled_with_icon(&shell, Some("shell"), "Shell", "view-grid-symbolic");
+    // GNOME Settings' layout: every page in one sidebar, with search.
+    // A module with a page of its own (Background) shows it at the top, switch first.
+    let (main, rest): (Vec<Panel>, Vec<Panel>) = modules
+        .iter()
+        .map(|m| {
+            let own = prefs.pages.iter().find(|p| p.0 == m.id).map(|p| (p.2, p.3, &p.4));
+            modules::panel(m, &prefs.rows, own, c, e)
+        })
+        .partition(|p| p.section == sidebar::Section::Main);
+    let mut panels = vec![Panel::main("appearance", "Appearance", "preferences-desktop-appearance-symbolic", &page)];
+    panels.extend(main);
     let keys = keyboard::page(&c.keybindings, e, backend.niri_binds);
-    stack.add_titled_with_icon(&keys, Some("keyboard"), "Keyboard", "input-keyboard-symbolic");
-    let header =
-        adw::HeaderBar::builder().show_start_title_buttons(in_window).show_end_title_buttons(in_window).build();
-    header.set_title_widget(Some(
-        &adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Narrow).build(),
-    ));
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&stack));
-    toolbar
+    panels.push(Panel::main("keyboard", "Keyboard", "input-keyboard-symbolic", &keys));
+    panels.push(Panel::main("about", "About", "help-about-symbolic", &about));
+    panels.extend(rest);
+    sidebar::build(panels, in_window)
 }

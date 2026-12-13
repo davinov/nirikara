@@ -27,7 +27,7 @@ This repository has two plugins:
 | `plugins/kdeconnect` | Your phone's battery in the island, and a tile that rings it | `kdeconnectd`, with a paired phone |
 
 Restart the shell to find a new plugin. Each plugin is a module: it shows in
-Settings > Shell > Modules, and turns on and off at once, like a built-in
+Settings > Modules, and turns on and off at once, like a built-in
 module. Its id is `plugin.<name>`, for `[modules] disabled` in the config.
 
 ## How it works

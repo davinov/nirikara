@@ -91,7 +91,7 @@ pub fn all() -> Vec<Module> {
         let id: &'static str = Box::leak(format!("plugin.{name}").into_boxed_str());
         let title: &'static str = Box::leak(title.unwrap_or(name).into_boxed_str());
         FOUND.with(|f| f.borrow_mut().insert(id, info));
-        modules.push(Module { id, title, start, prefs: |_| {} });
+        modules.push(Module { id, title, icon: "application-x-addon-symbolic", start, prefs: |_| {} });
     }
     modules
 }
