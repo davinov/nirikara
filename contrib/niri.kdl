@@ -23,7 +23,7 @@ layer-rule {
 }
 
 // Example binds. The settings app's Keyboard tab can write them for you instead
-// (to niri-gtk-shell.kdl). Or uncomment the ones that do not clash with your noctalia binds.
+// (to niri-gtk-shell-binds.kdl, a separate file). Or uncomment the ones that do not clash with your noctalia binds.
 // `gapplication action` calls the running shell over D-Bus (about 10 ms);
 // `niri-gtk-shell launcher` works too but starts a process (about 75 ms).
 // binds {

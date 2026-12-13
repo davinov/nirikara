@@ -1,5 +1,5 @@
 //! The shell's keybindings, as a niri config file. niri reads binds, not the
-//! shell, so the settings app writes them to `~/.config/niri/niri-gtk-shell.kdl`,
+//! shell, so the settings app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl`,
 //! which the user includes from their `config.kdl`.
 
 use std::collections::BTreeMap;
@@ -16,7 +16,8 @@ pub const ACTIONS: &[(&str, &str, &[&str])] = &[
     ("lock", "Lock Screen", &["loginctl", "lock-session"]),
 ];
 
-pub const FILE_NAME: &str = "niri-gtk-shell.kdl";
+/// Not `niri-gtk-shell.kdl`: that name is for the layer rules from `contrib/niri.kdl`.
+pub const FILE_NAME: &str = "niri-gtk-shell-binds.kdl";
 
 pub fn path() -> PathBuf {
     niri_dir().join(FILE_NAME)
@@ -36,7 +37,7 @@ pub fn valid(keys: &str) -> bool {
 pub fn render(binds: &BTreeMap<String, String>) -> String {
     let mut out = String::from(
         "// Written by niri-gtk-shell-settings (Keyboard tab). Changes made here are lost.\n\
-         // Include it at the end of config.kdl: include optional=true \"niri-gtk-shell.kdl\"\nbinds {\n",
+         // Include it at the end of config.kdl: include optional=true \"niri-gtk-shell-binds.kdl\"\nbinds {\n",
     );
     for (id, title, cmd) in ACTIONS {
         let Some(keys) = binds.get(*id).filter(|k| valid(k)) else { continue };

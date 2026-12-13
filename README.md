@@ -35,9 +35,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   GTK app. These are the GNOME settings, so GNOME and the shell share them.
 - **Keyboard shortcuts**: the settings app's Keyboard tab sets the shell's shortcuts
   (launcher, clipboard, quick settings, calendar, power menu, lock). niri runs binds, so
-  the app writes them to `~/.config/niri/niri-gtk-shell.kdl` and checks the file with
+  the app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl` and checks the file with
   `niri validate`. Include it once, at the end of `config.kdl`:
-  `include optional=true "niri-gtk-shell.kdl"`. Your niri config is shared by both
+  `include optional=true "niri-gtk-shell-binds.kdl"`. Your niri config is shared by both
   sessions, so these shortcuts also exist under noctalia, where they do nothing, except Lock.
 
 ## Layout
@@ -128,6 +128,7 @@ cargo install --path crates/settings --root ~/.local
 cargo install --path crates/lock --root ~/.local
 sudo cp contrib/pam.d/niri-gtk-shell-lock /etc/pam.d/   # optional: else PAM's "login" service
 cp contrib/niri.kdl ~/.config/niri/niri-gtk-shell.kdl   # then include it from config.kdl
+# The Keyboard tab writes your shortcuts to niri-gtk-shell-binds.kdl: include that too.
 cp contrib/niri-gtk-shell.service ~/.config/systemd/user/
 install -m755 contrib/gtk-css.sh ~/.local/bin/niri-gtk-shell-gtk-css
 mkdir -p ~/.config/systemd/user/noctalia.service.d

@@ -165,8 +165,9 @@ Work needed in the existing code:
 
 niri reads the keybinds, not the shell. So the settings app writes them in a niri file.
 
-- The settings app owns one file: `~/.config/niri/niri-gtk-shell.kdl`, with a `binds {}` block.
-  You add `include "niri-gtk-shell.kdl"` once at the end of your `config.kdl`.
+- The settings app owns one file: `~/.config/niri/niri-gtk-shell-binds.kdl`, with a `binds {}` block.
+  You add `include "niri-gtk-shell-binds.kdl"` once at the end of your `config.kdl`.
+  (`niri-gtk-shell.kdl` is the copy of `contrib/niri.kdl`, with the layer rules.)
   niri watches its config files and reloads them, so a change applies at once.
   (Tested: niri 26.04 accepts `include`, and binds from both files merge.)
 - New "Keyboard" tab in the settings app, like GNOME's "Keyboard Shortcuts":
