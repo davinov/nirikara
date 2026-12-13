@@ -1,9 +1,8 @@
-//! GNOME Settings' layout: one sidebar with every page, a search entry on top,
-//! and headings for the modules and the plugins. The chosen page shows on the
-//! right; a narrow window shows one side at a time.
+//! GNOME Settings' layout: one sidebar with every page, a search button in
+//! its header, and headings for the modules and the plugins. The chosen page
+//! shows on the right; a narrow window shows one side at a time.
 
 use adw::prelude::*;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -31,77 +30,67 @@ impl Panel {
 }
 
 thread_local! {
-    static LIST: gtk::glib::WeakRef<gtk::ListBox> = gtk::glib::WeakRef::new();
+    static SIDEBAR: gtk::glib::WeakRef<adw::Sidebar> = gtk::glib::WeakRef::new();
+    static SPLIT: gtk::glib::WeakRef<adw::NavigationSplitView> = gtk::glib::WeakRef::new();
     static SEARCH: gtk::glib::WeakRef<gtk::SearchEntry> = gtk::glib::WeakRef::new();
+    /// The panels' ids, in the sidebar's order.
+    static IDS: std::cell::RefCell<Vec<String>> = Default::default();
 }
 
 /// Shows the page `id` ("page:keyboard", "module:monitor"). False when there is none.
 pub fn select(id: &str) -> bool {
-    let Some(list) = LIST.with(|l| l.upgrade()) else { return false };
-    // A search could hide the row.
+    let Some(sidebar) = SIDEBAR.with(|s| s.upgrade()) else { return false };
+    // A search could hide the item.
     if let Some(s) = SEARCH.with(|s| s.upgrade()) {
         s.set_text("");
     }
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        if row.widget_name() == id {
-            list.select_row(Some(&row));
-            // In a narrow window, select alone does not move to the page.
-            row.emit_activate();
-            return true;
-        }
-        i += 1;
+    let Some(i) = IDS.with(|ids| ids.borrow().iter().position(|x| x == id)) else { return false };
+    sidebar.set_selected(i as u32);
+    // In a narrow window, selecting alone does not move to the page.
+    if let Some(split) = SPLIT.with(|s| s.upgrade()) {
+        split.set_show_content(true);
     }
-    false
+    true
 }
 
 pub fn build(panels: Vec<Panel>, in_window: bool) -> adw::NavigationSplitView {
-    let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+    let sidebar = adw::Sidebar::new();
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
-    let mut info: HashMap<String, (Section, String, String)> = HashMap::new();
-    for p in &panels {
-        let item = gtk::Box::builder().spacing(12).build();
-        item.append(&gtk::Image::from_icon_name(&p.icon));
-        item.append(&gtk::Label::builder().label(&p.title).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build());
-        if let Some(s) = &p.suffix {
-            item.append(s);
+    // Each item, with its panel's id, title and search words.
+    let mut items: Vec<(adw::SidebarItem, String, String, String)> = Vec::new();
+    for (section, heading) in [(Section::Main, None), (Section::Modules, Some("Modules")), (Section::Plugins, Some("Plugins"))] {
+        let s = adw::SidebarSection::new();
+        s.set_title(heading);
+        for p in panels.iter().filter(|p| p.section == section) {
+            let item = adw::SidebarItem::new(&p.title);
+            item.set_icon_name(Some(&p.icon));
+            if let Some(suffix) = &p.suffix {
+                item.set_suffix(Some(suffix));
+            }
+            s.append(item.clone());
+            stack.add_named(&p.page, Some(&p.id));
+            items.push((item, p.id.clone(), p.title.clone(), keywords(&p.title, &p.page)));
         }
-        list.append(&gtk::ListBoxRow::builder().child(&item).name(&p.id).build());
-        stack.add_named(&p.page, Some(&p.id));
-        info.insert(p.id.clone(), (p.section, p.title.clone(), keywords(&p.title, &p.page)));
+        sidebar.append(s);
     }
-    let info = Rc::new(info);
-
-    // Headings before the first module and the first plugin still shown.
-    let i = info.clone();
-    list.set_header_func(move |row, before| {
-        let section = |r: &gtk::ListBoxRow| i.get(r.widget_name().as_str()).map(|x| x.0);
-        let mine = section(row);
-        let heading = match mine {
-            Some(Section::Modules) => "Modules",
-            Some(Section::Plugins) => "Plugins",
-            _ => "",
-        };
-        let new = before.map(section) != Some(mine);
-        let label = (new && !heading.is_empty()).then(|| {
-            gtk::Label::builder().label(heading).xalign(0.0).css_classes(["heading", "dim-label"]).margin_start(12).margin_top(18).margin_bottom(6).build()
-        });
-        row.set_header(label.as_ref());
-    });
+    IDS.with(|ids| *ids.borrow_mut() = items.iter().map(|i| i.1.clone()).collect());
+    let items = Rc::new(items);
 
     // Search: every word must appear in the page's title or in its rows.
-    let search = gtk::SearchEntry::builder().placeholder_text("Search settings").margin_start(12).margin_end(12).margin_bottom(6).build();
-    let (i, s) = (info.clone(), search.clone());
-    list.set_filter_func(move |row| {
+    let search = gtk::SearchEntry::builder().placeholder_text("Search settings").hexpand(true).build();
+    let (i, s) = (items.clone(), search.clone());
+    let filter = gtk::CustomFilter::new(move |obj| {
         let query = s.text().to_lowercase();
-        let words = i.get(row.widget_name().as_str()).map(|x| x.2.as_str()).unwrap_or("");
+        let words = i.iter().find(|x| x.0.upcast_ref::<gtk::glib::Object>() == obj).map(|x| x.3.as_str()).unwrap_or("");
         query.split_whitespace().all(|w| words.contains(w))
     });
-    let l = list.clone();
-    search.connect_search_changed(move |_| {
-        l.invalidate_filter();
-        l.invalidate_headers();
-    });
+    sidebar.set_filter(Some(&filter));
+    sidebar.set_placeholder(Some(
+        &adw::StatusPage::builder().icon_name("edit-find-symbolic").title("No Results Found").css_classes(["compact"]).build(),
+    ));
+    search.connect_search_changed(move |_| filter.changed(gtk::FilterChange::Different));
+    let search_bar = gtk::SearchBar::builder().child(&search).build();
+    search_bar.connect_entry(&search);
 
     let content_page = adw::NavigationPage::builder().title("Settings").build();
     let content_header = adw::HeaderBar::builder().show_start_title_buttons(in_window).show_end_title_buttons(in_window).build();
@@ -111,28 +100,35 @@ pub fn build(panels: Vec<Panel>, in_window: bool) -> adw::NavigationSplitView {
     content_page.set_child(Some(&content_view));
 
     let split = adw::NavigationSplitView::builder().min_sidebar_width(230.0).max_sidebar_width(280.0).content(&content_page).build();
-    let (st, cp, sp, i) = (stack.clone(), content_page.clone(), split.clone(), info.clone());
-    list.connect_row_selected(move |_, row| {
-        let Some(row) = row else { return };
-        let id = row.widget_name();
-        st.set_visible_child_name(&id);
-        cp.set_title(i.get(id.as_str()).map(|x| x.1.as_str()).unwrap_or(""));
+    let (st, cp, i) = (stack.clone(), content_page.clone(), items.clone());
+    sidebar.connect_selected_notify(move |sb| {
+        let Some((_, id, title, _)) = i.get(sb.selected() as usize) else { return };
+        st.set_visible_child_name(id);
+        cp.set_title(title);
     });
-    list.connect_row_activated(move |_, _| sp.set_show_content(true));
-    list.select_row(list.row_at_index(0).as_ref());
-    LIST.with(|l| l.set(Some(&list)));
+    let sp = split.clone();
+    sidebar.connect_activated(move |_, _| sp.set_show_content(true));
+    sidebar.set_selected(0);
+    if let Some((_, id, title, _)) = items.first() {
+        stack.set_visible_child_name(id);
+        content_page.set_title(title);
+    }
+    SIDEBAR.with(|s| s.set(Some(&sidebar)));
+    SPLIT.with(|s| s.set(Some(&split)));
     SEARCH.with(|s| s.set(Some(&search)));
 
-    let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-    side.append(&search);
-    side.append(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+    // Adwaita Demo's layout: a search button in the header opens the search bar.
+    let toggle = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text("Search").build();
+    toggle.bind_property("active", &search_bar, "search-mode-enabled").bidirectional().sync_create().build();
     let side_header = adw::HeaderBar::builder().show_start_title_buttons(in_window).show_end_title_buttons(false).build();
+    side_header.pack_start(&toggle);
     let side_view = adw::ToolbarView::new();
     side_view.add_top_bar(&side_header);
-    side_view.set_content(Some(&side));
+    side_view.add_top_bar(&search_bar);
+    side_view.set_content(Some(&sidebar));
     split.set_sidebar(Some(&adw::NavigationPage::builder().title("Shell Settings").child(&side_view).build()));
-    // Typing anywhere in the sidebar searches.
-    search.set_key_capture_widget(Some(&side_view));
+    // Typing anywhere in the sidebar opens the search.
+    search_bar.set_key_capture_widget(Some(&side_view));
     split
 }
 
