@@ -15,6 +15,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   corner. The switch animates. Attached glass panes curve into the edge. niri blurs the
   whole surface with round corners, so a light haze shows in the curves and in the
   corners on the edge. Set `blur false` in the niri rule for no haze.
+- **Login intro**: when the shell starts, the wallpaper fades in once its image is
+  loaded, then the island drops in from the top and the wings slide in from their
+  edges. A restart (after turning a module on or off) skips it.
 - **Background**: an image and a color, or a generative background: soft colors that
   drift slowly, with a fold, like GNOME's amber wallpaper. Its colors (with presets, and a second palette for dark style),
   speed and swirl are in the settings' Background tab. A GPU shader draws it at 30

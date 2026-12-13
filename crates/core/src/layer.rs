@@ -17,6 +17,8 @@ pub const MARGIN: i32 = 6;
 pub const GLASS_HEIGHT: i32 = 34;
 /// Length of the attached/floating move. Keep in sync with the transitions in style.css.
 const MOVE_US: f64 = 150_000.0;
+/// Length of the login slide-in.
+const INTRO_US: f64 = 650_000.0;
 
 /// The gap to `edge`: none when attached.
 fn margin(edge: Edge, attached: bool) -> i32 {
@@ -80,6 +82,31 @@ pub fn margin_mover(window: &gtk::Window, edges: &'static [Edge]) -> impl Fn(boo
         });
         tick.replace(Some(id));
     }
+}
+
+/// Login intro: `window` starts past the screen's `edge`, then slides in to its
+/// place after `delay_ms`, with a small overshoot. It starts when the window shows.
+pub fn slide_in(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32) {
+    // Off screen until the first frame tells the window's real size.
+    window.set_margin(edge, -1000);
+    let (to, delay) = (margin(edge, attached), f64::from(delay_ms) * 1000.0);
+    let start = Cell::new(None);
+    window.add_tick_callback(move |w, clock| {
+        let now = clock.frame_time();
+        let first = *start.get().get_or_insert(now);
+        start.set(Some(first));
+        let size = match edge {
+            Edge::Left | Edge::Right => w.width(),
+            _ => w.height(),
+        };
+        let from = -size;
+        let t = (((now - first) as f64 - delay) / INTRO_US).clamp(0.0, 1.0);
+        // Ease out with a slight overshoot ("back"), so the pane settles in place.
+        let (c1, u) = (1.2, t - 1.0);
+        let ease = 1.0 + (c1 + 1.0) * u.powi(3) + c1 * u.powi(2);
+        w.set_margin(edge, from + ((to - from) as f64 * ease).round() as i32);
+        if t < 1.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+    });
 }
 
 /// Where an attached glass pane touches the screen.

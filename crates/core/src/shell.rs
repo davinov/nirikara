@@ -6,12 +6,16 @@ use crate::island::{self, Island};
 use crate::module::{Ctx, Module, Registry};
 use crate::niri::Niri;
 use crate::style::Style;
-use crate::{Observable, widgets, wings};
+use crate::{Observable, layer, widgets, wings};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use niri_shell_config::Config;
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+/// Set on the process that [`restart`] starts.
+const RESTARTED: &str = "NIRI_GTK_SHELL_RESTARTED";
 
 /// Runs this binary again, in the same process.
 fn restart(app: &adw::Application) {
@@ -23,7 +27,8 @@ fn restart(app: &adw::Application) {
         let _ = bus.close_sync(gio::Cancellable::NONE);
     }
     match std::env::current_exe() {
-        Ok(exe) => eprintln!("restart: {}", std::process::Command::new(exe).exec()),
+        // The new process skips the login intro.
+        Ok(exe) => eprintln!("restart: {}", std::process::Command::new(exe).env(RESTARTED, "1").exec()),
         Err(e) => eprintln!("restart: {e}"),
     }
 }
@@ -42,6 +47,8 @@ pub struct Shell {
     style: Style,
     registry: OnceCell<Registry>,
     outputs: RefCell<Vec<Output>>,
+    /// Until then, new windows play the login intro. `None` after a restart.
+    intro_until: Option<Instant>,
 }
 
 impl Shell {
@@ -90,6 +97,9 @@ impl Shell {
             style: Style::load(),
             registry: OnceCell::new(),
             outputs: RefCell::new(Vec::new()),
+            // Monitor details can arrive just after start and rebuild the windows:
+            // they still play the intro.
+            intro_until: std::env::var_os(RESTARTED).is_none().then(|| Instant::now() + Duration::from_secs(2)),
         });
         let weak = Rc::downgrade(&this);
         this.config.subscribe(move |c| {
@@ -120,6 +130,11 @@ impl Shell {
         });
     }
 
+    /// New windows play the login intro: just after start, not after a restart.
+    pub fn intro(&self) -> bool {
+        self.intro_until.is_some_and(|t| Instant::now() < t)
+    }
+
     /// The pieces the modules registered.
     pub fn registry(&self) -> &Registry {
         self.registry.get().expect("the modules have started")
@@ -147,6 +162,8 @@ impl Shell {
             old.windows.iter().for_each(|w| w.destroy());
         }
         let reg = self.registry();
+        let intro = self.intro();
+        let attached = self.config.get().appearance.attached;
         let monitors = gdk::Display::default().expect("a display").monitors();
         let mut outputs = Vec::new();
         for monitor in monitors.iter::<gdk::Monitor>().flatten() {
@@ -160,10 +177,23 @@ impl Shell {
                     windows.push(w);
                 }
             }
-            for (side, make) in &reg.wings {
-                windows.push(wings::window(&ctx, &monitor, *side, &make(&ctx)));
+            for (k, (side, make)) in reg.wings.iter().enumerate() {
+                let w = wings::window(&ctx, &monitor, *side, &make(&ctx));
+                if intro {
+                    let edge = match side {
+                        layer::Side::Top => layer::Edge::Top,
+                        layer::Side::Left => layer::Edge::Left,
+                        layer::Side::TopRight => layer::Edge::Right,
+                    };
+                    layer::slide_in(&w, edge, attached, 700 + 100 * k as u32);
+                }
+                windows.push(w);
             }
             if let Some(s) = &island.surface {
+                if intro {
+                    // After the wallpaper's fade, and once the start-up work is done.
+                    layer::slide_in(&s.window, layer::Edge::Top, attached, 600);
+                }
                 s.window.present();
             }
             outputs.push(Output { connector, island, windows });
