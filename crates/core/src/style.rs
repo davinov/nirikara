@@ -5,10 +5,11 @@ use crate::module::Css;
 use gtk::prelude::*;
 use gtk::{gdk, gio};
 use std::cell::RefCell;
+use std::rc::Rc;
 
 pub struct Style {
     /// Each sheet with its source file, for the gallery's live reload.
-    sheets: RefCell<Vec<(gtk::CssProvider, &'static str)>>,
+    sheets: Rc<RefCell<Vec<(gtk::CssProvider, &'static str)>>>,
     dynamic: gtk::CssProvider,
 }
 
@@ -20,7 +21,7 @@ impl Style {
     pub fn load() -> Self {
         let dynamic = gtk::CssProvider::new();
         gtk::style_context_add_provider_for_display(&display(), &dynamic, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
-        let this = Self { sheets: RefCell::default(), dynamic };
+        let this = Self { sheets: Rc::default(), dynamic };
         this.add(&crate::css!("style.css"));
         this
     }
@@ -29,7 +30,15 @@ impl Style {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(css.text);
         gtk::style_context_add_provider_for_display(&display(), &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
-        self.sheets.borrow_mut().push((provider, css.path));
+        self.sheets.borrow_mut().push((provider.clone(), css.path));
+        // A module's sheet goes away when the module stops.
+        let sheets = Rc::downgrade(&self.sheets);
+        crate::on_drop(move || {
+            gtk::style_context_remove_provider_for_display(&display(), &provider);
+            if let Some(s) = sheets.upgrade() {
+                s.borrow_mut().retain(|(p, _)| *p != provider);
+            }
+        });
     }
 
     /// Gallery: reads each sheet from the source tree and reloads it on each save.

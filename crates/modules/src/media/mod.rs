@@ -25,6 +25,8 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let levels = crate::sound::levels::shared();
     let (m, l) = (media.clone(), levels.clone());
     let follow = Rc::new(move || l.want("media", m.shown().is_some_and(|p| p.playing)));
+    let l = levels.clone();
+    niri_shell_core::on_drop(move || l.want("media", false));
     let f = follow.clone();
     media.players.subscribe(move |_| f());
     media.current.subscribe(move |_| follow());

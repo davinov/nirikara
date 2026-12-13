@@ -13,6 +13,7 @@ pub mod module;
 pub mod niri;
 mod observable;
 pub mod prefs;
+pub mod scope;
 pub mod shell;
 pub mod style;
 pub mod widgets;
@@ -20,6 +21,7 @@ pub mod wings;
 
 pub use module::{Ctx, Module, Registry};
 pub use observable::Observable;
+pub use scope::{Scope, on_drop, spawn};
 pub use shell::Shell;
 use std::sync::atomic::{AtomicBool, Ordering};
 

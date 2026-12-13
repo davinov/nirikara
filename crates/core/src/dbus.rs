@@ -32,19 +32,33 @@ pub async fn call(proxy: &gio::DBusProxy, method: &str, args: Option<Variant>) {
 }
 
 /// Calls `f` when the proxy's cached properties change (main thread only).
+/// It stops when the current scope ends.
 pub fn on_props_changed(proxy: &gio::DBusProxy, f: impl Fn(&gio::DBusProxy) + 'static) {
-    proxy.connect_local("g-properties-changed", false, move |args| {
+    let id = proxy.connect_local("g-properties-changed", false, move |args| {
         f(&args[0].get().expect("signal sender is the proxy"));
         None
+    });
+    disconnect_on_drop(proxy, id);
+}
+
+/// A handler can hold its own proxy, and so keep it alive: cut it when the module stops.
+fn disconnect_on_drop(proxy: &gio::DBusProxy, id: glib::SignalHandlerId) {
+    let proxy = proxy.downgrade();
+    crate::on_drop(move || {
+        if let Some(p) = proxy.upgrade() {
+            p.disconnect(id);
+        }
     });
 }
 
 /// Calls `f` with the parameters of each `signal` the proxy receives.
+/// It stops when the current scope ends.
 pub fn on_signal(proxy: &gio::DBusProxy, signal: &'static str, f: impl Fn(Variant) + 'static) {
-    proxy.connect_local("g-signal", false, move |args| {
+    let id = proxy.connect_local("g-signal", false, move |args| {
         if args[2].get::<String>().is_ok_and(|name| name == signal) {
             f(args[3].get().expect("signal parameters are a variant"));
         }
         None
     });
+    disconnect_on_drop(proxy, id);
 }

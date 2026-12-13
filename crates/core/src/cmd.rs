@@ -35,6 +35,7 @@ pub fn spawn(args: &[&str]) {
 
 /// Calls `on_line` for each line the command prints, until it exits.
 /// `on_line` returns `false` to stop the command (its owner is gone).
+/// The command also stops when the current scope ends (its module stops).
 pub fn watch_lines(args: &[&str], on_line: impl Fn(&str) -> bool + 'static) {
     watch_lines_then(args, on_line, || {});
 }
@@ -52,7 +53,9 @@ pub fn watch_lines_then(args: &[&str], on_line: impl Fn(&str) -> bool + 'static,
         }
     };
     let stdout = gio::DataInputStream::new(&proc.stdout_pipe().expect("stdout is piped"));
-    gtk::glib::spawn_future_local(async move {
+    let p = proc.clone();
+    crate::on_drop(move || p.force_exit());
+    crate::spawn(async move {
         while let Ok(line) = stdout.read_line_utf8_future(gtk::glib::Priority::DEFAULT).await {
             match line {
                 Some(line) if on_line(&line) => {}

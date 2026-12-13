@@ -107,7 +107,7 @@ impl Levels {
         let stdout = proc.stdout_pipe().expect("stdout is piped");
         self.proc.replace(Some(proc));
         let (bands, weak) = (self.bands.clone(), Rc::downgrade(self));
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let mut meter = Bands::default();
             let mut buf = Vec::new();
             while let Ok(bytes) = stdout.read_bytes_future(CHUNK, glib::Priority::DEFAULT).await {

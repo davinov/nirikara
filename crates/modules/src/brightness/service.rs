@@ -58,7 +58,7 @@ impl Brightness {
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
         // Never go fully black: the user could not see the screen to fix it.
         let value = (fraction.clamp(0.01, 1.0) * max).round() as u32;
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let res = async {
                 let bus = gio::bus_get_future(gio::BusType::System).await?;
                 bus.call_future(

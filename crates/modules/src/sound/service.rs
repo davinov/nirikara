@@ -2,7 +2,6 @@
 //! `pactl subscribe` (pipewire-pulse) tells us when to read again.
 
 use super::devices::{self, Devices};
-use gtk::glib;
 use niri_shell_core::{Observable, cmd};
 use std::rc::Rc;
 
@@ -54,7 +53,7 @@ impl Audio {
 
     fn refresh(&self) {
         let state = self.state.clone();
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             if let Ok(out) = cmd::run(&["wpctl", "get-volume", SINK]).await {
                 state.update(parse(&out));
             }
@@ -63,7 +62,7 @@ impl Audio {
 
     fn refresh_devices(&self) {
         let devices = self.devices.clone();
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             if let Some(d) = devices::read().await {
                 devices.update(d);
             }

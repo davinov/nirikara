@@ -13,7 +13,7 @@ pub fn set_cover(image: &gtk::Image, art: &str) {
         return;
     }
     let (image, file) = (image.clone(), gio::File::for_uri(art));
-    glib::spawn_future_local(async move {
+    niri_shell_core::spawn(async move {
         // https covers go through gvfs.
         if let Ok((bytes, _)) = file.load_contents_future().await
             && let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from(&bytes))

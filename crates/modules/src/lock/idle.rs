@@ -2,7 +2,9 @@
 //! protocol, so it uses its own Wayland connection, read in its own thread.
 //! niri respects idle inhibitors (a video in full screen), so no idle event then.
 
-use std::sync::Mutex;
+use std::cell::OnceCell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_registry, wl_seat::WlSeat};
 use wayland_client::{Connection, Dispatch, QueueHandle};
@@ -11,6 +13,8 @@ use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtId
 
 /// Sends `(timer index, idle)` when a timer fires and when input comes back.
 type Events = async_channel::Sender<(usize, bool)>;
+/// Where events go: the running lock module's channel, or nowhere.
+type Target = Arc<Mutex<Option<Events>>>;
 
 pub struct Idle {
     conn: Connection,
@@ -18,20 +22,37 @@ pub struct Idle {
     seat: WlSeat,
     notifier: ExtIdleNotifierV1,
     timers: Mutex<Vec<ExtIdleNotificationV1>>,
+    target: Target,
 }
 
-struct State(Events);
+struct State(Target);
+
+thread_local! {
+    static SHARED: OnceCell<Option<Rc<Idle>>> = const { OnceCell::new() };
+}
+
+/// One connection and thread for the whole shell: its thread cannot be stopped,
+/// so the lock module reuses it each time it starts.
+pub fn shared() -> Option<Rc<Idle>> {
+    SHARED.with(|s| s.get_or_init(|| Idle::start().map(Rc::new).map_err(|e| eprintln!("idle: {e}")).ok()).clone())
+}
 
 impl Idle {
-    pub fn start(events: Events) -> Result<Self, String> {
+    fn start() -> Result<Self, String> {
         let conn = Connection::connect_to_env().map_err(|e| e.to_string())?;
         let (globals, mut queue) = registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
         let qh = queue.handle();
         let seat = globals.bind(&qh, 1..=1, ()).map_err(|e| e.to_string())?;
         let notifier = globals.bind(&qh, 1..=1, ()).map_err(|e| e.to_string())?;
-        let mut state = State(events);
+        let target = Target::default();
+        let mut state = State(target.clone());
         std::thread::spawn(move || while queue.blocking_dispatch(&mut state).is_ok() {});
-        Ok(Self { conn, qh, seat, notifier, timers: Mutex::new(Vec::new()) })
+        Ok(Self { conn, qh, seat, notifier, timers: Mutex::new(Vec::new()), target })
+    }
+
+    /// Sends the events to `events`, or drops them with `None`.
+    pub fn send_to(&self, events: Option<Events>) {
+        *self.target.lock().expect("not poisoned") = events;
     }
 
     /// Replaces the timers, in seconds. 0 is off. Events carry the index.
@@ -57,7 +78,9 @@ impl Dispatch<ExtIdleNotificationV1, usize> for State {
         _: &QueueHandle<Self>,
     ) {
         let idle = matches!(event, ext_idle_notification_v1::Event::Idled);
-        let _ = state.0.send_blocking((*index, idle));
+        if let Some(tx) = state.0.lock().expect("not poisoned").as_ref() {
+            let _ = tx.send_blocking((*index, idle));
+        }
     }
 }
 

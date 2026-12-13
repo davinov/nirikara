@@ -35,7 +35,7 @@ impl Locker {
         let stdout = gio::DataInputStream::new(&proc.stdout_pipe().expect("stdout is piped"));
         self.child.replace(Some(proc));
         let this = self.clone();
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             // It prints "locked" once niri confirms the lock, and exits on unlock.
             while let Ok(Some(line)) = stdout.read_line_utf8_future(glib::Priority::DEFAULT).await {
                 if line.trim() == "locked" {

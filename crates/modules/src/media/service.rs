@@ -55,7 +55,7 @@ impl Media {
             pids: RefCell::new(HashMap::new()),
         });
         let weak = Rc::downgrade(&this);
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let Ok(bus) = dbus::proxy(
                 gio::BusType::Session,
                 "org.freedesktop.DBus",
@@ -88,7 +88,7 @@ impl Media {
 
     fn add(self: &Rc<Self>, bus: String) {
         let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let Ok(proxy) = dbus::proxy(gio::BusType::Session, &bus, PATH, IFACE).await else { return };
             let root = dbus::proxy(gio::BusType::Session, &bus, PATH, "org.mpris.MediaPlayer2").await.ok();
             let fallback = bus.trim_start_matches(PREFIX).split('.').next().unwrap_or_default().to_string();
@@ -219,7 +219,7 @@ impl Media {
     fn call(&self, method: &'static str, args: Option<Variant>) {
         let proxy = self.current.get().and_then(|c| self.proxies.borrow().get(&c).cloned());
         if let Some(proxy) = proxy {
-            glib::spawn_future_local(async move { dbus::call(&proxy, method, args).await });
+            niri_shell_core::spawn(async move { dbus::call(&proxy, method, args).await });
         }
     }
 
@@ -234,7 +234,7 @@ impl Media {
         let proxy = self.current.get().and_then(|c| self.proxies.borrow().get(&c).cloned());
         let Some(proxy) = proxy else { return };
         let position = self.position.clone();
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let args = (IFACE, "Position").to_variant();
             let reply =
                 proxy.call_future("org.freedesktop.DBus.Properties.Get", Some(&args), gio::DBusCallFlags::NONE, 1000);

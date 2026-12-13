@@ -106,7 +106,7 @@ impl Bluetooth {
             return this;
         }
         let weak = Rc::downgrade(&this);
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let manager = match gio::DBusObjectManagerClient::new_for_bus_future(
                 gio::BusType::System,
                 gio::DBusObjectManagerClientFlags::NONE,
@@ -178,13 +178,13 @@ impl Bluetooth {
             // shortcut: it stays the default after the page closes; it then refuses
             // incoming pairings, which is what we want while not discoverable.
             let conn = m.connection();
-            glib::spawn_future_local(async move { super::agent::request_default(&conn).await });
+            niri_shell_core::spawn(async move { super::agent::request_default(&conn).await });
         }
         for adapter in self.adapters() {
             if on == dbus::prop::<bool>(&adapter, "Discoverable").unwrap_or(false) {
                 continue;
             }
-            glib::spawn_future_local(async move {
+            niri_shell_core::spawn(async move {
                 if let Err(e) = dbus::set_prop(&adapter, "Discoverable", on.to_variant()).await {
                     eprintln!("bluetooth: discoverable: {e}");
                 }
@@ -203,7 +203,7 @@ impl Bluetooth {
         let Some((adapter_path, _)) = device_path.rsplit_once('/') else { return };
         let Some(adapter) = self.proxy(adapter_path, "org.bluez.Adapter1") else { return };
         let Ok(device) = glib::variant::ObjectPath::try_from(device_path.to_string()) else { return };
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             dbus::call(&adapter, "RemoveDevice", Some((device,).to_variant())).await;
         });
     }
@@ -216,7 +216,7 @@ impl Bluetooth {
         if device.is_none_or(|d| d.paired) && self.question.borrow().is_none() {
             self.pairing.set(None);
             if let Some(dev) = device.and(self.proxy(&p.path, "org.bluez.Device1")) {
-                glib::spawn_future_local(async move {
+                niri_shell_core::spawn(async move {
                     if let Err(e) = dbus::set_prop(&dev, "Trusted", true.to_variant()).await {
                         eprintln!("bluetooth: trust: {e}");
                     }
@@ -246,7 +246,7 @@ impl Bluetooth {
             if on == dbus::prop::<bool>(&adapter, "Discovering").unwrap_or(false) {
                 continue;
             }
-            glib::spawn_future_local(async move {
+            niri_shell_core::spawn(async move {
                 dbus::call(&adapter, if on { "StartDiscovery" } else { "StopDiscovery" }, None).await;
             });
         }
@@ -260,7 +260,7 @@ impl Bluetooth {
         }
         let Some(dev) = self.proxy(device_path, "org.bluez.Device1") else { return };
         let this = self.clone();
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             // The user may take a while to compare codes: wait up to a minute.
             let paired = dev.call_future("Pair", None, gio::DBusCallFlags::NONE, 60_000).await;
             if let Some(call) = this.question.take() {
@@ -287,7 +287,7 @@ impl Bluetooth {
             return;
         }
         if let Some(dev) = self.proxy(&p.path, "org.bluez.Device1") {
-            glib::spawn_future_local(async move { dbus::call(&dev, "CancelPairing", None).await });
+            niri_shell_core::spawn(async move { dbus::call(&dev, "CancelPairing", None).await });
         }
     }
 
@@ -337,7 +337,7 @@ impl Bluetooth {
         }
         let scanning = self.scanners.get() > 0;
         for adapter in self.adapters() {
-            glib::spawn_future_local(async move {
+            niri_shell_core::spawn(async move {
                 if let Err(e) = dbus::set_prop(&adapter, "Powered", on.to_variant()).await {
                     return eprintln!("bluetooth: {e}");
                 }
@@ -356,7 +356,7 @@ impl Bluetooth {
             return self.state.update(s);
         }
         let Some(dev) = self.proxy(device_path, "org.bluez.Device1") else { return };
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             dbus::call(&dev, if connect { "Connect" } else { "Disconnect" }, None).await;
         });
     }

@@ -51,11 +51,13 @@ impl History {
             &["wl-paste", "--watch", "echo"],
             move |_| {
                 let Some(this) = on_line.upgrade() else { return false };
-                glib::spawn_future_local(async move { this.read().await });
+                niri_shell_core::spawn(async move { this.read().await });
                 true
             },
             move || {
-                glib::timeout_add_seconds_local_once(5, move || {
+                // A task, not a timer: it stops with the module.
+                niri_shell_core::spawn(async move {
+                    glib::timeout_future_seconds(5).await;
                     if let Some(this) = on_exit.upgrade() {
                         this.watch();
                     }
@@ -108,7 +110,7 @@ impl History {
             Entry::Text(s) => ("text/plain;charset=utf-8".to_string(), glib::Bytes::from(s.as_bytes())),
             Entry::Image { mime, bytes, .. } => (mime.clone(), bytes.clone()),
         };
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let args = ["wl-copy", "--type", mime.as_str()];
             let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
             let result = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDIN_PIPE) {

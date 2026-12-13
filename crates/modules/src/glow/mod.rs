@@ -59,6 +59,8 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let levels = crate::sound::levels::shared();
     let l = levels.clone();
     playing.subscribe(move |on| l.want("glow", *on));
+    let l = levels.clone();
+    niri_shell_core::on_drop(move || l.want("glow", false));
 
     let app = shell.app.clone();
     reg.screen_windows(move |monitor| vec![window(&app, monitor, &playing, &levels)]);
@@ -70,7 +72,7 @@ fn watch_streams(playing: &Rc<Observable<bool>>) {
         let playing = Rc::downgrade(playing);
         move || {
             let playing = playing.clone();
-            glib::spawn_future_local(async move {
+            niri_shell_core::spawn(async move {
                 let out = cmd::run(&["pactl", "-f", "json", "list", "sink-inputs"]).await.unwrap_or_default();
                 if let Some(p) = playing.upgrade() {
                     p.update(any_uncorked(&out));

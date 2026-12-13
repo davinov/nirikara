@@ -1,7 +1,6 @@
 //! power-profiles-daemon: power-saver, balanced, performance.
 
 use gtk::gio;
-use gtk::glib;
 use gtk::prelude::*;
 use niri_shell_core::{Observable, dbus};
 use std::cell::RefCell;
@@ -19,7 +18,7 @@ impl PowerProfiles {
     pub fn new() -> Rc<Self> {
         let this = Rc::new(Self { active: Observable::new(None), proxy: RefCell::new(None) });
         let weak = Rc::downgrade(&this);
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let proxy = match dbus::proxy(
                 gio::BusType::System,
                 "net.hadess.PowerProfiles",
@@ -47,7 +46,7 @@ impl PowerProfiles {
         }
         let Some(proxy) = self.proxy.borrow().clone() else { return };
         let value = profile.to_variant();
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             if let Err(e) = dbus::set_prop(&proxy, "ActiveProfile", value).await {
                 eprintln!("power-profiles: {e}");
             }

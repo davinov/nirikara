@@ -13,7 +13,7 @@ pub fn nested() -> bool {
 }
 
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 use locker::Locker;
 use niri_shell_core::prefs::Prefs;
 use niri_shell_core::widgets::tile::Tile;
@@ -30,7 +30,7 @@ const SCREENS_OFF: usize = 1;
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     // Like GNOME's Caffeine: pauses the idle lock and screens off until turned off. Not saved.
-    let awake = Rc::new(Observable::new(false));
+    let awake = Observable::new(false);
     let a = awake.clone();
     reg.quick_tile(move |_| {
         let tile = Tile::new("preferences-desktop-screensaver-symbolic", "Keep Awake", false);
@@ -45,15 +45,17 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     }
     let locker = Rc::new(Locker::default());
     if !nested() {
-        glib::spawn_future_local(logind(locker));
+        niri_shell_core::spawn(logind(locker));
     }
 
     let (tx, rx) = async_channel::unbounded();
-    let idle = match idle::Idle::start(tx) {
-        Ok(idle) => idle,
-        Err(e) => return eprintln!("idle: {e}"),
-    };
-    let idle = Rc::new(idle);
+    let Some(idle) = idle::shared() else { return };
+    idle.send_to(Some(tx));
+    let i = idle.clone();
+    niri_shell_core::on_drop(move || {
+        i.set(&[]);
+        i.send_to(None);
+    });
     let apply = {
         let (config, awake, idle) = (shell.config.clone(), awake.clone(), idle.clone());
         move || match awake.get() {
@@ -68,7 +70,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     shell.config.subscribe(move |_| ap());
     awake.subscribe(move |_| apply());
     let shell = Rc::downgrade(shell);
-    glib::spawn_future_local(async move {
+    niri_shell_core::spawn(async move {
         while let Ok((timer, is_idle)) = rx.recv().await {
             let Some(shell) = shell.upgrade() else { break };
             match (timer, is_idle) {
@@ -108,7 +110,7 @@ async fn logind(locker: Rc<Locker>) {
     dbus::on_signal(&manager, "PrepareForSleep", move |args| {
         let (going_to_sleep,) = args.get::<(bool,)>().unwrap_or_default();
         let (locker, inhibitor, m) = (locker.clone(), inhibitor.clone(), m.clone());
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             if going_to_sleep {
                 locker.lock_and_wait().await;
                 inhibitor.replace(None); // closing the fd lets the system sleep

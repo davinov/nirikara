@@ -41,7 +41,7 @@ pub fn page(c: &Config, e: &Edit) -> adw::PreferencesPage {
             }
             // Wallpapers are big: decode off the main thread.
             let (thumb, file) = (thumb.clone(), gio::File::for_path(path));
-            glib::spawn_future_local(async move {
+            niri_shell_core::spawn(async move {
                 if let Ok(Ok(t)) = gio::spawn_blocking(move || gdk::Texture::from_file(&file)).await {
                     thumb.set_paintable(Some(&t));
                 }

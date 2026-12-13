@@ -27,12 +27,31 @@ const XML: &str = r#"<node><interface name="org.bluez.Agent1">
 /// Exports the agent on `conn` and registers it with BlueZ.
 pub async fn register(conn: &gio::DBusConnection, bt: Weak<Bluetooth>) -> Result<(), glib::Error> {
     let info = gio::DBusNodeInfo::for_xml(XML)?.lookup_interface("org.bluez.Agent1").expect("in the XML");
-    conn.register_object(PATH, &info)
+    let id = conn
+        .register_object(PATH, &info)
         .method_call(move |_, _, _, _, method, args, call| match bt.upgrade() {
             Some(bt) => handle(&bt, method, &args, call),
             None => call.return_dbus_error(REJECTED, "shell is closing"),
         })
         .build()?;
+    // When the module stops: BlueZ forgets the agent, and the object goes away.
+    let c = conn.clone();
+    niri_shell_core::on_drop(move || {
+        let path = glib::variant::ObjectPath::try_from(PATH.to_string()).expect("valid path");
+        c.call(
+            Some("org.bluez"),
+            "/org/bluez",
+            "org.bluez.AgentManager1",
+            "UnregisterAgent",
+            Some(&(path,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+            |_| {},
+        );
+        let _ = c.unregister_object(id);
+    });
     conn.call_future(
         Some("org.bluez"),
         "/org/bluez",

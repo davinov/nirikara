@@ -142,10 +142,10 @@ pub fn content(backend: Backend, in_window: bool) -> adw::ToolbarView {
         g.add(row);
     }
 
-    // A switch per module. The shell restarts to apply a change.
+    // A switch per module. The shell stops or starts it at once.
     let modules = adw::PreferencesGroup::builder()
         .title("Modules")
-        .description("A module that is off does not start at all. The shell restarts to apply a change.")
+        .description("A module that is off does not run at all. A change applies at once.")
         .build();
     for m in niri_shell_modules::all() {
         let on = !c.modules.disabled.iter().any(|d| d == m.id);

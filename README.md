@@ -17,7 +17,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   corners on the edge. Set `blur false` in the niri rule for no haze.
 - **Login intro**: when the shell starts, the wallpaper fades in once its image is
   loaded, then the island drops in from the top and the wings slide in from their
-  edges. A restart (after turning a module on or off) skips it.
+  edges. Turning a module on later does not replay it.
 - **Background**: an image and a color, or a generative background: soft colors that
   drift slowly, with a fold, like GNOME's amber wallpaper. Its colors (with presets, and a second palette for dark style),
   speed and swirl are in the settings' Background tab. A GPU shader draws it at 30
@@ -77,8 +77,8 @@ and stories. It registers these pieces in a `Registry`; the hosts in `core`
 place them. The order is the list in `crates/modules/src/lib.rs`.
 
 To leave a module out, list its id in the config, or use the switches in the
-settings app (Shell tab). A module that is off does not start at all, and the
-shell restarts itself to apply a change:
+settings app (Shell tab). A module that is off does not run at all. A change
+applies at once: the shell stops or starts the module, without restarting.
 
 ```toml
 [modules]

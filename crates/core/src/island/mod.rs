@@ -10,7 +10,7 @@ mod quick_settings;
 use crate::layer;
 use crate::module::Ctx;
 use crate::shell::Shell;
-use crate::widgets;
+use crate::{Scope, widgets};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -48,8 +48,12 @@ pub struct Island {
     generation: Cell<u64>,
     osd: osd::Osd,
     popup: gtk::Box,
-    quick: gtk::Stack,
-    pages: HashMap<&'static str, ModulePage>,
+    connector: Option<String>,
+    /// The parts the modules fill: rebuilt in place when a module starts or stops.
+    quick: RefCell<gtk::Stack>,
+    pages: RefCell<HashMap<&'static str, ModulePage>>,
+    /// The filled parts' subscriptions end with it.
+    content: RefCell<Rc<Scope>>,
 }
 
 impl Island {
@@ -140,41 +144,62 @@ impl Island {
             .child(&stack)
             .build();
 
-        let this = Rc::new_cyclic(|me: &Weak<Island>| {
-            let ctx = Ctx { shell: shell.clone(), island: me.clone(), connector };
-            let osd = osd::Osd::new();
-            let popup = gtk::Box::builder().width_request(380).css_classes(["island-page", "panel"]).build();
+        let osd = osd::Osd::new();
+        let popup = gtk::Box::builder().width_request(380).css_classes(["island-page", "panel"]).build();
+        stack.add_named(&osd.root, Some(OSD));
+        stack.add_named(&popup, Some(POPUP));
+        let this = Rc::new_cyclic(|me: &Weak<Island>| Island {
+            root: layer::with_ears(&frame, layer::Side::Top),
+            surface,
+            me: me.clone(),
+            stack: stack.clone(),
+            page: RefCell::new(IDLE.into()),
+            generation: Cell::new(0),
+            osd,
+            popup,
+            connector,
+            quick: RefCell::new(gtk::Stack::new()),
+            pages: RefCell::default(),
+            content: RefCell::new(Scope::new()),
+        });
+        this.fill(shell);
+        this
+    }
+
+    /// Builds the parts the modules fill (the collapsed island, quick settings,
+    /// the module pages) from the running modules. Called again when a module
+    /// starts or stops: the island stays, only its content changes.
+    pub(crate) fn fill(&self, shell: &Rc<Shell>) {
+        self.collapse();
+        let old: Vec<&'static str> = self.pages.borrow().keys().copied().collect();
+        for name in old.into_iter().chain([IDLE, QUICK_SETTINGS]) {
+            if let Some(child) = self.stack.child_by_name(name) {
+                self.stack.remove(&child);
+            }
+        }
+        // Ends the old content's subscriptions.
+        let scope = Scope::new();
+        self.content.replace(scope.clone());
+        scope.run(|| {
+            let ctx = Ctx { shell: shell.clone(), island: self.me.clone(), connector: self.connector.clone() };
             let quick = quick_settings::build(&ctx);
-            stack.add_named(&idle::build(&ctx), Some(IDLE));
-            stack.add_named(&osd.root, Some(OSD));
-            stack.add_named(&popup, Some(POPUP));
-            stack.add_named(&quick, Some(QUICK_SETTINGS));
+            self.stack.add_named(&idle::build(&ctx), Some(IDLE));
+            self.stack.add_named(&quick, Some(QUICK_SETTINGS));
+            self.quick.replace(quick);
             let mut pages = HashMap::new();
             for def in &shell.registry().pages {
                 let page = (def.make)(&ctx);
-                stack.add_named(&page.widget, Some(def.name));
+                self.stack.add_named(&page.widget, Some(def.name));
                 pages.insert(def.name, ModulePage { interactive: def.interactive, on_show: page.on_show });
             }
-            Island {
-                root: layer::with_ears(&frame, layer::Side::Top),
-                surface,
-                me: me.clone(),
-                stack: stack.clone(),
-                page: RefCell::new(IDLE.into()),
-                generation: Cell::new(0),
-                osd,
-                popup,
-                quick,
-                pages,
-            }
+            self.pages.replace(pages);
         });
-        stack.set_visible_child_name(IDLE);
-        this
+        self.stack.set_visible_child_name(IDLE);
     }
 
     /// Pages the user works in: they take the keyboard and stay open.
     fn interactive(&self, page: &str) -> bool {
-        page == QUICK_SETTINGS || self.pages.get(page).is_some_and(|p| p.interactive)
+        page == QUICK_SETTINGS || self.pages.borrow().get(page).is_some_and(|p| p.interactive)
     }
 
     fn is(&self, page: &str) -> bool {
@@ -189,7 +214,7 @@ impl Island {
         self.generation.set(self.generation.get() + 1);
         self.page.replace(page.into());
         if page == QUICK_SETTINGS {
-            self.quick.set_visible_child_name("main");
+            self.quick.borrow().set_visible_child_name("main");
         }
         self.stack.set_visible_child_name(page);
         // A second, higher opacity while it shows something: easier to read.
@@ -209,7 +234,7 @@ impl Island {
                 s.window.set_layer(Layer::Top);
             }
         }
-        if let Some(f) = self.pages.get(page).and_then(|p| p.on_show.as_ref()) {
+        if let Some(f) = self.pages.borrow().get(page).and_then(|p| p.on_show.as_ref()) {
             f();
         }
     }
@@ -219,7 +244,7 @@ impl Island {
         if !self.is(QUICK_SETTINGS) {
             self.show(QUICK_SETTINGS);
         }
-        self.quick.set_visible_child_name(name);
+        self.quick.borrow().set_visible_child_name(name);
     }
 
     pub fn collapse(&self) {

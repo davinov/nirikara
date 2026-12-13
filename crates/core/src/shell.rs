@@ -6,38 +6,61 @@ use crate::island::{self, Island};
 use crate::module::{Ctx, Module, Registry};
 use crate::niri::Niri;
 use crate::style::Style;
-use crate::{Observable, layer, widgets, wings};
+use crate::{Observable, Scope, layer, widgets, wings};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use niri_shell_config::Config;
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-/// Set on the process that [`restart`] starts.
-const RESTARTED: &str = "NIRI_GTK_SHELL_RESTARTED";
-
-/// Runs this binary again, in the same process.
-fn restart(app: &adw::Application) {
-    eprintln!("modules changed: restarting");
-    use std::os::unix::process::CommandExt;
-    // Close the bus connection first, so the new process gets the names
-    // (dev.nirigtk.Shell, org.freedesktop.Notifications) without a race.
-    if let Some(bus) = app.dbus_connection() {
-        let _ = bus.close_sync(gio::Cancellable::NONE);
-    }
-    match std::env::current_exe() {
-        // The new process skips the login intro.
-        Ok(exe) => eprintln!("restart: {}", std::process::Command::new(exe).env(RESTARTED, "1").exec()),
-        Err(e) => eprintln!("restart: {e}"),
-    }
-}
-
 struct Output {
     connector: Option<String>,
+    /// `None` for the gallery's island.
+    monitor: Option<gdk::Monitor>,
     island: Rc<Island>,
-    windows: Vec<gtk::Window>,
+    /// Each module's windows on this screen (wings, the background…).
+    modules: Vec<ModuleWindows>,
+    /// The island's own subscriptions end with it.
+    _scope: Rc<Scope>,
 }
+
+struct ModuleWindows {
+    id: &'static str,
+    windows: Vec<gtk::Window>,
+    /// Their widgets' subscriptions end with it.
+    _scope: Rc<Scope>,
+}
+
+impl Output {
+    fn destroy(self) {
+        if let Some(s) = &self.island.surface {
+            s.window.destroy();
+            s.catcher.destroy();
+        }
+        self.modules.iter().flat_map(|m| &m.windows).for_each(|w| w.destroy());
+    }
+}
+
+/// What [`Shell::apply_modules`] changed.
+#[derive(Default)]
+struct Change {
+    stopped: Vec<&'static str>,
+    started: Vec<&'static str>,
+    /// A changed module has pieces inside the island.
+    island: bool,
+}
+
+/// A started module: what it registered, and the scope its service runs in.
+/// Dropping it stops the module.
+struct Running {
+    id: &'static str,
+    _scope: Rc<Scope>,
+    reg: Registry,
+}
+
+/// The pieces that belong to no module, as a module that never stops.
+const CORE: &str = "core";
 
 pub struct Shell {
     pub app: adw::Application,
@@ -45,10 +68,15 @@ pub struct Shell {
     pub niri: Rc<Niri>,
     pub appearance: Rc<Appearance>,
     style: Style,
-    registry: OnceCell<Registry>,
+    modules: Vec<Module>,
+    running: RefCell<Vec<Running>>,
+    /// All running modules' pieces, in module order.
+    registry: RefCell<Rc<Registry>>,
+    /// The app actions made for island pages.
+    actions: RefCell<Vec<&'static str>>,
     outputs: RefCell<Vec<Output>>,
-    /// Until then, new windows play the login intro. `None` after a restart.
-    intro_until: Option<Instant>,
+    /// Until then, new windows play the login intro. A module turned on later does not.
+    intro_until: Instant,
 }
 
 impl Shell {
@@ -56,13 +84,21 @@ impl Shell {
         std::mem::forget(app.hold()); // keep running even with no monitor
         let this = Self::create(app, Config::load(), modules);
         this.watch_config_file();
+        this.sync_actions();
         let disabled = RefCell::new(this.config.get().modules.disabled);
-        let app = app.clone();
+        let weak = Rc::downgrade(&this);
         this.config.subscribe(move |c| {
-            // A module starts its service once, so turning one on or off needs a restart.
             if *disabled.borrow() != c.modules.disabled {
                 disabled.replace(c.modules.disabled.clone());
-                restart(&app);
+                // Later: not in the middle of the config change that asked for it.
+                let weak = weak.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(this) = weak.upgrade() {
+                        let change = this.apply_modules();
+                        this.sync_actions();
+                        this.update_outputs(&change);
+                    }
+                });
             }
         });
 
@@ -95,11 +131,14 @@ impl Shell {
             appearance: Appearance::new(),
             config,
             style: Style::load(),
-            registry: OnceCell::new(),
+            modules: modules.to_vec(),
+            running: RefCell::new(Vec::new()),
+            registry: RefCell::default(),
+            actions: RefCell::new(Vec::new()),
             outputs: RefCell::new(Vec::new()),
             // Monitor details can arrive just after start and rebuild the windows:
             // they still play the intro.
-            intro_until: std::env::var_os(RESTARTED).is_none().then(|| Instant::now() + Duration::from_secs(2)),
+            intro_until: Instant::now() + Duration::from_secs(2),
         });
         let weak = Rc::downgrade(&this);
         this.config.subscribe(move |c| {
@@ -107,15 +146,132 @@ impl Shell {
                 this.style.set_opacity(c.appearance.opacity, c.appearance.opacity_open);
             }
         });
-        let mut reg = Registry::default();
-        this.register_core(&mut reg);
-        let disabled = this.config.get().modules.disabled;
-        for m in modules.iter().filter(|m| !disabled.iter().any(|d| d == m.id)) {
-            (m.start)(&this, &mut reg);
-        }
-        reg.css.iter().for_each(|css| this.style.add(css));
-        let _ = this.registry.set(reg);
+        let (scope, mut reg) = (Scope::new(), Registry::default());
+        scope.run(|| this.register_core(&mut reg));
+        this.running.borrow_mut().push(Running { id: CORE, _scope: scope, reg });
+        this.apply_modules();
         this
+    }
+
+    /// Stops the modules the config turns off, and starts those it turns on.
+    fn apply_modules(self: &Rc<Self>) -> Change {
+        let disabled = self.config.get().modules.disabled;
+        let on = |id: &str| id == CORE || !disabled.iter().any(|d| d == id);
+        // Stop first: a module may own a D-Bus name that its next start needs.
+        let stopped: Vec<Running> = {
+            let mut running = self.running.borrow_mut();
+            let (keep, stop) = running.drain(..).partition(|r| on(r.id));
+            *running = keep;
+            stop
+        };
+        let mut change = Change {
+            stopped: stopped.iter().map(|r| r.id).collect(),
+            island: stopped.iter().any(|r| r.reg.in_island()),
+            ..Change::default()
+        };
+        // Dropping a scope stops what the module started; the rest frees itself.
+        drop(stopped);
+        for m in &self.modules {
+            if !on(m.id) || self.running.borrow().iter().any(|r| r.id == m.id) {
+                continue;
+            }
+            let (scope, mut reg) = (Scope::new(), Registry::default());
+            scope.run(|| {
+                (m.start)(self, &mut reg);
+                reg.css.iter().for_each(|css| self.style.add(css));
+            });
+            change.started.push(m.id);
+            change.island |= reg.in_island();
+            self.running.borrow_mut().push(Running { id: m.id, _scope: scope, reg });
+        }
+        let order = |id: &str| (id != CORE, self.modules.iter().position(|m| m.id == id));
+        let mut running = self.running.borrow_mut();
+        running.sort_by_key(|r| order(r.id));
+        self.registry.replace(Rc::new(Registry::merge(running.iter().map(|r| &r.reg))));
+        change
+    }
+
+    /// After a module change: only the changed modules' windows come and go, and
+    /// the islands refill in place when needed. Nothing else is rebuilt.
+    fn update_outputs(self: &Rc<Self>, change: &Change) {
+        let attached = self.config.get().appearance.attached;
+        for o in self.outputs.borrow_mut().iter_mut() {
+            let Some(monitor) = o.monitor.clone() else { continue };
+            o.modules.retain(|m| {
+                let stop = change.stopped.contains(&m.id);
+                if stop {
+                    m.windows.iter().for_each(|w| w.destroy());
+                }
+                !stop
+            });
+            if change.island {
+                o.island.fill(self);
+            }
+            let ctx = Ctx { shell: self.clone(), island: Rc::downgrade(&o.island), connector: o.connector.clone() };
+            for r in self.running.borrow().iter().filter(|r| change.started.contains(&r.id)) {
+                o.modules.push(self.module_windows(r, &ctx, &monitor, None, attached));
+            }
+            let order = |id: &str| self.modules.iter().position(|m| m.id == id);
+            o.modules.sort_by_key(|m| order(m.id));
+        }
+    }
+
+    /// One module's windows on one screen. `intro`: the wing count so far, to
+    /// stagger the login slide-in.
+    fn module_windows(
+        self: &Rc<Self>,
+        r: &Running,
+        ctx: &Ctx,
+        monitor: &gdk::Monitor,
+        intro: Option<&mut u32>,
+        attached: bool,
+    ) -> ModuleWindows {
+        let scope = Scope::new();
+        let windows = scope.run(|| {
+            let mut windows = Vec::new();
+            for make in &r.reg.screen_windows {
+                for w in make(monitor) {
+                    w.present();
+                    windows.push(w);
+                }
+            }
+            let mut intro = intro;
+            for (side, make) in &r.reg.wings {
+                let w = wings::window(ctx, monitor, *side, &make(ctx));
+                if let Some(k) = intro.as_deref_mut() {
+                    let edge = match side {
+                        layer::Side::Top => layer::Edge::Top,
+                        layer::Side::Left => layer::Edge::Left,
+                        layer::Side::TopRight => layer::Edge::Right,
+                    };
+                    layer::slide_in(&w, edge, attached, 700 + 100 * *k);
+                    *k += 1;
+                }
+                windows.push(w);
+            }
+            windows
+        });
+        ModuleWindows { id: r.id, windows, _scope: scope }
+    }
+
+    /// One app action per interactive page, for keybinds. Pages of stopped
+    /// modules lose theirs.
+    fn sync_actions(self: &Rc<Self>) {
+        let wanted = self.actions();
+        for old in self.actions.borrow().iter().filter(|a| !wanted.contains(a)) {
+            self.app.remove_action(old);
+        }
+        for &name in wanted.iter().filter(|n| !self.app.has_action(n)) {
+            let action = gio::SimpleAction::new(name, None);
+            let weak = Rc::downgrade(self);
+            action.connect_activate(move |_, _| {
+                if let Some(this) = weak.upgrade() {
+                    this.toggle(name);
+                }
+            });
+            self.app.add_action(&action);
+        }
+        self.actions.replace(wanted);
     }
 
     /// The pieces that belong to no module.
@@ -130,75 +286,77 @@ impl Shell {
         });
     }
 
-    /// New windows play the login intro: just after start, not after a restart.
+    /// New windows play the login intro: just after start, not when a module turns on later.
     pub fn intro(&self) -> bool {
-        self.intro_until.is_some_and(|t| Instant::now() < t)
+        Instant::now() < self.intro_until
     }
 
-    /// The pieces the modules registered.
-    pub fn registry(&self) -> &Registry {
-        self.registry.get().expect("the modules have started")
+    /// The pieces the running modules registered.
+    pub fn registry(&self) -> Rc<Registry> {
+        self.registry.borrow().clone()
     }
 
     /// Island pages that keybinds can open.
     pub fn actions(&self) -> Vec<&'static str> {
-        let pages = self.registry().pages.iter().filter(|p| p.interactive).map(|p| p.name);
+        let reg = self.registry();
+        let pages = reg.pages.iter().filter(|p| p.interactive).map(|p| p.name);
         std::iter::once(island::QUICK_SETTINGS).chain(pages).collect()
     }
 
     /// An island with no window. It gets OSDs and popups like a real one.
     pub fn embed_island(self: &Rc<Self>) -> Rc<Island> {
         let island = Island::embedded(self);
-        self.outputs.borrow_mut().push(Output { connector: None, island: island.clone(), windows: Vec::new() });
+        let output = Output {
+            connector: None,
+            monitor: None,
+            island: island.clone(),
+            modules: Vec::new(),
+            _scope: Scope::new(),
+        };
+        self.outputs.borrow_mut().push(output);
         island
     }
 
     fn rebuild_outputs(self: &Rc<Self>) {
-        for old in self.outputs.take() {
-            if let Some(s) = &old.island.surface {
-                s.window.destroy();
-                s.catcher.destroy();
-            }
-            old.windows.iter().for_each(|w| w.destroy());
-        }
-        let reg = self.registry();
+        self.outputs.take().into_iter().for_each(Output::destroy);
         let intro = self.intro();
         let attached = self.config.get().appearance.attached;
         let monitors = gdk::Display::default().expect("a display").monitors();
         let mut outputs = Vec::new();
         for monitor in monitors.iter::<gdk::Monitor>().flatten() {
-            let connector = monitor.connector().map(|c| c.to_string());
-            let island = Island::new(self, &monitor);
-            let ctx = Ctx { shell: self.clone(), island: Rc::downgrade(&island), connector: connector.clone() };
-            let mut windows = Vec::new();
-            for make in &reg.screen_windows {
-                for w in make(&monitor) {
-                    w.present();
-                    windows.push(w);
-                }
-            }
-            for (k, (side, make)) in reg.wings.iter().enumerate() {
-                let w = wings::window(&ctx, &monitor, *side, &make(&ctx));
-                if intro {
-                    let edge = match side {
-                        layer::Side::Top => layer::Edge::Top,
-                        layer::Side::Left => layer::Edge::Left,
-                        layer::Side::TopRight => layer::Edge::Right,
-                    };
-                    layer::slide_in(&w, edge, attached, 700 + 100 * k as u32);
-                }
-                windows.push(w);
-            }
-            if let Some(s) = &island.surface {
-                if intro {
-                    // After the wallpaper's fade, and once the start-up work is done.
-                    layer::slide_in(&s.window, layer::Edge::Top, attached, 600);
-                }
-                s.window.present();
-            }
-            outputs.push(Output { connector, island, windows });
+            let scope = Scope::new();
+            let island = scope.run(|| Island::new(self, &monitor));
+            outputs.push(self.build_output(island, &monitor, intro, attached, scope));
         }
         self.outputs.replace(outputs);
+    }
+
+    /// The module windows of one screen around its `island`, which `scope` holds.
+    fn build_output(
+        self: &Rc<Self>,
+        island: Rc<Island>,
+        monitor: &gdk::Monitor,
+        intro: bool,
+        attached: bool,
+        scope: Rc<Scope>,
+    ) -> Output {
+        let connector = monitor.connector().map(|c| c.to_string());
+        let ctx = Ctx { shell: self.clone(), island: Rc::downgrade(&island), connector: connector.clone() };
+        let mut wings = 0;
+        let modules = self
+            .running
+            .borrow()
+            .iter()
+            .map(|r| self.module_windows(r, &ctx, monitor, intro.then_some(&mut wings), attached))
+            .collect();
+        if let Some(s) = &island.surface {
+            if intro {
+                // After the wallpaper's fade, and once the start-up work is done.
+                layer::slide_in(&s.window, layer::Edge::Top, attached, 600);
+            }
+            s.window.present();
+        }
+        Output { connector, monitor: Some(monitor.clone()), island, modules, _scope: scope }
     }
 
     /// The island on the output niri has focused.

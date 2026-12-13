@@ -1,7 +1,6 @@
 //! System tray (StatusNotifierItem) through the `system-tray` crate.
 //! That crate needs tokio, so it runs in its own thread with its own runtime.
 
-use gtk::glib;
 use niri_shell_core::Observable;
 use std::rc::Rc;
 use system_tray::client::{ActivateRequest, Client, Event};
@@ -73,10 +72,16 @@ impl Tray {
         });
         let items = Observable::new(Vec::new());
         let i = items.clone();
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             while let Ok(v) = items_rx.recv().await {
                 i.set(v);
             }
+        });
+        // When the module stops: the thread's loop ends, and its D-Bus connection with it,
+        // so the next start can be the tray watcher again.
+        let r = req_tx.clone();
+        niri_shell_core::on_drop(move || {
+            r.close();
         });
         Rc::new(Self { items, requests: req_tx })
     }

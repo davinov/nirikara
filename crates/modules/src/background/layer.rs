@@ -4,7 +4,7 @@
 use super::generative::Params;
 use super::shader;
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, gio};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use niri_shell_config::{Config, Fit, Mode};
 use niri_shell_core::Observable;
@@ -57,11 +57,12 @@ impl Background {
         });
         // The generative colors follow dark style.
         let (weak, c) = (Rc::downgrade(&this), config.clone());
-        style.connect_dark_notify(move |_| {
+        let id = style.connect_dark_notify(move |_| {
             if let Some(this) = weak.upgrade() {
                 this.reload(&c);
             }
         });
+        niri_shell_core::on_drop(move || style.disconnect(id));
         this
     }
 
@@ -102,7 +103,7 @@ impl Background {
         }
         // Big images take a moment to decode: load them off the main thread.
         let (this, config) = (self.clone(), config.clone());
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let file = gio::File::for_path(&bg.image);
             let texture = match gio::spawn_blocking(move || gdk::Texture::from_file(&file)).await {
                 Ok(Ok(t)) => Some(t),

@@ -2,14 +2,13 @@
 //! because they depend on the config and on niri.
 
 use gtk::gio;
-use gtk::glib;
 use gtk::prelude::*;
 
 fn logind(method: &'static str) {
     if niri_shell_core::is_fake() {
         return eprintln!("fake mode: {method} skipped");
     }
-    glib::spawn_future_local(async move {
+    niri_shell_core::spawn(async move {
         let res = async {
             let bus = gio::bus_get_future(gio::BusType::System).await?;
             bus.call_future(

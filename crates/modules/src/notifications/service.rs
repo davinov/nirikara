@@ -56,6 +56,8 @@ pub struct Notifications {
     /// The notification to show right now as a popup.
     pub popup: Rc<Observable<Option<Notification>>>,
     conn: RefCell<Option<gio::DBusConnection>>,
+    /// The exported object, removed when the module stops.
+    registration: RefCell<Option<gio::RegistrationId>>,
     next_id: Cell<u32>,
 }
 
@@ -88,13 +90,14 @@ impl Notifications {
             list: Observable::new(Vec::new()),
             popup: Observable::new(None),
             conn: RefCell::new(None),
+            registration: RefCell::new(None),
             next_id: Cell::new(1),
         });
         if niri_shell_core::is_fake() {
             return this;
         }
         let weak = Rc::downgrade(&this);
-        gio::bus_own_name(
+        let owner = gio::bus_own_name(
             gio::BusType::Session,
             IFACE,
             gio::BusNameOwnerFlags::REPLACE | gio::BusNameOwnerFlags::ALLOW_REPLACEMENT,
@@ -105,6 +108,16 @@ impl Notifications {
             |_, _| eprintln!("notifications: name acquired"),
             |_, _| eprintln!("notifications: another daemon owns {IFACE}"),
         );
+        // When the module stops, another daemon (or our next start) can take the name.
+        let weak = Rc::downgrade(&this);
+        niri_shell_core::on_drop(move || {
+            if let Some(this) = weak.upgrade()
+                && let (Some(conn), Some(id)) = (this.conn.borrow().as_ref(), this.registration.take())
+            {
+                let _ = conn.unregister_object(id);
+            }
+            gio::bus_unown_name(owner);
+        });
         this
     }
 
@@ -139,8 +152,9 @@ impl Notifications {
                 }
             })
             .build();
-        if let Err(e) = res {
-            eprintln!("notifications: {e}");
+        match res {
+            Ok(id) => drop(self.registration.replace(Some(id))),
+            Err(e) => eprintln!("notifications: {e}"),
         }
         self.conn.replace(Some(conn.clone()));
     }

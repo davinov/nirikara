@@ -149,7 +149,7 @@ impl Network {
 
     pub fn refresh(&self) {
         let state = self.state.clone();
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let radio = cmd::run(&["nmcli", "radio", "wifi"]).await.unwrap_or_default();
             let devices = cmd::run(&["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"]).await;
             let aps = cmd::run(&[
@@ -196,7 +196,7 @@ impl Network {
     ) {
         let ssid = ap.ssid.clone();
         let known = ap.known;
-        glib::spawn_future_local(async move {
+        niri_shell_core::spawn(async move {
             let res = match (known, password) {
                 (true, _) => cmd::run(&["nmcli", "connection", "up", "id", &ssid]).await,
                 (false, Some(pw)) => cmd::run(&["nmcli", "device", "wifi", "connect", &ssid, "password", &pw]).await,
