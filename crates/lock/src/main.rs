@@ -37,6 +37,9 @@ fn start(app: &adw::Application, demo: bool) {
     std::mem::forget(app.hold());
     let app = app.clone();
     let config = Config::load();
+    // The shell's sheet and Settings > Appearance: the lock's panes are its glass panes.
+    let a = &config.appearance;
+    nirikara_core::style::Style::load().set_appearance(a.opacity, a.opacity_open, a.always_dark, a.glass_light, a.ears);
     // The generative background draws at once on the GPU: only an image needs the wait.
     let has_image = config.background.mode == nirikara_config::Mode::Image && !config.background.image.is_empty();
     let background = Background::new(&Observable::new(config));

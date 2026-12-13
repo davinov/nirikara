@@ -1,17 +1,16 @@
-/* Blurred and darkened, like GNOME's lock screen. Scaled up so the blur does
-   not darken the screen edges. */
-.lock-wallpaper {
-  filter: blur(40px) brightness(0.7);
-  transform: scale(1.1);
-}
+/* Two states. The glance (.shown): a sharp, dimmed wallpaper and a big clock.
+   Unlock (.shown.awake, after a key or a click): the wallpaper blurs, the clock
+   shrinks, and the avatar and the field fade in. 400 ms, like ANIMATION_MS. */
 
 .lock {
   color: white;
   background: black;
+  /* The wallpaper's color sets it (lib.rs); white without an image. */
+  --lock-accent: white;
 }
 
 /* Lock: the screen blurs and darkens, then the wallpaper and the clock fade
-   in over it. Unlock plays it backwards. 400 ms, like ANIMATION_MS. */
+   in over it. Unlock plays it backwards. */
 .lock-shot {
   transition: filter 400ms ease-out, transform 400ms ease-out;
 }
@@ -19,32 +18,103 @@
   filter: blur(40px) brightness(0.7);
   transform: scale(1.1);
 }
-.lock-wallpaper,
+
+/* Scaled up so the blur does not darken the screen edges, and so it can drift.
+   Same filter functions in both states, so GTK can animate between them. */
+.lock-wallpaper {
+  opacity: 0;
+  filter: blur(0px) brightness(0.8);
+  transform: scale(1.1);
+  transition: opacity 400ms ease-out, filter 400ms ease-out;
+  animation: lock-drift 60s ease-in-out infinite alternate;
+}
+.lock.shown .lock-wallpaper {
+  opacity: 1;
+}
+.lock.awake .lock-wallpaper {
+  filter: blur(40px) brightness(0.6);
+}
+@keyframes lock-drift {
+  from { transform: scale(1.1); }
+  to { transform: scale(1.18) translate(-24px, -14px); }
+}
+
 .lock-column {
   opacity: 0;
   transition: opacity 400ms ease-out;
 }
-.lock.shown .lock-wallpaper,
 .lock.shown .lock-column {
   opacity: 1;
 }
 
+/* The date sits small above the big, thin clock. */
+.lock-header {
+  transition: transform 400ms ease-out;
+}
+.lock.awake .lock-header {
+  /* Scales around its center: the move keeps its top edge in place. */
+  transform: translateY(-28px) scale(0.75);
+}
+.lock-date {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  opacity: 0.85;
+}
 .lock-clock {
-  font-size: 96px;
-  font-weight: 800;
+  font-family: "Inter Display", "Inter", sans-serif;
+  font-size: 160px;
+  font-weight: 200;
+  font-feature-settings: "tnum";
+  letter-spacing: -4px;
 }
 
-.lock-date {
-  font-size: 20px;
+/* Only in the unlock state. */
+.lock-unlock {
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+.lock.awake .lock-unlock {
+  opacity: 1;
+}
+.lock-name {
+  font-size: 17px;
   font-weight: 600;
+}
+
+/* The field and the cards are the shell's .glass panes (core style.css), so
+   they follow Settings > Appearance. niri has nothing to blur behind the lock:
+   no backdrop-filter. Their text follows their own colors, not the white clock. */
+.lock .glass {
+  backdrop-filter: none;
+  color: var(--window-fg-color);
 }
 
 .lock-entry {
   border-radius: 999px;
-  padding: 0 12px;
+  padding: 0 14px;
   min-height: 40px;
-  background: alpha(white, 0.15);
-  color: white;
+  caret-color: var(--lock-accent);
+  outline-color: var(--lock-accent);
+}
+/* While PAM checks: the field breathes. */
+.lock-entry.busy {
+  animation: lock-breathe 1.2s ease-in-out infinite alternate;
+}
+@keyframes lock-breathe {
+  from { opacity: 0.35; }
+  to { opacity: 0.9; }
+}
+/* A wrong password. */
+.lock-field.shake {
+  animation: lock-shake 400ms ease-out;
+}
+@keyframes lock-shake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-12px); }
+  40% { transform: translateX(10px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(3px); }
 }
 
 .lock-status {
@@ -52,14 +122,18 @@
   font-weight: 600;
 }
 
-/* Notifications, under the date (Settings > Notifications > On the Lock Screen). */
+/* Notifications, under the clock (Settings > Notifications > On the Lock Screen).
+   They make room for the avatar and the field. */
 .lock-notes {
   min-width: 360px;
+  transition: opacity 400ms ease-out;
+}
+.lock.awake .lock-notes {
+  opacity: 0;
 }
 .lock-note {
   padding: 10px 14px;
   border-radius: 14px;
-  background: alpha(white, 0.12);
 }
 .lock-note-title {
   font-weight: 700;
@@ -68,4 +142,22 @@
 .lock-note-count,
 .lock-notes-count {
   opacity: 0.8;
+}
+
+/* Now playing, at the bottom. */
+.lock-media {
+  padding: 8px 10px 8px 8px;
+  border-radius: 18px;
+  min-width: 340px;
+}
+.lock-media .cover {
+  border-radius: 10px;
+}
+.lock-media .artist,
+.lock-battery {
+  opacity: 0.75;
+}
+.lock-battery {
+  font-weight: 600;
+  font-feature-settings: "tnum";
 }

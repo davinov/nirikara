@@ -5,6 +5,7 @@
 mod page;
 mod service;
 
+pub use page::set_cover;
 pub use service::*;
 
 use adw::prelude::*;
