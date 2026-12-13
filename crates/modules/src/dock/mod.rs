@@ -219,9 +219,17 @@ impl Dock {
         // The window exists once the wing holds the glass pane: then it can move.
         let d = Rc::downgrade(&dock);
         dock.glass.connect_realize(move |_| {
-            if let Some(d) = d.upgrade() {
-                d.refresh();
+            let Some(d) = d.upgrade() else { return };
+            // With the keyboard (Ctrl+Alt+Tab), the dock shows.
+            if let Some(w) = d.window() {
+                let d = Rc::downgrade(&d);
+                w.connect_is_active_notify(move |_| {
+                    if let Some(d) = d.upgrade() {
+                        d.refresh();
+                    }
+                });
             }
+            d.refresh();
         });
         let d = dock.clone();
         shell.niri.state.subscribe(move |_| d.refresh());
@@ -278,7 +286,8 @@ impl Dock {
             _ => self.covered(&state, &items, cfg.icon_size),
         };
         self.items.replace(items);
-        let shown = !hides || state.overview || self.revealed.get() || self.inside.get() || self.busy.get();
+        let focused = self.window().is_some_and(|w| w.is_active());
+        let shown = !hides || state.overview || self.revealed.get() || self.inside.get() || self.busy.get() || focused;
         self.glass.set_visible(any && (shown || self.connector.is_some()));
         // While the dock would hide, the strip stays: the pointer resting on the edge keeps it shown.
         if let Some(e) = &self.edge {
@@ -378,6 +387,7 @@ impl Dock {
         content.append(&image);
         content.append(&dots);
         let button = gtk::Button::builder().child(&content).css_classes(["dock-item", "flat"]).build();
+        nirikara_core::widgets::name(&button, &item.name());
         if item.focused() {
             button.add_css_class("focused");
         }

@@ -45,7 +45,8 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let item = gtk::Box::builder().spacing(6).css_classes(["media-item"]).tooltip_text("Media").build();
         item.append(&cover);
         item.append(&bars);
-        nirikara_core::island::zone(&item, ctx.island.clone(), "media");
+        let zone = nirikara_core::island::zone(&item, ctx.island.clone(), "media");
+        nirikara_core::widgets::name(&zone, "Media");
 
         let (m2, last_art) = (m.clone(), RefCell::new(None::<String>));
         let i = item.clone();
@@ -63,7 +64,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let s2 = s.clone();
         m.players.subscribe(move |_| s2());
         m.current.subscribe(move |_| s());
-        item.upcast()
+        zone.upcast()
     });
 
     reg.page("media", true, move |_| page::page(&media));

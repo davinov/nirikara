@@ -93,6 +93,7 @@ fn card(a: &Alert, shell: &Weak<Shell>) -> gtk::Box {
     let time = gtk::glib::DateTime::now_local().and_then(|t| t.format("%H:%M")).map(|t| t.to_string()).unwrap_or_default();
     top.append(&gtk::Label::builder().label(format!("System Monitor · {time}")).xalign(0.0).hexpand(true).css_classes(["meta"]).build());
     let ignore = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text("Ignore").css_classes(["flat", "circular"]).build();
+    nirikara_core::widgets::name(&ignore, "Ignore");
     let c = close.clone();
     ignore.connect_clicked(move |_| c());
     top.append(&ignore);
@@ -208,6 +209,7 @@ fn prefs(p: &mut Prefs) {
     for app in m.ignored_apps {
         let row = adw::ActionRow::builder().title(&app).subtitle("Never warned about").build();
         let forget = gtk::Button::builder().icon_name("edit-undo-symbolic").tooltip_text("Warn again").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        nirikara_core::widgets::name(&forget, "Warn Again");
         let (name, r) = (app.clone(), row.clone());
         let remove = p.set(move |c, _: ()| c.monitor.ignored_apps.retain(|a| *a != name));
         forget.connect_clicked(move |_| {

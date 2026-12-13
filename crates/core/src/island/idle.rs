@@ -18,16 +18,22 @@ pub fn build(ctx: &Ctx) -> gtk::Widget {
     reg.status_icons.iter().for_each(|make| icons.append(&make(ctx)));
     let root = gtk::Box::builder().spacing(4).css_classes(["island-page", "idle"]).build();
     reg.island_items.iter().for_each(|make| root.append(&make(ctx)));
-    root.append(&time);
+    let time_zone = zone(&time, ctx.island.clone(), "calendar");
+    crate::widgets::name(&time_zone, "Calendar and Notifications");
+    root.append(&time_zone);
     for (page, make) in &reg.status_zones {
         let w = make(ctx);
         match page {
-            Some(page) => zone(&w, ctx.island.clone(), page),
-            None => w.add_css_class("island-zone"),
+            Some(page) => root.append(&zone(&w, ctx.island.clone(), page)),
+            None => {
+                w.add_css_class("island-zone");
+                root.append(&w);
+            }
         }
-        root.append(&w);
     }
-    root.append(&icons);
+    let icons_zone = zone(&icons, ctx.island.clone(), QUICK_SETTINGS);
+    crate::widgets::name(&icons_zone, "Quick Settings");
+    root.append(&icons_zone);
 
     let config = ctx.shell.config.clone();
     let tick = move || {
@@ -45,7 +51,5 @@ pub fn build(ctx: &Ctx) -> gtk::Widget {
         }
     });
 
-    zone(&time, ctx.island.clone(), "calendar");
-    zone(&icons, ctx.island.clone(), QUICK_SETTINGS);
     root.upcast()
 }

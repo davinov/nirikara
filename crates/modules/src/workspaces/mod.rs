@@ -66,6 +66,7 @@ fn dot(niri: &Rc<nirikara_core::niri::Niri>, ws: &Workspace) -> gtk::Button {
     if let Some(name) = &ws.name {
         b.set_tooltip_text(Some(name));
     }
+    nirikara_core::widgets::name(&b, &ws.name.clone().unwrap_or_else(|| format!("Workspace {}", ws.idx)));
     if ws.is_active {
         b.add_css_class("active");
     }

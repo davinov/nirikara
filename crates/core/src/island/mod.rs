@@ -24,24 +24,18 @@ pub const IDLE: &str = "idle";
 pub const POPUP: &str = "popup";
 pub const QUICK_SETTINGS: &str = "quick-settings";
 
-/// Makes `widget` a click zone of the collapsed island: a click toggles `page`,
-/// and it shows a highlight on hover and while pressed.
-pub fn zone(widget: &impl IsA<gtk::Widget>, island: Weak<Island>, page: &'static str) {
-    widget.add_css_class("island-zone");
-    let click = gtk::GestureClick::new();
-    click.connect_pressed(|g, _, _, _| {
-        g.widget().into_iter().for_each(|w| w.set_state_flags(gtk::StateFlags::ACTIVE, false));
-    });
-    click.connect_stopped(|g| {
-        g.widget().into_iter().for_each(|w| w.unset_state_flags(gtk::StateFlags::ACTIVE));
-    });
-    click.connect_released(move |g, _, _, _| {
-        g.widget().into_iter().for_each(|w| w.unset_state_flags(gtk::StateFlags::ACTIVE));
+/// Wraps `content` in a click zone of the collapsed island: a flat button, so a
+/// click, Enter or Space toggles `page`, Tab reaches it (a plain box never takes
+/// the focus), and it highlights on hover and while pressed. It hides with `content`.
+pub fn zone(content: &impl IsA<gtk::Widget>, island: Weak<Island>, page: &'static str) -> gtk::Button {
+    let button = gtk::Button::builder().child(content).focus_on_click(false).css_classes(["flat", "island-zone"]).build();
+    content.bind_property("visible", &button, "visible").sync_create().build();
+    button.connect_clicked(move |_| {
         if let Some(island) = island.upgrade() {
             island.toggle(page);
         }
     });
-    widget.add_controller(click);
+    button
 }
 
 /// The layer windows of an island on a real output.
@@ -74,6 +68,8 @@ pub struct Island {
     shell: Weak<Shell>,
     /// Another screen shows a modal page: this screen is dimmed too.
     dimmed: Cell<bool>,
+    /// The keyboard came with Ctrl+Alt+Tab: it stays when a page closes.
+    keyboard: Cell<bool>,
     stack: gtk::Stack,
     page: RefCell<String>,
     /// Bumped on every page change, so an old auto-collapse timer does nothing.
@@ -115,6 +111,8 @@ impl Island {
             .vscrollbar_policy(gtk::PolicyType::External)
             .propagate_natural_width(true)
             .propagate_natural_height(true)
+            // Only a wrapper: Ctrl+Alt+Tab focuses the island's first item, not it.
+            .focusable(false)
             .child(&this.root)
             .build();
         window.set_child(Some(&fit));
@@ -135,7 +133,11 @@ impl Island {
             if key == gdk::Key::Escape
                 && let Some(this) = weak.upgrade()
             {
-                this.collapse();
+                // Escape closes the page, then gives the keyboard back to the windows.
+                match (this.is(IDLE), this.shell.upgrade()) {
+                    (true, Some(shell)) => shell.release_focus(),
+                    _ => this.collapse(),
+                }
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
@@ -185,6 +187,7 @@ impl Island {
             .vscrollbar_policy(gtk::PolicyType::External)
             .propagate_natural_width(true)
             .propagate_natural_height(true)
+            .focusable(false)
             .child(&stack)
             .build();
 
@@ -213,6 +216,7 @@ impl Island {
             me: me.clone(),
             shell: Rc::downgrade(shell),
             dimmed: Cell::new(false),
+            keyboard: Cell::new(false),
             stack: stack.clone(),
             page: RefCell::new(IDLE.into()),
             generation: Cell::new(0),
@@ -338,7 +342,8 @@ impl Island {
             s.window.set_layer(Layer::Overlay);
             s.window.set_keyboard_mode(KeyboardMode::Exclusive);
         } else {
-            s.window.set_keyboard_mode(KeyboardMode::None);
+            let mode = if self.keyboard.get() { KeyboardMode::Exclusive } else { KeyboardMode::None };
+            s.window.set_keyboard_mode(mode);
             s.window.set_layer(Layer::Top);
         }
         let modal = self.modal();
@@ -352,6 +357,12 @@ impl Island {
             }
         }
         set_catcher(&s.catcher, modal || self.interactive(&page));
+    }
+
+    /// Takes or gives back the keyboard while the island is collapsed.
+    pub fn set_keyboard(&self, on: bool) {
+        self.keyboard.set(on);
+        self.sync_surface();
     }
 
     /// Opens a quick settings sub-page (`"main"` goes back).

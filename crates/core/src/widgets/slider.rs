@@ -10,9 +10,11 @@ pub struct Slider {
 }
 
 impl Slider {
-    pub fn new(icon: &str) -> Self {
+    /// `name`: what a screen reader calls the scale ("Volume").
+    pub fn new(icon: &str, name: &str) -> Self {
         let icon = gtk::Button::builder().icon_name(icon).css_classes(["flat", "round"]).build();
         let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
+        super::name(&scale, name);
         scale.set_hexpand(true);
         let root = gtk::Box::builder().spacing(6).build();
         root.append(&icon);
@@ -27,6 +29,7 @@ impl Slider {
             .tooltip_text(tooltip)
             .css_classes(["flat", "round"])
             .build();
+        super::name(&arrow, tooltip);
         arrow.connect_clicked(move |_| f());
         self.root.append(&arrow);
     }

@@ -7,6 +7,7 @@ pub mod appearance;
 pub mod auth;
 pub mod cmd;
 pub mod dbus;
+mod focus;
 pub mod island;
 pub mod knobs;
 pub mod layer;

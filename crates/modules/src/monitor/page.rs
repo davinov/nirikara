@@ -142,6 +142,7 @@ impl AppRow {
         let name = gtk::Label::builder().hexpand(true).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
         let cpu = gtk::Label::builder().width_chars(4).xalign(1.0).css_classes(["numeric", "dim-label"]).build();
         let end = gtk::Button::builder().icon_name("window-close-symbolic").valign(gtk::Align::Center).css_classes(["flat", "circular", "end"]).build();
+        nirikara_core::widgets::name(&end, "End Process");
         let pids = Rc::new(RefCell::new(Vec::new()));
         let (p, c) = (pids.clone(), ctx.clone());
         end.connect_clicked(move |_| {

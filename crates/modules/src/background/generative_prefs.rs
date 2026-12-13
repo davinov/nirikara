@@ -77,6 +77,8 @@ fn palette_row(title: &str, colors: &Palette, changed: Rc<dyn Fn()>) -> (adw::Ac
         }
         let less = gtk::Button::builder().icon_name("list-remove-symbolic").tooltip_text("One Color Less").build();
         let more = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("One Color More").build();
+        nirikara_core::widgets::name(&less, "One Color Less");
+        nirikara_core::widgets::name(&more, "One Color More");
         for b in [&less, &more] {
             b.add_css_class("flat");
             b.add_css_class("circular");

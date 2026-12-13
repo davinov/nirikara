@@ -42,6 +42,17 @@ pub fn window(
     }
     let wrapper = layer::with_ears(glass, side);
     window.set_child(Some(&wrapper));
+    // Escape gives the keyboard (Ctrl+Alt+Tab) back to the windows.
+    let keys = gtk::EventControllerKey::new();
+    let shell = Rc::downgrade(&ctx.shell);
+    keys.connect_key_pressed(move |_, key, _, _| match (key, shell.upgrade()) {
+        (gdk::Key::Escape, Some(shell)) => {
+            shell.release_focus();
+            gtk::glib::Propagation::Stop
+        }
+        _ => gtk::glib::Propagation::Proceed,
+    });
+    window.add_controller(keys);
     // Attached or floating: the margins move, and CSS animates the corners.
     let mover = layer::margin_mover(&window, edges(side));
     let w = wrapper.downgrade();

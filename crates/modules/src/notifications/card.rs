@@ -27,6 +27,7 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
         .css_classes(["meta"])
         .build();
     let close = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).build();
+    nirikara_core::widgets::name(&close, "Dismiss");
     let top = gtk::Box::builder().spacing(6).build();
     top.append(&app_icon);
     top.append(&meta);

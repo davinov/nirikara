@@ -74,7 +74,8 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.quick_page("sound", move |ctx| page::page(&au, ctx.quick_page_opener("main")).upcast());
 
     reg.quick_slider(move |ctx| {
-        let volume = Slider::new("audio-volume-high-symbolic");
+        let volume = Slider::new("audio-volume-high-symbolic", "Volume");
+        nirikara_core::widgets::name(&volume.icon, "Mute");
         volume.add_arrow("Sound Devices", ctx.quick_page_opener("sound"));
         let a = audio.clone();
         volume.on_change(move |v| a.set_volume(v));

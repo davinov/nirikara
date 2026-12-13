@@ -116,6 +116,14 @@ Order: the gallery first, because it makes the other three easier to build.
     the focus (and is under it, when niri gives its place: floating windows on 26.04,
     tiled ones too after it), always, never (it then reserves its space). An 8 px strip on the bottom edge, under the dock, shows a hidden dock. A
     hidden dock waits just past the edge, still mapped, and slides once per change.
+18. **Keyboard access** — like GNOME's Ctrl+Alt+Tab. **Done.** The `focus-shell`
+    action (`core/src/focus.rs`) gives exclusive keyboard to the island, then each
+    shown wing of the focused screen (left, top, right, bottom), then none. The new
+    bar takes the keyboard before the old one lets go: in between, niri would focus a
+    window. Escape gives it back; so does a window or workspace focus change (an
+    activated item), read from niri's events, which report no focused window while a
+    layer has the keyboard. The island's click zones are flat buttons (a plain box
+    never takes the focus), so Tab reaches them and Enter or Space opens the page. Icon-only widgets get an accessible name (`widgets::name`).
 
 ### Done since (not planned as milestones)
 

@@ -180,5 +180,7 @@ pub fn page(media: &Rc<Media>) -> nirikara_core::module::Page {
 }
 
 fn small_button(icon: &str, tooltip: &str) -> gtk::Button {
-    gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).css_classes(["flat", "circular"]).build()
+    let b = gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).css_classes(["flat", "circular"]).build();
+    nirikara_core::widgets::name(&b, tooltip);
+    b
 }

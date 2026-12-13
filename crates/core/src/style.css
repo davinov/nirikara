@@ -125,7 +125,11 @@ window.shell {
 .island-page.idle {
   padding: 0 6px;
 }
+/* A flat button (see island::zone): no bold text or minimum size from the theme. */
 .island-zone {
+  min-height: 0;
+  min-width: 0;
+  font-weight: inherit;
   padding: 2px 8px;
   border-radius: 999px;
   transition: background-color 150ms ease-out;
@@ -135,6 +139,11 @@ window.shell {
 }
 .island-zone:active {
   background-color: alpha(currentColor, 0.18);
+}
+/* The keyboard focus (Ctrl+Alt+Tab), like libadwaita's focus ring. */
+.island-zone:focus-visible {
+  outline: 2px solid alpha(var(--accent-color), 0.5);
+  outline-offset: -2px;
 }
 
 .clock {

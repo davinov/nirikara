@@ -45,6 +45,7 @@ fn icon_button(tray: &Rc<Tray>, item: &TrayItem) -> gtk::Button {
     let button = gtk::Button::builder().child(&icon(item)).css_classes(["flat"]).build();
     let tip = item.item.tool_tip.as_ref().map(|t| t.title.clone()).or(item.item.title.clone());
     button.set_tooltip_text(tip.as_deref());
+    nirikara_core::widgets::name(&button, tip.as_deref().unwrap_or(&item.item.id));
 
     let (t, it) = (tray.clone(), item.clone());
     button.connect_clicked(move |b| {

@@ -21,3 +21,8 @@
 .wing button.ws.urgent {
   background: var(--error-bg-color);
 }
+/* A dot is too small for GTK's inner focus ring (Ctrl+Alt+Tab): a ring around it. */
+.wing button.ws:focus-visible {
+  outline: 2px solid alpha(var(--accent-color), 0.8);
+  outline-offset: 2px;
+}

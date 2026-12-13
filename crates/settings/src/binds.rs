@@ -23,6 +23,8 @@ pub const ACTIONS: &[Action] = &[
     // Through logind, so it locks with whichever shell runs.
     ("lock", "Lock Screen", Some("lock"), "Mod+L", &["loginctl", "lock-session"]),
     ("settings", "Shell Settings", None, "Mod+Comma", &["nirikara-settings"]),
+    // Like GNOME: the keyboard goes to the island, then each bar, then back.
+    ("focus-shell", "Move Focus to the Shell", None, "Ctrl+Alt+Tab", &["gapplication", "action", "dev.nirikara.Shell", "focus-shell"]),
     // Media keys. Volume goes straight to PipeWire, so it works even while the
     // shell restarts; the sound module still shows the popup.
     ("volume-up", "Volume Up", Some("sound"), "XF86AudioRaiseVolume", &["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"]),

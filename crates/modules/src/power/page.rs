@@ -47,6 +47,7 @@ impl Power {
         ];
         for (icon, label, ask, action) in entries {
             let button = gtk::Button::builder().icon_name(icon).css_classes(["power-button"]).build();
+            nirikara_core::widgets::name(&button, label);
             let item = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
             item.append(&button);
             item.append(&gtk::Label::builder().label(label).css_classes(["caption"]).build());

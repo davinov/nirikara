@@ -70,6 +70,7 @@ fn page(capture: &Rc<Capture>, shell: &Weak<Shell>, ctx: &Ctx) -> gtk::Box {
     let row = gtk::Box::builder().spacing(14).css_classes(["island-page", "panel"]).build();
     let item = |icon: &str, label: &str| {
         let button = gtk::Button::builder().icon_name(icon).halign(gtk::Align::Center).css_classes(["capture-button"]).build();
+        nirikara_core::widgets::name(&button, label);
         let caption = gtk::Label::builder().label(label).css_classes(["caption"]).build();
         let item = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
         item.append(&button);

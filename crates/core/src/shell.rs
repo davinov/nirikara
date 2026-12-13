@@ -78,6 +78,8 @@ pub struct Shell {
     /// The app actions made for island pages.
     actions: RefCell<Vec<&'static str>>,
     outputs: RefCell<Vec<Output>>,
+    /// Which bar has the keyboard (Ctrl+Alt+Tab).
+    focus: crate::focus::Focus,
     /// Until then, new windows play the login intro. A module turned on later does not.
     intro_until: Instant,
 }
@@ -117,7 +119,52 @@ impl Shell {
             });
         });
         this.rebuild_outputs();
+        // An activated item moved niri's focus (a dock app, a workspace dot): the
+        // keyboard goes back to the windows.
+        let weak = Rc::downgrade(&this);
+        this.niri.state.subscribe(move |_| {
+            if let Some(this) = weak.upgrade()
+                && this.focus.moved(this.niri_focus())
+            {
+                this.release_focus();
+            }
+        });
         this
+    }
+
+    /// niri's focused window and workspace.
+    fn niri_focus(&self) -> (Option<u64>, Option<u64>) {
+        let s = self.niri.state.get();
+        (s.windows.iter().find(|w| w.is_focused).map(|w| w.id), s.workspaces.iter().find(|w| w.is_focused).map(|w| w.id))
+    }
+
+    /// The bars of the focused screen, in keyboard order: the island, then the
+    /// shown wings (left, top, right, bottom).
+    fn focus_stops(&self) -> Vec<gtk::Window> {
+        let focused = self.niri.state.get().focused_output;
+        let outputs = self.outputs.borrow();
+        let real = || outputs.iter().filter(|o| o.connector.is_some());
+        let Some(o) = real().find(|o| o.connector == focused).or_else(|| real().next()) else { return Vec::new() };
+        let order = [layer::Edge::Left, layer::Edge::Top, layer::Edge::Right, layer::Edge::Bottom];
+        let mut wings: Vec<_> = o.modules.iter().flat_map(|m| &m.wings).filter(|(w, _)| w.is_visible()).collect();
+        wings.sort_by_key(|(_, e)| order.iter().position(|x| x == e));
+        o.island.surface.iter().map(|s| s.window.clone()).chain(wings.into_iter().map(|(w, _)| w.clone())).collect()
+    }
+
+    /// When `w` is an island's window, the island sets its own keyboard mode.
+    fn island_keyboard(&self, w: &gtk::Window, on: bool) -> bool {
+        let island = self.islands().into_iter().find(|i| i.surface.as_ref().is_some_and(|s| &s.window == w));
+        island.inspect(|i| i.set_keyboard(on)).is_some()
+    }
+
+    /// Gives the keyboard to the next bar of the focused screen (Ctrl+Alt+Tab).
+    pub fn focus_next(&self) {
+        self.focus.next(&self.focus_stops(), &|w, on| self.island_keyboard(w, on), self.niri_focus());
+    }
+
+    /// Gives the keyboard back to the windows.
+    pub fn release_focus(&self) {
+        self.focus.release(&|w, on| self.island_keyboard(w, on));
     }
 
     /// A shell with no windows and an in-memory config, for the gallery.
@@ -139,6 +186,7 @@ impl Shell {
             registry: RefCell::default(),
             actions: RefCell::new(Vec::new()),
             outputs: RefCell::new(Vec::new()),
+            focus: Default::default(),
             // Monitor details can arrive just after start and rebuild the windows:
             // they still play the intro.
             intro_until: Instant::now() + Duration::from_secs(2),
@@ -279,6 +327,12 @@ impl Shell {
 
     /// The pieces that belong to no module.
     fn register_core(self: &Rc<Self>, reg: &mut Registry) {
+        let weak = Rc::downgrade(self);
+        reg.action("focus-shell", move || {
+            if let Some(this) = weak.upgrade() {
+                this.focus_next();
+            }
+        });
         if crate::is_fake() {
             crate::auth::gallery(reg);
         }

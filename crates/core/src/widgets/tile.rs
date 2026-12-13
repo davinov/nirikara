@@ -34,6 +34,7 @@ impl Tile {
         root.append(&button);
         let arrow = with_arrow.then(|| {
             let a = gtk::Button::from_icon_name("go-next-symbolic");
+            super::name(&a, &format!("{} Details", title.label()));
             root.append(&a);
             a
         });

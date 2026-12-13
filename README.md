@@ -99,6 +99,7 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   (launcher, clipboard, quick settings, calendar, screen capture, system monitor, power
   menu, lock). Defaults: Mod+Space launcher, Mod+V clipboard, Mod+S quick settings,
   Mod+N calendar, Ctrl+Shift+Escape system monitor, Mod+L lock, Mod+Comma settings,
+  Ctrl+Alt+Tab focus the shell,
   and the media keys (volume, microphone, brightness, play / next / previous), which
   also work on the lock screen.
   A button resets a changed shortcut. A module's page shows its own shortcut too, and a
@@ -106,6 +107,10 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   the app writes them to `~/.config/niri/nirikara-binds.kdl` and checks the file with
   `niri validate`. Include it once, at the end of `config.kdl`:
   `include optional=true "nirikara-binds.kdl"`.
+- **Keyboard access**: like GNOME, Ctrl+Alt+Tab gives the keyboard to the island, then
+  to each bar of the focused screen (workspaces, tray, dock), then back to the windows.
+  Tab and the arrows move between items, Enter or Space opens one, Escape gives the
+  keyboard back. Icon-only buttons have names for screen readers (Orca).
 
 ## Layout
 
