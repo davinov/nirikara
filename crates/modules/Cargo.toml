@@ -13,5 +13,7 @@ wayland-protocols.workspace = true
 system-tray.workspace = true
 tokio.workspace = true
 async-channel.workspace = true
+gl.workspace = true
+libloading.workspace = true
 niri-shell-config.workspace = true
 niri-shell-core.workspace = true

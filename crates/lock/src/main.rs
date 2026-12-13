@@ -35,9 +35,8 @@ fn start(app: &adw::Application, demo: bool) {
     std::mem::forget(app.hold());
     let app = app.clone();
     let config = Config::load();
-    // A generative background has no image file, but its first frame takes a moment too.
-    let has_image =
-        config.background.mode == niri_shell_config::Mode::Generative || !config.background.image.is_empty();
+    // The generative background draws at once on the GPU: only an image needs the wait.
+    let has_image = config.background.mode == niri_shell_config::Mode::Image && !config.background.image.is_empty();
     let background = Background::new(&Observable::new(config));
     glib::spawn_future_local(async move {
         // Before locking: once locked, a screenshot would only show the lock.

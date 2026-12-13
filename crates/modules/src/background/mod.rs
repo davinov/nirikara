@@ -6,6 +6,7 @@ mod generative;
 mod generative_prefs;
 mod layer;
 mod prefs;
+mod shader;
 
 pub use layer::{Background, Look};
 

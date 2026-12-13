@@ -19,6 +19,9 @@ tokio = { version = "1", features = ["rt", "macros", "sync"] }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 async-channel = "2"
+# OpenGL for the generative background shader, loaded through EGL.
+gl = "0.14"
+libloading = "0.9"
 niri-shell-config = { path = "crates/config" }
 niri-shell-core = { path = "crates/core" }
 niri-shell-modules = { path = "crates/modules" }

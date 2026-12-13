@@ -17,8 +17,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   corners on the edge. Set `blur false` in the niri rule for no haze.
 - **Background**: an image and a color, or a generative background: soft colors that
   drift slowly, with a fold, like GNOME's amber wallpaper. Its colors (with presets),
-  speed and swirl are in the settings' Background tab. It draws 5 small frames a second
-  on the CPU, about 8% of one core in a release build. It also shows, blurred, behind the workspaces in the overview, with the
+  speed and swirl are in the settings' Background tab. A GPU shader draws it at 30
+  frames a second; the shell then uses about 4% of one core in a release build. It also shows, blurred, behind the workspaces in the overview, with the
   `niri-gtk-shell-backdrop` rule from `contrib/niri.kdl`.
 - **Lock screen**: `niri-gtk-shell-lock`, its own binary. It shows the blurred
   wallpaper, the clock and a password field, and checks the password with PAM.
