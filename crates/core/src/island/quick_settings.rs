@@ -26,7 +26,7 @@ pub fn build(ctx: &Ctx) -> gtk::Stack {
     reg.quick_sliders.iter().for_each(|make| page.append(&make(ctx)));
 
     // Tiles, two per row. Visible ones are placed again whenever one shows or hides.
-    let grid = gtk::Grid::builder().column_spacing(10).row_spacing(10).column_homogeneous(true).build();
+    let grid = gtk::Grid::builder().column_spacing(10).row_spacing(10).column_homogeneous(true).row_homogeneous(true).build();
     let tiles: Vec<gtk::Widget> = reg.quick_tiles.iter().map(|make| make(ctx)).collect();
     let layout = Rc::new({
         let (grid, tiles) = (grid.clone(), tiles.clone());
