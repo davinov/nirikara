@@ -1,3 +1,5 @@
+<img src="contrib/icons/hicolor/scalable/apps/dev.nirikara.Shell.svg" width="128" alt="" align="right">
+
 # nirikara
 
 A discreet desktop shell for [niri](https://github.com/YaLTeR/niri), written in
@@ -67,4 +69,4 @@ WAYLAND_DISPLAY=wayland-1 nirikara-lock
 
 ## License
 
-MIT
+GPL-3.0-or-later, like niri. See [LICENSE](LICENSE).
