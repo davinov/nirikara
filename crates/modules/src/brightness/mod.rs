@@ -31,6 +31,11 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         }
     });
 
+    for (name, delta) in [("brightness-up", 0.05), ("brightness-down", -0.05)] {
+        let b = brightness.clone();
+        reg.action(name, move || b.step(delta));
+    }
+
     reg.quick_slider(move |_| {
         let slider = Slider::new(ICON);
         let b = brightness.clone();

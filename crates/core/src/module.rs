@@ -63,6 +63,7 @@ impl Ctx {
 pub type Make = Rc<dyn Fn(&Ctx) -> gtk::Widget>;
 pub type Story = Rc<dyn Fn(&Island)>;
 type ScreenWindows = Rc<dyn Fn(&gdk::Monitor) -> Vec<gtk::Window>>;
+type Run = Rc<dyn Fn()>;
 
 /// An island page, like the launcher or the calendar.
 pub struct Page {
@@ -128,6 +129,8 @@ pub struct Registry {
     pub(crate) quick_tiles: Vec<Make>,
     pub(crate) quick_pages: Vec<(&'static str, Make)>,
     pub(crate) pages: Vec<PageDef>,
+    /// App actions that run code instead of opening a page (media keys).
+    pub(crate) actions: Vec<(&'static str, Run)>,
     pub wings: Vec<(Side, Make)>,
     pub(crate) screen_windows: Vec<ScreenWindows>,
     pub gallery: Gallery,
@@ -153,6 +156,7 @@ impl Registry {
             all.quick_tiles.extend(r.quick_tiles.iter().cloned());
             all.quick_pages.extend(r.quick_pages.iter().cloned());
             all.pages.extend(r.pages.iter().cloned());
+            all.actions.extend(r.actions.iter().cloned());
             all.wings.extend(r.wings.iter().cloned());
             all.screen_windows.extend(r.screen_windows.iter().cloned());
             all.gallery.rows.extend(r.gallery.rows.iter().cloned());
@@ -225,6 +229,11 @@ impl Registry {
     /// name, for keybinds: `gapplication action dev.nirigtk.Shell <name>`.
     pub fn page(&mut self, name: &'static str, interactive: bool, make: impl Fn(&Ctx) -> Page + 'static) {
         self.pages.push(PageDef { name, interactive, modal: false, make: Rc::new(make) });
+    }
+
+    /// An app action for keybinds, run with `gapplication action dev.nirigtk.Shell <name>`.
+    pub fn action(&mut self, name: &'static str, f: impl Fn() + 'static) {
+        self.actions.push((name, Rc::new(f)));
     }
 
     /// A modal island page: while it shows, every screen is dimmed, a click

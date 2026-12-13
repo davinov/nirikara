@@ -43,6 +43,7 @@ KDL
 # The shell's shortcuts, as the Keyboard page sets them. The lock shortcut
 # starts the demo lock: loginctl would lock the real session.
 "$root/target/debug/niri-gtk-shell-settings" --print-binds \
-    | sed "s|spawn \"loginctl\" \"lock-session\"|spawn \"$root/target/debug/niri-gtk-shell-lock\" \"--demo\"|" \
+    | sed -e "s|spawn \"loginctl\" \"lock-session\"|spawn \"$root/target/debug/niri-gtk-shell-lock\" \"--demo\"|" \
+          -e "s|spawn \"niri-gtk-shell-settings\"|spawn \"$root/target/debug/niri-gtk-shell-settings\"|" \
     > "$dir/binds.kdl"
 dbus-run-session niri -c "$dir/config.kdl"

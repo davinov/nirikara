@@ -154,12 +154,20 @@ impl Shortcuts {
         };
         let shell = adw::PreferencesGroup::builder().title("Shell").description(description).build();
         let modules = adw::PreferencesGroup::builder().title("Modules").build();
-        for &(id, title, module, _, _) in ACTIONS {
-            let group = if module.is_some() { &modules } else { &shell };
+        let media = adw::PreferencesGroup::builder().title("Media Keys").build();
+        for &(id, title, module, default, _) in ACTIONS {
+            let group = if binds::is_media_key(default) {
+                &media
+            } else if module.is_some() {
+                &modules
+            } else {
+                &shell
+            };
             group.add(&self.row(id, title));
         }
         page.add(&shell);
         page.add(&modules);
+        page.add(&media);
         page
     }
 
@@ -169,7 +177,8 @@ impl Shortcuts {
         if mine.is_empty() {
             return None;
         }
-        let group = adw::PreferencesGroup::builder().title("Shortcut").build();
+        let title = if mine.len() > 1 { "Shortcuts" } else { "Shortcut" };
+        let group = adw::PreferencesGroup::builder().title(title).build();
         for &&(id, title, _, _, _) in &mine {
             group.add(&self.row(id, title));
         }

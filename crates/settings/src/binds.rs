@@ -18,10 +18,28 @@ pub const ACTIONS: &[Action] = &[
     // niri's own screenshot binds (Print) already cover most of it.
     ("capture", "Screen Capture", Some("capture"), "", &["gapplication", "action", "dev.nirigtk.Shell", "capture"]),
     ("monitor", "System Monitor", Some("monitor"), "Ctrl+Shift+Escape", &["gapplication", "action", "dev.nirigtk.Shell", "monitor"]),
-    ("power-menu", "Power Menu", Some("power"), "Mod+Escape", &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
+    // No default: niri's own config binds Mod+Escape (keyboard shortcuts inhibit).
+    ("power-menu", "Power Menu", Some("power"), "", &["gapplication", "action", "dev.nirigtk.Shell", "power-menu"]),
     // Through logind, so it locks with whichever shell runs.
     ("lock", "Lock Screen", Some("lock"), "Mod+L", &["loginctl", "lock-session"]),
+    ("settings", "Shell Settings", None, "Mod+Comma", &["niri-gtk-shell-settings"]),
+    // Media keys. Volume goes straight to PipeWire, so it works even while the
+    // shell restarts; the sound module still shows the popup.
+    ("volume-up", "Volume Up", Some("sound"), "XF86AudioRaiseVolume", &["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"]),
+    ("volume-down", "Volume Down", Some("sound"), "XF86AudioLowerVolume", &["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]),
+    ("volume-mute", "Mute", Some("sound"), "XF86AudioMute", &["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]),
+    ("mic-mute", "Mute Microphone", Some("sound"), "XF86AudioMicMute", &["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]),
+    ("brightness-up", "Brightness Up", Some("brightness"), "XF86MonBrightnessUp", &["gapplication", "action", "dev.nirigtk.Shell", "brightness-up"]),
+    ("brightness-down", "Brightness Down", Some("brightness"), "XF86MonBrightnessDown", &["gapplication", "action", "dev.nirigtk.Shell", "brightness-down"]),
+    ("media-play-pause", "Play or Pause", Some("media"), "XF86AudioPlay", &["gapplication", "action", "dev.nirigtk.Shell", "media-play-pause"]),
+    ("media-next", "Next Track", Some("media"), "XF86AudioNext", &["gapplication", "action", "dev.nirigtk.Shell", "media-next"]),
+    ("media-previous", "Previous Track", Some("media"), "XF86AudioPrev", &["gapplication", "action", "dev.nirigtk.Shell", "media-previous"]),
 ];
+
+/// A media key (volume, brightness, play): it also works on the lock screen.
+pub fn is_media_key(keys: &str) -> bool {
+    keys.starts_with("XF86")
+}
 
 /// The keys of action `id`: the user's choice, else the default. `None` when
 /// it has none. The config stores an empty string for a shortcut turned off.
@@ -67,7 +85,8 @@ pub fn render(binds: &BTreeMap<String, String>, disabled: &[String]) -> String {
         }
         let Some(keys) = keys(binds, id).filter(|k| valid(k)).map(|k| as_mod(&k)) else { continue };
         let args: Vec<String> = cmd.iter().map(|a| format!("\"{a}\"")).collect();
-        out += &format!("    {keys} hotkey-overlay-title=\"{title}\" {{ spawn {}; }}\n", args.join(" "));
+        let locked = if is_media_key(&keys) { " allow-when-locked=true" } else { "" };
+        out += &format!("    {keys}{locked} hotkey-overlay-title=\"{title}\" {{ spawn {}; }}\n", args.join(" "));
     }
     out + "}\n"
 }
@@ -179,6 +198,8 @@ mod tests {
         // Not set: the default. The broken clipboard keys are left out, not replaced.
         assert!(kdl.contains("Mod+S hotkey-overlay-title=\"Quick Settings\""));
         assert!(!kdl.contains("\"Clipboard History\""));
+        assert!(kdl.contains("XF86AudioMute allow-when-locked=true hotkey-overlay-title=\"Mute\""));
+        assert!(!kdl.contains("Mod+L allow-when-locked"));
     }
 
     #[test]

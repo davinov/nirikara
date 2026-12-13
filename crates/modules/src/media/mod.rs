@@ -32,6 +32,13 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     media.current.subscribe(move |_| follow());
 
     let m = media.clone();
+    reg.action("media-play-pause", move || m.play_pause());
+    let m = media.clone();
+    reg.action("media-next", move || m.next());
+    let m = media.clone();
+    reg.action("media-previous", move || m.previous());
+
+    let m = media.clone();
     reg.island_item(move |ctx| {
         let cover = gtk::Image::builder().pixel_size(18).css_classes(["cover"]).build();
         let bars = bars(&levels);

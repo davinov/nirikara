@@ -50,6 +50,15 @@ impl Brightness {
         self.level.update(level);
     }
 
+    /// Brighter or darker by `delta` (a brightness key). The level updates at
+    /// once, so quick presses add up before sysfs is read again.
+    pub fn step(&self, delta: f64) {
+        let Some(level) = self.level.get() else { return };
+        let level = (level + delta).clamp(0.01, 1.0);
+        self.set(level);
+        self.level.update(Some(level));
+    }
+
     pub fn set(&self, fraction: f64) {
         if niri_shell_core::is_fake() {
             return self.level.update(Some(fraction.clamp(0.01, 1.0)));

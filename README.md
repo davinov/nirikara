@@ -84,7 +84,9 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
 - **Keyboard shortcuts**: Settings > Keyboard sets the shell's shortcuts
   (launcher, clipboard, quick settings, calendar, screen capture, system monitor, power
   menu, lock). Defaults: Mod+Space launcher, Mod+V clipboard, Mod+S quick settings,
-  Mod+N calendar, Ctrl+Shift+Escape system monitor, Mod+Escape power menu, Mod+L lock.
+  Mod+N calendar, Ctrl+Shift+Escape system monitor, Mod+L lock, Mod+Comma settings,
+  and the media keys (volume, microphone, brightness, play / next / previous), which
+  also work on the lock screen.
   A button resets a changed shortcut. A module's page shows its own shortcut too, and a
   module that is off leaves its keys free. niri runs binds, so
   the app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl` and checks the file with

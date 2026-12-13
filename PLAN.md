@@ -231,6 +231,8 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
   that module's page, and leaves the binds file while the module is off.
   Click a row, press the new keys, done. Backspace turns a shortcut off, Escape cancels.
   Each action has a default (Mod+Space launcher, Mod+L lock…), and a button resets it.
+  The media keys are there too: volume through `wpctl`, brightness and play / next /
+  previous through the shell's app actions (`Registry::action`), allowed when locked.
   Keys are written as `Mod`, so they are Super in the session and Alt in a nested one;
   `scripts/nested.sh` builds its binds from the same list (`--print-binds`).
 - Binds call `gapplication action dev.nirigtk.Shell <action>` (about 10 ms).

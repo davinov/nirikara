@@ -253,8 +253,8 @@ impl Shell {
         ModuleWindows { id: r.id, windows, wings, _scope: scope }
     }
 
-    /// One app action per interactive page, for keybinds. Pages of stopped
-    /// modules lose theirs.
+    /// One app action per interactive page and per module action, for
+    /// keybinds. Stopped modules lose theirs.
     fn sync_actions(self: &Rc<Self>) {
         let wanted = self.actions();
         for old in self.actions.borrow().iter().filter(|a| !wanted.contains(a)) {
@@ -264,8 +264,11 @@ impl Shell {
             let action = gio::SimpleAction::new(name, None);
             let weak = Rc::downgrade(self);
             action.connect_activate(move |_, _| {
-                if let Some(this) = weak.upgrade() {
-                    this.toggle(name);
+                let Some(this) = weak.upgrade() else { return };
+                let reg = this.registry();
+                match reg.actions.iter().find(|a| a.0 == name) {
+                    Some((_, run)) => run(),
+                    None => this.toggle(name),
                 }
             });
             self.app.add_action(&action);
@@ -298,12 +301,12 @@ impl Shell {
         self.registry.borrow().clone()
     }
 
-    /// Island pages that keybinds can open.
+    /// Island pages that keybinds can open, and module actions.
     pub fn actions(&self) -> Vec<&'static str> {
         let reg = self.registry();
         // Modal pages open when their module asks, never from a keybind.
         let pages = reg.pages.iter().filter(|p| p.interactive && !p.modal).map(|p| p.name);
-        std::iter::once(island::QUICK_SETTINGS).chain(pages).collect()
+        std::iter::once(island::QUICK_SETTINGS).chain(pages).chain(reg.actions.iter().map(|a| a.0)).collect()
     }
 
     /// An island with no window. It gets OSDs and popups like a real one.
