@@ -11,7 +11,9 @@ window.shell {
   backdrop-filter: blur(16px);
   border-radius: 16px;
   min-height: 34px;
-  box-shadow: inset 0 0 0 1px alpha(currentColor, 0.08);
+  /* Glass: a faint light from the top, and a light rim brighter on the top edge. */
+  background-image: linear-gradient(to bottom, alpha(white, 0.07), alpha(white, 0.02) 40%, transparent);
+  box-shadow: inset 0 1px alpha(white, 0.14), inset 0 0 0 1px alpha(white, 0.07);
   /* Same length as the margin move in layer.rs (MOVE_US). The color fades
      between the idle and open opacities. */
   transition: border-radius 150ms ease-out, box-shadow 150ms ease-out, background-color 200ms ease-out;
@@ -23,16 +25,21 @@ window.shell {
 .ears.attached-top > .glass.osd-pane,
 .ears.attached-top > .glass.wing {
   border-radius: 0 0 16px 16px;
-  /* The inner border would draw a line between the glass pane and its ears. */
-  box-shadow: none;
+  /* The light comes from the free edge, and fades out halfway: the half next to the
+     flat ears stays flat, so no seam shows. */
+  background-image: linear-gradient(to top, alpha(white, 0.07), transparent 50%);
+  box-shadow: inset 0 -1px alpha(white, 0.14);
 }
 .ears.attached-left > .glass.wing {
   border-radius: 0 16px 16px 0;
-  box-shadow: none;
+  background-image: linear-gradient(to left, alpha(white, 0.07), transparent 50%);
+  box-shadow: inset -1px 0 alpha(white, 0.14);
 }
+/* Its ears are on two sides: no light. */
 .ears.attached-top-right > .glass.wing {
   border-radius: 0 0 0 16px;
   box-shadow: none;
+  background-image: none;
 }
 /* Ears take no space when floating, and grow to 16px when attached. */
 .ear {

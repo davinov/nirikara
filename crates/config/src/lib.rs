@@ -219,7 +219,7 @@ impl Default for Clock {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { opacity: 0.6, opacity_open: 0.85, attached: false, always_dark: true }
+        Self { opacity: 0.35, opacity_open: 0.6, attached: false, always_dark: true }
     }
 }
 
