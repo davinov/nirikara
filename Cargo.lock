@@ -907,6 +907,7 @@ dependencies = [
  "libadwaita",
  "niri-ipc",
  "nirikara-config",
+ "nirikara-plugin",
 ]
 
 [[package]]

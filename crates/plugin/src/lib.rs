@@ -278,9 +278,85 @@ pub mod options {
     }
 }
 
+/// Starts apps each in its own systemd scope, like GNOME does. A child of the
+/// shell would otherwise stay in the shell's service: its memory would count as
+/// the shell's, and restarting the shell would close it.
+pub mod launch {
+    use gtk::prelude::*;
+    use gtk::{gdk, gio, glib};
+
+    /// Starts `app`. Errors are printed.
+    pub fn app(app: &gio::AppInfo) {
+        let ctx = gdk::Display::default().map(|d| d.app_launch_context().upcast::<gio::AppLaunchContext>());
+        if let Some(ctx) = &ctx {
+            ctx.connect_launched(|_, info, data| {
+                // D-Bus activated apps give no pid: the bus already runs them in a scope.
+                let pid = glib::VariantDict::new(Some(data)).lookup::<i32>("pid").ok().flatten();
+                if let Some(pid) = pid {
+                    to_scope(pid, &info.id().unwrap_or_default());
+                }
+            });
+        }
+        if let Err(e) = app.launch(&[], ctx.as_ref()) {
+            eprintln!("launch {}: {e}", app.name());
+        }
+    }
+
+    /// Starts a command (argv).
+    pub fn command(argv: &[&str]) {
+        let argv: Vec<std::path::PathBuf> = argv.iter().map(Into::into).collect();
+        let argv: Vec<&std::path::Path> = argv.iter().map(|p| p.as_path()).collect();
+        match glib::spawn_async(None::<&str>, &argv, &[] as &[&std::path::Path], glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD, None) {
+            Ok(pid) => {
+                glib::child_watch_add_local(pid, |_, _| {}); // reaps it
+                to_scope(pid.0, &argv[0].to_string_lossy());
+            }
+            Err(e) => eprintln!("launch {}: {e}", argv[0].display()),
+        }
+    }
+
+    /// The scope's name, from the app's id: `app-nirikara-<id>-<pid>.scope`.
+    pub(crate) fn unit(id: &str, pid: i32) -> String {
+        let id = id.rsplit('/').next().unwrap_or(id).trim_end_matches(".desktop");
+        let id: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || "-_.:".contains(c) { c } else { '_' }).collect();
+        format!("app-nirikara-{id}-{pid}.scope")
+    }
+
+    fn to_scope(pid: i32, id: &str) {
+        let unit = unit(id, pid);
+        glib::spawn_future_local(async move {
+            let props = [
+                ("PIDs", vec![pid as u32].to_variant()),
+                ("Slice", "app.slice".to_variant()),
+                ("CollectMode", "inactive-or-failed".to_variant()),
+            ];
+            let props: Vec<(&str, glib::Variant)> = props.into_iter().collect();
+            let args = (unit.as_str(), "fail", props, Vec::<(String, Vec<(String, glib::Variant)>)>::new()).to_variant();
+            let reply = match gio::bus_get_future(gio::BusType::Session).await {
+                Ok(bus) => bus
+                    .call_future(Some("org.freedesktop.systemd1"), "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", Some(&args), None, gio::DBusCallFlags::NONE, 2000)
+                    .await
+                    .map(|_| ()),
+                Err(e) => Err(e),
+            };
+            // Without a systemd user session (a nested test session), it stays a child.
+            if let Err(e) = reply {
+                eprintln!("launch: no scope for {unit}: {e}");
+            }
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::options;
+
+    #[test]
+    fn scope_names_are_valid_units() {
+        assert_eq!(super::launch::unit("org.gnome.Nautilus.desktop", 42), "app-nirikara-org.gnome.Nautilus-42.scope");
+        assert_eq!(super::launch::unit("/usr/bin/nirikara-settings", 7), "app-nirikara-nirikara-settings-7.scope");
+        assert_eq!(super::launch::unit("my app+x", 1), "app-nirikara-my_app_x-1.scope");
+    }
 
     #[test]
     fn options_keep_the_rest_of_the_config() {

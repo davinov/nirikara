@@ -439,15 +439,14 @@ impl Shell {
         }
         // Prefer the settings binary built next to this one.
         let sibling = std::env::current_exe().ok().map(|p| p.with_file_name("nirikara-settings"));
-        let mut cmd = match sibling.filter(|p| p.exists()) {
-            Some(p) => glib::shell_quote(p).to_string_lossy().to_string(),
+        let exe = match sibling.filter(|p| p.exists()) {
+            Some(p) => p.to_string_lossy().to_string(),
             None => "nirikara-settings".to_string(),
         };
+        let mut argv = vec![exe.as_str()];
         if let Some(m) = module {
-            cmd += &format!(" --module {}", glib::shell_quote(m).to_string_lossy());
+            argv.extend(["--module", m]);
         }
-        if let Err(e) = glib::spawn_command_line_async(&cmd) {
-            eprintln!("settings: {e}");
-        }
+        nirikara_plugin::launch::command(&argv);
     }
 }

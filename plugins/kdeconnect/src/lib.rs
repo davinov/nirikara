@@ -479,9 +479,7 @@ impl Extension for PhonePage {
                 if is_gallery() {
                     return eprintln!("kdeconnect: open the app (gallery: not opened)");
                 }
-                if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
-                    eprintln!("kdeconnect: cannot open the app: {e}");
-                }
+                nirikara_plugin::launch::app(&app);
             });
             head.append(&open);
         }

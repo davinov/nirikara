@@ -1,7 +1,7 @@
 //! App launcher: type to filter, Enter or click to start, arrows to move.
 
 use gtk::prelude::*;
-use gtk::{gdk, gio};
+use gtk::gio;
 use nirikara_core::island::Island;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -98,11 +98,10 @@ impl Launcher {
                 let Some(app) = usize::try_from(index).ok().and_then(|i| shown.borrow().get(i).cloned()) else {
                     return;
                 };
-                let ctx = gdk::Display::default().map(|d| d.app_launch_context());
                 if nirikara_core::is_fake() {
                     eprintln!("fake mode: {} not launched", app.name());
-                } else if let Err(e) = app.launch(&[], ctx.as_ref()) {
-                    eprintln!("launcher: {e}");
+                } else {
+                    nirikara_plugin::launch::app(&app);
                 }
                 if let Some(i) = island.upgrade() {
                     i.collapse();

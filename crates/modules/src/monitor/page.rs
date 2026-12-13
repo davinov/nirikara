@@ -39,9 +39,7 @@ pub fn build(reading: &Rc<Observable<Reading>>, shell: &Weak<Shell>, ctx: &Ctx) 
             if nirikara_core::is_fake() {
                 return eprintln!("monitor: open {} (gallery: not opened)", app.name());
             }
-            if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
-                eprintln!("monitor: {e}");
-            }
+            nirikara_plugin::launch::app(&app);
         });
         // The app can change in the settings: name it when the tooltip shows.
         open.connect_query_tooltip(move |_, _, _, _, tip| {
