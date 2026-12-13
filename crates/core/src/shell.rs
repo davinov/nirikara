@@ -195,7 +195,7 @@ impl Shell {
         this.config.subscribe(move |c| {
             if let Some(this) = weak.upgrade() {
                 let a = &c.appearance;
-                this.style.set_appearance(a.opacity, a.opacity_open, a.always_dark, a.glass_light);
+                this.style.set_appearance(a.opacity, a.opacity_open, a.always_dark, a.glass_light, a.ears);
             }
         });
         let (scope, mut reg) = (Scope::new(), Registry::default());

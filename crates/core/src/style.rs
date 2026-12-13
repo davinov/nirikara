@@ -70,7 +70,7 @@ impl Style {
 
     /// `idle` for every glass pane, `open` for the island while it shows something.
     /// `dark`: the shell stays dark in light style too. `light`: the glass light.
-    pub fn set_appearance(&self, idle: f64, open: f64, dark: bool, light: bool) {
+    pub fn set_appearance(&self, idle: f64, open: f64, dark: bool, light: bool, ears: bool) {
         let pct = |o: f64| (o.clamp(0.0, 1.0) * 100.0).round();
         let (idle, open) = (pct(idle), pct(open.max(idle)));
         let mix = |p| format!("color-mix(in srgb, var(--window-bg-color) {p}%, transparent)");
@@ -79,11 +79,14 @@ impl Style {
              .island-open {{ --glass-bg-color: {}; }}
              .glass {{ background-color: var(--glass-bg-color); }}
              {}
+             {}
              {}",
             mix(idle),
             mix(open),
             if dark { include_str!("dark.css") } else { "" },
-            if light { "" } else { include_str!("flat.css") }
+            if light { "" } else { include_str!("flat.css") },
+            // This sheet's priority beats the ears' sizes: the ears shrink to nothing.
+            if ears { "" } else { ".ear, .ear-row { min-width: 0; min-height: 0; }" }
         ));
     }
 }

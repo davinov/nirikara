@@ -48,6 +48,8 @@ pub struct Appearance {
     pub opacity_open: f64,
     /// Glass panes touch the screen edge instead of floating near it.
     pub attached: bool,
+    /// When attached, small curves join the glass to the screen edge.
+    pub ears: bool,
     /// The shell stays dark in light style too, like GNOME Shell.
     pub always_dark: bool,
     /// A faint light and a light rim on the glass panes.
@@ -251,7 +253,7 @@ impl Default for Clock {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { opacity: 0.35, opacity_open: 0.6, attached: false, always_dark: true, glass_light: true }
+        Self { opacity: 0.35, opacity_open: 0.6, attached: false, ears: true, always_dark: true, glass_light: true }
     }
 }
 
@@ -335,6 +337,7 @@ mod tests {
         c.appearance.opacity_open = 0.9;
         c.appearance.always_dark = false;
         c.appearance.glass_light = false;
+        c.appearance.ears = false;
         c.background = Background {
             mode: Mode::Generative,
             image: "/tmp/a.jxl".into(),

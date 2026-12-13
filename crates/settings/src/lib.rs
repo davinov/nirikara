@@ -182,7 +182,11 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     let attached =
         switch_row("Attached to Screen Edges", c.appearance.attached, set(e, |c, on: bool| c.appearance.attached = on));
     attached.set_subtitle("The island and wings touch the edge instead of floating");
+    let ears = switch_row("Curved Corners", c.appearance.ears, set(e, |c, on: bool| c.appearance.ears = on));
+    ears.set_subtitle("When attached, the glass curves into the screen edge");
+    attached.bind_property("active", &ears, "sensitive").sync_create().build();
     appearance.push(attached.upcast());
+    appearance.push(ears.upcast());
     let dark = switch_row("Always Dark", c.appearance.always_dark, set(e, |c, on: bool| c.appearance.always_dark = on));
     dark.set_subtitle("Like GNOME, the shell stays dark in light style too");
     appearance.push(dark.upcast());

@@ -22,7 +22,8 @@ with GTK4 and libadwaita. It looks like GNOME and is built around a "dynamic isl
   place for tiled windows; with a newer niri, the focused window must also be under it.
 - **Floating or attached**: the glass panes float near the screen edges, or touch them
   ("Attached to Screen Edges" in the settings); the tray then sits in the top-right
-  corner. The switch animates. Attached glass panes curve into the edge. The blur
+  corner. The switch animates. Attached glass panes curve into the edge ("Curved
+  Corners" turns the curves off; the tray curves only into the top edge). The blur
   follows the glass exactly: GTK asks niri for it through `backdrop-filter`
   (ext-background-effect-v1). The small curves are blurred too, row by row.
 - **Always dark**: like GNOME Shell, the shell stays dark in light style too. Apps and
