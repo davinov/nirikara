@@ -1,3 +1,7 @@
+/* .shell-pane: a glass pane shown in another window (the gallery). */
+.shell-pane {
+  color: var(--window-fg-color);
+}
 window.shell {
   background: none;
   /* Without GTK's "background" class, the text color must be set here. */

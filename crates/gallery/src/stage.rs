@@ -61,6 +61,8 @@ impl Stage {
             panes.push((wrapper, *side));
         }
         for (pane, side) in &panes {
+            // Like the shell's windows: "Always Dark" gives it the dark colors.
+            pane.add_css_class("shell-pane");
             let (h, v) = align(*side);
             pane.set_halign(h);
             pane.set_valign(v);

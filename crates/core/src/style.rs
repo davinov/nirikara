@@ -75,7 +75,7 @@ impl Style {
         let (idle, open) = (pct(idle), pct(open.max(idle)));
         let mix = |p| format!("color-mix(in srgb, var(--window-bg-color) {p}%, transparent)");
         self.dynamic.load_from_string(&format!(
-            ":root {{ --glass-bg-color: {}; }}
+            ":root, .shell-pane {{ --glass-bg-color: {}; }}
              .island-open {{ --glass-bg-color: {}; }}
              .glass {{ background-color: var(--glass-bg-color); }}
              {}

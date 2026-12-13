@@ -3,6 +3,7 @@
    the gallery) get libadwaita's dark colors (libadwaita 1.8). Apps and the
    wallpaper still follow the style. */
 window.shell,
+.shell-pane,
 .glass {
   --window-bg-color: #222226;
   --window-fg-color: white;
