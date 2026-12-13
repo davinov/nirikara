@@ -35,9 +35,8 @@ impl Power {
         confirm_box.append(&buttons);
 
         let row = gtk::Box::builder().spacing(14).build();
-        let s = shell.clone();
         let entries: [(&str, &str, bool, Action); 5] = [
-            ("system-lock-screen-symbolic", "Lock", false, Rc::new(move || super::lock(&s))),
+            ("system-lock-screen-symbolic", "Lock", false, Rc::new(super::lock)),
             ("weather-clear-night-symbolic", "Suspend", false, Rc::new(session::suspend)),
             ("system-log-out-symbolic", "Log Out", true, {
                 let s = shell.clone();

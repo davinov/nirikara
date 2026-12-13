@@ -72,8 +72,8 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         while let Ok((timer, is_idle)) = rx.recv().await {
             let Some(shell) = shell.upgrade() else { break };
             match (timer, is_idle) {
-                // The lock command, so a custom locker works too. By default it asks logind.
-                (LOCK, true) => crate::power::lock(&shell),
+                // Through logind, like the lock button.
+                (LOCK, true) => crate::power::lock(),
                 // niri turns them back on at the next input.
                 (SCREENS_OFF, true) => shell.niri.action(niri_ipc::Action::PowerOffMonitors {}),
                 _ => {}

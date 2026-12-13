@@ -7,7 +7,7 @@ mod session;
 use adw::prelude::*;
 use gtk::glib;
 use niri_shell_core::module::Page;
-use niri_shell_core::prefs::{Prefs, entry_row};
+use niri_shell_core::prefs::Prefs;
 use niri_shell_core::{Module, Registry, Shell, css, widgets};
 use std::rc::Rc;
 
@@ -16,11 +16,12 @@ pub const MODULE: Module = Module { id: "power", title: "Power Menu", start, pre
 /// The island page, also the D-Bus action for keybinds.
 const PAGE: &str = "power-menu";
 
-pub fn lock(shell: &Shell) {
+pub fn lock() {
     if niri_shell_core::is_fake() {
         return eprintln!("fake mode: lock skipped");
     }
-    let mut cmd = shell.config.get().commands.lock;
+    // logind asks the Screen Lock module, or any other locker that listens to it.
+    let mut cmd = "loginctl lock-session".to_string();
     if crate::lock::nested() {
         // loginctl would lock the real session: lock the nested one, in demo mode.
         cmd = format!("{} --demo", crate::lock::exe().display());
@@ -40,7 +41,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let ctx = ctx.clone();
         widgets::round_button("system-lock-screen-symbolic", "Lock", move || {
             ctx.collapse();
-            lock(&ctx.shell);
+            lock();
         })
         .upcast()
     });
@@ -56,7 +57,4 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.gallery_story("Power menu", |i| i.show(PAGE));
 }
 
-fn prefs(p: &mut Prefs) {
-    let lock = entry_row("Lock Command", &p.config.commands.lock, p.set(|c, t: String| c.commands.lock = t));
-    p.row("shell", "Commands", &lock);
-}
+fn prefs(_: &mut Prefs) {}

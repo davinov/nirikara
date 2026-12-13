@@ -13,7 +13,6 @@ pub struct Config {
     pub appearance: Appearance,
     pub background: Background,
     pub notifications: Notifications,
-    pub commands: Commands,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/niri-gtk-shell-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -130,12 +129,6 @@ impl Default for Idle {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default)]
-pub struct Commands {
-    pub lock: String,
-}
-
 impl Default for Clock {
     fn default() -> Self {
         Self { format: "%a %e %b  %H:%M".into() }
@@ -164,12 +157,6 @@ impl Default for Background {
 impl Default for Notifications {
     fn default() -> Self {
         Self { timeout_secs: 5, do_not_disturb: false }
-    }
-}
-
-impl Default for Commands {
-    fn default() -> Self {
-        Self { lock: "loginctl lock-session".into() }
     }
 }
 
@@ -218,6 +205,13 @@ mod tests {
         let c = Config::parse("[modules]\ndisabled = [\"tray\"]\n").unwrap();
         assert_eq!(c.modules.disabled, ["tray"]);
         assert_eq!(c.notifications, Notifications::default());
+    }
+
+    #[test]
+    fn removed_keys_are_ignored() {
+        // `[commands] lock` was removed: old config files must still load.
+        let c = Config::parse("[commands]\nlock = \"swaylock\"\n").unwrap();
+        assert_eq!(c, Config::default());
     }
 
     #[test]

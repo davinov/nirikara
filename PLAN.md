@@ -157,7 +157,8 @@ Work needed in the existing code:
   after a key press. Battery and notification count, but no notification content.
 - When it locks:
   - `loginctl lock-session` and the island's lock button: the shell listens to logind's
-    `Lock` signal and starts the lock binary. `commands.lock` then defaults to it.
+    `Lock` signal and starts the lock binary. (The old `commands.lock` setting is gone:
+    another locker can answer logind instead, with our Screen Lock module turned off.)
   - Before sleep: a logind delay inhibitor, so the screen is locked before suspend.
   - After idle time: `ext-idle-notify-v1` (niri supports it). A setting for the delay,
     and another one to turn off the screen (`niri msg action power-off-monitors`).
