@@ -213,50 +213,49 @@ niri reads the keybinds, not the shell. So the settings app writes them in a nir
   the old file is restored and the settings app shows the error.
 - Not planned: editing all of niri's binds (focus, move, workspaces). They stay in `config.kdl`.
 
-### 14. Plugins (libpeas)
+### 14. Plugins (libpeas) — in progress
 
-Today every module is compiled into the shell. Plugins let a user add one without
-rebuilding the shell, like gedit or GNOME Builder do.
+Plugins let a user add a module without rebuilding the shell, like gedit or GNOME
+Builder do. The guide is `docs/PLUGINS.md`.
 
-- **libpeas** loads them: a `.plugin` file describes each one, from the system folder
-  or `~/.local/share/niri-gtk-shell/plugins/`. Native plugins are shared libraries:
-  a Rust crate built as a `cdylib`, or C. Python and JavaScript use libpeas's loaders.
-- **The plugin API** is a set of GObject interfaces, one per extension point: status
-  icon, quick-settings tile, slider, island page, settings group, gallery story. They
-  match today's `Registry` slots, so built-in modules and plugins look the same.
-- The interfaces live in a small C library (`libniri-gtk-shell`), only for their
-  definitions. Its header gives the GIR for Python and JavaScript. The shell, in Rust,
-  hosts them. Plugins and the shell talk only through these C interfaces, so a Rust
-  plugin does not need the shell's compiler or crate versions, only the same API version.
-- Settings: a Plugins list in the settings app, next to the modules, to turn each on or off.
-- Cost: none for Rust or C plugins (an indirect call). The first Python or JavaScript
-  plugin starts its interpreter (about 20–40 MB, a fraction of a second at start).
-- Risk: a plugin runs inside the shell. If it blocks, the island freezes; if it
-  crashes, the shell restarts (systemd). Process-isolated "script modules" (a program
-  that talks to the shell over D-Bus) stay possible later, as one plugin among others.
-- To check first: whether maintained Rust bindings for libpeas 2 exist, else call its
-  C API directly; how a plugin's API version is checked when the shell updates.
-- Rejected: loading Rust `.so` files directly. Rust has no stable binary interface, so
-  every shell update would break every plugin.
-- First plugins:
-  - **System updates**: a badge with the number of pending updates (`checkupdates` on
-    Arch). It depends on the distro, so it fits a plugin. It is the first one, because
-    it needs nothing more on this machine.
-  - **Valent** (KDE Connect): phone battery in the island, find my phone, send a file,
-    phone notifications, through Valent's D-Bus API. Needs Valent installed and paired.
-- Built so far (API 1): the `niri-gtk-shell-plugin` crate registers two interfaces,
-  `NiriShellStatusIcon` and `NiriShellQuickTile` (one `create` method that returns a
-  widget), at run time in Rust, with a C layout; plugins find them by name, so they
-  link nothing from the shell. The shell loads plugins through libpeas's C API (no
-  maintained Rust bindings), one module per plugin. Two plugins work: System Updates,
-  and KDE Connect (phone battery, ring it), which uses `kdeconnectd` instead of
-  Valent, because that is what is paired here. The guide is `docs/PLUGINS.md`.
-- Next for plugins: more extension points (island page, clock badge, settings rows),
-  a typelib for Python and JavaScript (the interfaces are not in a GIR yet, so only
-  Rust and C plugins work). KDE Connect next: send a file, phone notifications.
-- Other ideas: Tailscale or WireGuard tile, Syncthing status, night light
+Built (API 1):
+- **libpeas** loads them, through its C API (there are no maintained Rust bindings
+  for libpeas 2). A plugin is a folder with a `.plugin` file and its library, in
+  `$NIRI_GTK_SHELL_PLUGINS`, `~/.local/share/niri-gtk-shell/plugins/` or
+  `/usr/lib/niri-gtk-shell/plugins/`. Its `X-Niri-Shell-API` key must match the shell's.
+- **Each plugin is a module** (`plugin.<name>`): it shows in Settings > Modules and
+  turns on and off like the others. Only the `.plugin` files are read at start; the
+  library loads when the module starts, and stays loaded once off (GLib cannot
+  unload its types; only its objects go).
+- **The API** is the `niri-gtk-shell-plugin` crate: GObject interfaces with a C
+  layout, registered by the shell at run time. Plugins find them by name, so they
+  link nothing from the shell and need only the same API version, not the same
+  compiler or crates. Each interface has one `create` method that returns a widget:
+  `NiriShellStatusIcon` (island), `NiriShellQuickTile` (quick settings), and
+  `NiriShellGalleryKnobs` (gallery only). A `Tile` helper builds tiles like the shell's.
+- **Gallery**: it loads plugins too. `is_gallery()` tells a plugin to run no service
+  and show fake data; its knobs go in the Hardware tab.
+- **Plugins in this repository**: System Updates (`checkupdates`, Arch), and KDE
+  Connect (phone battery, a tile that rings the phone), through `kdeconnectd`.
+  Valent has its own D-Bus API; KDE Connect is what is paired here.
+
+Next:
+- More extension points: island page, clock badge, settings rows, gallery stories.
+- Python and JavaScript: libpeas has their loaders, but the interfaces need a
+  typelib (a hand-written GIR, compiled with `g-ir-compiler`).
+- KDE Connect: send a file, phone notifications.
+- Other plugin ideas: Tailscale or WireGuard tile, Syncthing status, night light
   (`wlsunset`), weather in the calendar, calendar events (Evolution Data Server),
   CPU / RAM / temperature, Podman containers, color picker, Pomodoro timer.
+
+Notes:
+- Cost: none for Rust or C plugins (an indirect call). A Python or JavaScript plugin
+  will start its interpreter (about 20–40 MB).
+- Risk: a plugin runs inside the shell. If it blocks, the island freezes; if it
+  crashes, the shell restarts (systemd). Process-isolated "script modules" (a program
+  that talks to the shell over D-Bus) stay possible later.
+- Rejected: loading Rust `.so` files with Rust types across the boundary. Rust has no
+  stable binary interface, so every shell update would break every plugin.
 
 ### 15. Polkit agent — done
 
