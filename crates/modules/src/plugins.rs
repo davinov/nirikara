@@ -34,7 +34,8 @@ unsafe extern "C" {
 
 thread_local! {
     /// Module id → the plugin's info (a PeasPluginInfo).
-    static FOUND: RefCell<HashMap<&'static str, glib::Object>> = RefCell::default();
+    /// The plugins found, by module id: their info, and their title.
+    static FOUND: RefCell<HashMap<&'static str, (glib::Object, &'static str)>> = RefCell::default();
 }
 
 /// Where plugins live: `$NIRIKARA_PLUGINS` (for development), the user's
@@ -93,7 +94,7 @@ pub fn all() -> Vec<Module> {
         let id: &'static str = Box::leak(format!("plugin.{name}").into_boxed_str());
         let title: &'static str = Box::leak(title.unwrap_or(name).into_boxed_str());
         let description: &'static str = Box::leak(description.unwrap_or_default().into_boxed_str());
-        FOUND.with(|f| f.borrow_mut().insert(id, info));
+        FOUND.with(|f| f.borrow_mut().insert(id, (info, title)));
         modules.push(Module { id, title, icon: "application-x-addon-symbolic", description, start, prefs: |_| {} });
     }
     modules
@@ -103,7 +104,7 @@ pub fn all() -> Vec<Module> {
 /// module's registry, so turning the module off drops them.
 /// shortcut: a native plugin stays loaded once off (GLib can't unload its types); only its objects go.
 fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
-    let Some(info) = FOUND.with(|f| f.borrow().get(reg.module()).cloned()) else { return };
+    let Some((info, title)) = FOUND.with(|f| f.borrow().get(reg.module()).cloned()) else { return };
     let (engine, ptr) = (engine(), info.as_ptr() as *mut c_void);
     // SAFETY: ptr is the plugin's PeasPluginInfo, from this engine.
     if unsafe { peas_engine_load_plugin(engine, ptr) } == 0 {
@@ -142,11 +143,15 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
         match point {
             Point::StatusIcon if has_page => reg.status_zone(page, make),
             Point::StatusIcon => reg.status_icon(make),
-            Point::IslandPage => reg.page(page, true, move |ctx| nirikara_core::module::Page {
-                widget: make(ctx),
-                on_show: None,
-                on_hide: None,
-            }),
+            Point::IslandPage => {
+                reg.page(page, true, move |ctx| nirikara_core::module::Page {
+                    widget: make(ctx),
+                    on_show: None,
+                    on_hide: None,
+                });
+                // The gallery lists the page with the shell's own pages.
+                reg.gallery_story(title, move |i| i.show(page));
+            }
             Point::QuickTile => reg.quick_tile(make),
             Point::GalleryKnobs => unreachable!(),
         }

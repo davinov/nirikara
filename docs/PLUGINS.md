@@ -174,6 +174,8 @@ plugin must not touch the system: `nirikara_plugin::is_gallery()` is
 true (from C: the `NIRIKARA_GALLERY` environment variable is set). Show
 fake data instead of starting your service, and add a `NirikaraGalleryKnobs`
 extension whose rows change that data. Both plugins of this repository do it.
+A plugin's island page gets its own story in the gallery's list, under the
+plugin's name.
 
 ## Rules
 
