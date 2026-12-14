@@ -9,7 +9,7 @@ cd contrib/arch
 makepkg -si
 ```
 
-The CI job in `arch.yml` (move it to `.github/workflows/` to turn it on) builds it in an Arch container on each
+The CI job in `.github/workflows/arch.yml` builds it in an Arch container on each
 push that touches the build, and checks it with namcap.
 
 ## Publish to the AUR

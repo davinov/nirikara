@@ -22,7 +22,9 @@ jobs:
       run:
         working-directory: website
     steps:
-      - uses: actions/checkout@v4
+      # Not actions/checkout: it cannot fetch from a SHA-256 repository.
+      - run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+        working-directory: .
       - uses: actions/setup-node@v4
         with:
           node-version: 24
