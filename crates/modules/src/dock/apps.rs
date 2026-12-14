@@ -2,9 +2,11 @@
 
 use gtk::gio;
 use gtk::prelude::*;
+use nirikara_core::Observable;
 use nirikara_core::niri::Win;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// An icon's key, window count, focus and pin.
 pub type Look = (String, usize, bool, bool);
@@ -38,18 +40,35 @@ impl Item {
     }
 }
 
-/// Finds the desktop app of a window's app id. Results are kept: the full scan is slow.
-#[derive(Default)]
-pub struct Finder(RefCell<HashMap<String, Option<gio::AppInfo>>>);
+/// Finds the desktop app of a window's app id. Results are kept until apps are
+/// installed or removed: the full scan is slow.
+pub struct Finder {
+    cache: RefCell<HashMap<String, Option<gio::AppInfo>>>,
+    /// Set when apps are installed, removed or updated.
+    pub changed: Rc<Observable<()>>,
+    // GIO only sends `changed` while someone holds the monitor.
+    _monitor: gio::AppInfoMonitor,
+}
 
 impl Finder {
+    pub fn new() -> Rc<Self> {
+        let finder = Rc::new(Finder { cache: RefCell::default(), changed: Observable::new(()), _monitor: gio::AppInfoMonitor::get() });
+        let f = Rc::downgrade(&finder);
+        finder._monitor.connect_changed(move |_| {
+            if let Some(f) = f.upgrade() {
+                f.cache.borrow_mut().clear();
+                f.changed.set(());
+            }
+        });
+        finder
+    }
+
     fn cached(&self, key: String, find: impl FnOnce() -> Option<gio::AppInfo>) -> Option<gio::AppInfo> {
-        if let Some(found) = self.0.borrow().get(&key) {
+        if let Some(found) = self.cache.borrow().get(&key) {
             return found.clone();
         }
-        // shortcut: an app installed after it was first looked up stays missing until a restart.
         let found = find();
-        self.0.borrow_mut().insert(key, found.clone());
+        self.cache.borrow_mut().insert(key, found.clone());
         found
     }
 

@@ -40,7 +40,7 @@ const HIDE: [(&str, &str, &str); 3] = [
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("dock/style.css"));
     let pins = Pins::new(shell);
-    let finder = Rc::new(Finder::default());
+    let finder = Finder::new();
     // Gallery: there are no real windows, a knob says if one has the focus.
     let fake_cover = Observable::new(false);
     if nirikara_core::is_fake() {
@@ -239,6 +239,8 @@ impl Dock {
         shell.config.subscribe(move |_| d.refresh());
         let d = dock.clone();
         fake_cover.subscribe(move |_| d.refresh());
+        let d = dock.clone();
+        finder.changed.subscribe(move |_| d.refresh());
         if let Some(edge) = &dock.edge {
             let d = dock.clone();
             edge.hover.subscribe(move |&on| match on {
