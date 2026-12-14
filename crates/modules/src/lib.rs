@@ -43,8 +43,6 @@ pub fn with_plugins() -> Vec<Module> {
 /// Every built-in module, in the order their pieces appear.
 pub fn all() -> Vec<Module> {
     vec![
-        // First: its icons come before the other status icons.
-        privacy::MODULE,
         network::MODULE,
         bluetooth::MODULE,
         sound::MODULE,
@@ -63,7 +61,8 @@ pub fn all() -> Vec<Module> {
         lock::MODULE,
         polkit::MODULE,
         drives::MODULE,
-        // After the other modules with a status icon: the battery is the last icon.
+        // After the other modules with a status icon: privacy, then the battery last.
+        privacy::MODULE,
         battery::MODULE,
         workspaces::MODULE,
         // After workspaces: its gallery resets the fake niri state.

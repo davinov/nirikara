@@ -7,7 +7,7 @@ use nirikara_core::knobs::spin;
 use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "keyboard", title: "Keyboard Layout", icon: "input-keyboard-symbolic", description: "The keyboard layout in the island, when niri has more than one. A click switches it.", start, prefs: |_| {} };
+pub const MODULE: Module = Module { id: "keyboard", title: "Keyboard Layout", icon: "preferences-desktop-locale-symbolic", description: "The keyboard layout in the island, when niri has more than one. A click switches it.", start, prefs: |_| {} };
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     if nirikara_core::is_fake() {
