@@ -2,8 +2,17 @@
 
 use super::{Notifications, card};
 use adw::prelude::*;
-use nirikara_core::{Shell, widgets};
+use nirikara_core::{Observable, Shell, widgets};
+use std::cell::RefCell;
 use std::rc::Rc;
+
+/// Builds a widget for under the month grid, from the grid itself.
+pub type UnderCalendar = Rc<dyn Fn(&gtk::Calendar) -> gtk::Widget>;
+
+thread_local! {
+    /// Set by another module (events). A change rebuilds it in open pages.
+    pub static UNDER_CALENDAR: Rc<Observable<Option<UnderCalendar>>> = Observable::new(None);
+}
 
 pub fn build(shell: &Rc<Shell>, svc: &Rc<Notifications>) -> gtk::Widget {
     let svc = svc.clone();
@@ -76,6 +85,18 @@ pub fn build(shell: &Rc<Shell>, svc: &Rc<Notifications>) -> gtk::Widget {
         gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Start).build();
     right.append(&today);
     right.append(&calendar);
+    let under: RefCell<Option<gtk::Widget>> = RefCell::default();
+    let (r, c) = (right.clone(), calendar.clone());
+    UNDER_CALENDAR.with(|u| u.clone()).subscribe(move |make| {
+        if let Some(w) = under.take() {
+            r.remove(&w);
+        }
+        if let Some(make) = make {
+            let w = make(&c);
+            r.append(&w);
+            under.replace(Some(w));
+        }
+    });
 
     let root = gtk::Box::builder().spacing(16).css_classes(["island-page", "panel"]).build();
     root.append(&left);

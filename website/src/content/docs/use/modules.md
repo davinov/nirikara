@@ -16,6 +16,7 @@ The change is immediate: the shell does not restart.
 |---|---|
 | App Launcher | Opens apps from a search page in the island. |
 | Notifications | Shows the apps' notifications in the island, and keeps them next to the calendar. |
+| Calendar Events | The events of the selected day under the calendar, and a mark on days with events. Reads your calendars from `evolution-data-server`, so GNOME Online Accounts calendars show too. |
 | Media Controls | While music or a video plays: its cover in the island, and a page with the controls. |
 | Clipboard | Keeps what you copy and lets you paste it again. Entries can be pinned. |
 | System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. |

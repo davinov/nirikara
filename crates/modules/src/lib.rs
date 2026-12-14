@@ -9,6 +9,7 @@ pub mod brightness;
 pub mod capture;
 pub mod clipboard;
 pub mod dark_style;
+pub mod events;
 mod gl;
 pub use gl::gpu_name;
 pub mod glow;
@@ -49,6 +50,7 @@ pub fn all() -> Vec<Module> {
         launcher::MODULE,
         media::MODULE,
         notifications::MODULE,
+        events::MODULE,
         clipboard::MODULE,
         capture::MODULE,
         monitor::MODULE,
