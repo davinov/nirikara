@@ -1,6 +1,7 @@
-//! Experiment: the generative background drawn with GL into our own dmabufs, and
+//! The generative background of a screen: drawn with GL into our own dmabufs, and
 //! shown through `GtkGraphicsOffload`. GTK then gives each buffer to niri on a
 //! subsurface, instead of drawing it again into the window like a `GLArea`.
+//! If GTK cannot offload a frame, it draws it itself: slower, still right.
 
 use super::generative::Params;
 use super::shader::Program;
@@ -19,26 +20,33 @@ const FRAME: Duration = Duration::from_millis(66);
 const BUFFERS: usize = 3;
 
 /// Same contract as `shader::area`: draws `params`, and moves while `moving()` says so.
+/// Without dmabuf export, it falls back to a `shader::area`.
 pub fn widget(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + 'static) -> gtk::Widget {
+    let moving: Rc<dyn Fn() -> bool> = Rc::new(moving);
     let picture = gtk::Picture::builder()
         .hexpand(true)
         .vexpand(true)
         .can_target(false)
         .content_fit(gtk::ContentFit::Fill)
         .build();
-    let offload = gtk::GraphicsOffload::builder().child(&picture).black_background(true).build();
+    // No black background: it needs single-pixel-buffer, which niri lacks.
+    let offload = gtk::GraphicsOffload::builder().child(&picture).build();
     let renderer: Rc<RefCell<Option<Renderer>>> = Rc::default();
-    let failed = Rc::new(std::cell::Cell::new(false));
 
-    let weak = picture.downgrade();
+    let (weak, holder) = (picture.downgrade(), offload.downgrade());
+    let params_rc = params.clone();
     glib::timeout_add_local(FRAME, move || {
         let Some(picture) = weak.upgrade() else { return glib::ControlFlow::Break };
         let params = params.borrow();
-        let (Some(p), true, false) = (params.as_ref(), picture.is_mapped(), failed.get()) else {
+        let (Some(p), true) = (params.as_ref(), picture.is_mapped()) else {
             return glib::ControlFlow::Continue;
         };
-        // shortcut: logical size, like the raw surface; niri scales it up.
+        // shortcut: logical size, and niri scales it up: 3× fewer pixels at scale 1.75.
+        // Soft gradients look the same; for sharper edges, multiply by the surface scale.
         let size = (picture.width(), picture.height());
+        if size.0 <= 0 || size.1 <= 0 {
+            return glib::ControlFlow::Continue;
+        }
         let mut r = renderer.borrow_mut();
         let fresh = r.as_ref().is_none_or(|r| r.size != size);
         if fresh {
@@ -47,14 +55,16 @@ pub fn widget(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + '
             match Renderer::new(&picture, size) {
                 Ok(new) => *r = Some(new),
                 Err(e) => {
-                    eprintln!("background: no dmabuf drawing: {e}");
-                    failed.set(true);
-                    return glib::ControlFlow::Continue;
+                    eprintln!("background: no dmabuf drawing, GTK draws it: {e}");
+                    let m = moving.clone();
+                    let area = super::shader::area(params_rc.clone(), move || m());
+                    holder.upgrade().inspect(|h| h.set_child(Some(&area)));
+                    return glib::ControlFlow::Break;
                 }
             }
         }
         let r = r.as_mut().expect("made above");
-        let animate = p.speed > 0.0 && moving();
+        let animate = p.speed > 0.0 && (*moving)();
         if (animate || r.drawn.as_ref() != Some(p)) && let Some(texture) = r.frame(p, &picture.display()) {
             picture.set_paintable(Some(&texture));
         }
@@ -107,7 +117,7 @@ impl Renderer {
                 let image = (ext.create_image)(display, egl_context, 0x30B1, tex as usize as *mut c_void, [0x3038isize].as_ptr());
                 let (mut n, mut fd, mut stride, mut offset) = (0, -1, 0, 0);
                 if image.is_null() {
-                    return Err("cannot make an EGL image of the texture".into());
+                    return Err(format!("cannot make an EGL image of the texture: error {:#x}", (ext.error)()));
                 }
                 if (ext.export_query)(display, image, &mut fourcc, &mut n, &mut modifier) == 0 || n != 1 {
                     return Err(format!("cannot export the texture: {n} planes, modifier {modifier:#x}"));
@@ -179,6 +189,9 @@ unsafe fn target(w: i32, h: i32) -> (u32, u32) {
         gl::GenTextures(1, &mut tex);
         gl::BindTexture(gl::TEXTURE_2D, tex);
         gl::TexStorage2D(gl::TEXTURE_2D, 1, gl::RGBA8, w, h);
+        // Without mipmaps: else EGL finds the texture incomplete.
+        gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::NEAREST as i32);
+        gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MAG_FILTER, gl::NEAREST as i32);
         gl::GenFramebuffers(1, &mut fbo);
         gl::BindFramebuffer(gl::FRAMEBUFFER, fbo);
         gl::FramebufferTexture2D(gl::FRAMEBUFFER, gl::COLOR_ATTACHMENT0, gl::TEXTURE_2D, tex, 0);
@@ -194,6 +207,7 @@ type Ptr = *mut c_void;
 struct Ext {
     current_display: unsafe extern "C" fn() -> Ptr,
     current_context: unsafe extern "C" fn() -> Ptr,
+    error: unsafe extern "C" fn() -> i32,
     create_image: unsafe extern "C" fn(Ptr, Ptr, u32, Ptr, *const isize) -> Ptr,
     destroy_image: unsafe extern "C" fn(Ptr, Ptr) -> u32,
     export_query: unsafe extern "C" fn(Ptr, Ptr, *mut i32, *mut i32, *mut u64) -> u32,
@@ -229,6 +243,7 @@ impl Ext {
         Ok(Self {
             current_display: sym!("eglGetCurrentDisplay"),
             current_context: sym!("eglGetCurrentContext"),
+            error: sym!("eglGetError"),
             create_image: sym!("eglCreateImage"),
             destroy_image: sym!("eglDestroyImage"),
             export_query: sym!("eglExportDMABUFImageQueryMESA"),

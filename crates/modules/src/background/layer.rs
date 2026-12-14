@@ -49,11 +49,39 @@ impl Pause {
     }
 }
 
-/// Experiment: how the main generative background draws. `NIRIKARA_BACKGROUND`:
-/// "raw" (own layer surface and EGL), "offload" (own dmabufs, offloaded by GTK),
-/// or unset (a GTK `GLArea`).
-fn renderer() -> String {
-    std::env::var("NIRIKARA_BACKGROUND").unwrap_or_default()
+/// GTK offloads only what lands on whole device pixels. At scale 1.75, the screen's
+/// logical size (1646×1029 for 2880×1800) does not: this anchors `window` to the
+/// top-left corner only, and rounds its size up. The extra pixels fall off the screen.
+fn whole_pixels(window: &gtk::Window, monitor: &gdk::Monitor) {
+    let fit = |w: &gtk::Window, m: &gdk::Monitor| {
+        let (size, scale) = (m.geometry(), m.scale());
+        let (width, height) = (whole(size.width(), scale), whole(size.height(), scale));
+        w.set_default_size(width, height);
+        w.set_size_request(width, height);
+    };
+    window.set_anchor(Edge::Right, false);
+    window.set_anchor(Edge::Bottom, false);
+    fit(window, monitor);
+    let w = window.downgrade();
+    monitor.connect_notify_local(None, move |m, p| {
+        if matches!(p.name(), "scale" | "geometry")
+            && let Some(w) = w.upgrade()
+        {
+            fit(&w, m);
+        }
+    });
+}
+
+/// The smallest logical length ≥ `length` that is a whole number of device pixels.
+/// Wayland's fractional scales are n/120, so the step is 120 / gcd(n, 120).
+fn whole(length: i32, scale: f64) -> i32 {
+    let n = (scale * 120.0).round() as i32;
+    let (mut a, mut b) = (n.max(1), 120);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    let step = 120 / a;
+    (length + step - 1) / step * step
 }
 
 pub struct Background {
@@ -174,7 +202,9 @@ impl Background {
         root.add_overlay(&front);
         let params = Rc::new(RefCell::new(None));
         let pause = self.pause.clone();
-        let offload = !backdrop && connector.is_some() && renderer() == "offload";
+        // A screen's background goes to niri as is. The overview copy is blurred by
+        // GTK, and the gallery's is a small widget: GTK draws those itself.
+        let offload = !backdrop && connector.is_some();
         let moving = move || pause.borrow().moving(connector.as_deref(), backdrop);
         let area: gtk::Widget = if offload {
             super::offload::widget(params.clone(), moving)
@@ -196,7 +226,9 @@ impl Background {
             let (Some(back), Some(front), Some(area)) = (b.upgrade(), f.upgrade(), a.upgrade()) else { return };
             area.set_visible(look.generative.is_some());
             params.replace(look.generative.clone());
-            if let Some(a) = area.downcast_ref::<gtk::GLArea>() {
+            // The GLArea, or the one the offload fell back to.
+            let gl = area.downcast_ref::<gtk::GraphicsOffload>().and_then(|o| o.child()).unwrap_or_else(|| area.clone());
+            if let Some(a) = gl.downcast_ref::<gtk::GLArea>() {
                 a.queue_render();
             }
             // The old image goes on top, then fades out.
@@ -228,54 +260,10 @@ impl Background {
             w.set_anchor(edge, true);
         }
         w.set_exclusive_zone(-1);
-        if !backdrop && renderer() == "raw" {
-            self.raw(&w, monitor.connector().map(String::from).unwrap_or_default());
+        if !backdrop {
+            whole_pixels(&w, monitor);
         }
         w
-    }
-
-    /// Experiment: the generative background draws on its own surface, and this
-    /// window hides while it shows.
-    fn raw(&self, window: &gtk::Window, connector: String) {
-        let handle: Rc<RefCell<Option<super::raw::Handle>>> = Rc::default();
-        let active = Rc::new(std::cell::Cell::new(false));
-        // `present()` comes after: hide again once mapped.
-        let a = active.clone();
-        window.connect_map(move |w| {
-            if a.get() {
-                let w = w.downgrade();
-                gtk::glib::idle_add_local_once(move || w.upgrade().into_iter().for_each(|w| w.set_visible(false)));
-            }
-        });
-        let (h, a, w) = (handle.clone(), active.clone(), window.downgrade());
-        let c = connector.clone();
-        self.look.subscribe(move |look| {
-            let Some(w) = w.upgrade() else { return };
-            a.set(look.generative.is_some());
-            let mut h = h.borrow_mut();
-            match &look.generative {
-                Some(p) => {
-                    h.get_or_insert_with(|| super::raw::Handle::start(c.clone(), NAMESPACE)).set(Some(p.clone()));
-                    w.set_visible(false);
-                }
-                None => {
-                    w.set_visible(true);
-                    *h = None;
-                }
-            }
-        });
-        // shortcut: polls the pause state, as the GLArea does; a pause signal would be cleaner.
-        let (pause, w) = (self.pause.clone(), window.downgrade());
-        gtk::glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
-            if w.upgrade().is_none() {
-                handle.take();
-                return gtk::glib::ControlFlow::Break;
-            }
-            if let Some(h) = &*handle.borrow() {
-                h.set_moving(pause.borrow().moving(Some(&connector), false));
-            }
-            gtk::glib::ControlFlow::Continue
-        });
     }
 }
 
@@ -287,6 +275,17 @@ mod tests {
     fn colors_are_parsed_not_pasted() {
         assert!(gdk::RGBA::parse("red; } * { color: red").is_err());
         assert_eq!(gdk::RGBA::parse("#ff7800").unwrap().to_string(), "rgb(255,120,0)");
+    }
+
+    #[test]
+    fn rounds_up_to_whole_device_pixels() {
+        use super::whole;
+        assert_eq!(whole(1646, 1.75), 1648);
+        assert_eq!(whole(1029, 1.75), 1032);
+        assert_eq!(whole(1800, 1.5), 1800);
+        assert_eq!(whole(1645, 1.5), 1646);
+        assert_eq!(whole(1440, 2.0), 1440);
+        assert_eq!(whole(1029, 1.0), 1029);
     }
 
     #[test]

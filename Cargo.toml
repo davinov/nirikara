@@ -13,11 +13,6 @@ adw = { package = "libadwaita", version = "0.9", features = ["v1_9"] }
 gtk4-layer-shell = { version = "0.9", features = ["v1_3"] }
 niri-ipc = "26.4"
 wayland-client = "0.31"
-# Raw pointers to the display and surfaces, for EGL. dlopen: linking libwayland
-# would load it before gtk4-layer-shell, which must come first.
-wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
-wayland-protocols-wlr = { version = "0.3", features = ["client"] }
-libc = "0.2"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 system-tray = "0.8"
 tokio = { version = "1", features = ["rt", "macros", "sync"] }
