@@ -7,7 +7,7 @@ pub use service::*;
 
 use adw::prelude::*;
 use nirikara_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
-use nirikara_core::{Module, Registry, Shell};
+use nirikara_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "privacy", title: "Privacy", icon: "audio-input-microphone-symbolic", description: "An icon in the island while an app uses the microphone, a camera or a screen share.", start, prefs: |_| {} };
@@ -21,6 +21,7 @@ const KINDS: [(&str, &str, Pick); 3] = [
 ];
 
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
+    reg.css(css!("privacy/style.css"));
     let privacy = Privacy::new();
     if nirikara_core::is_fake() {
         gallery(&privacy, reg);
@@ -28,7 +29,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     for (icon, label, pick) in KINDS {
         let p = privacy.clone();
         reg.status_icon(move |_| {
-            let img = gtk::Image::from_icon_name(icon);
+            let img = gtk::Image::builder().icon_name(icon).css_classes(["recording"]).build();
             let i = img.clone();
             p.state.subscribe(move |u| {
                 let apps = pick(u);
