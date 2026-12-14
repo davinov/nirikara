@@ -12,6 +12,7 @@ pub mod dark_style;
 mod gl;
 pub use gl::gpu_name;
 pub mod glow;
+pub mod keyboard;
 pub mod launcher;
 pub mod lock;
 pub mod media;
@@ -58,6 +59,8 @@ pub fn all() -> Vec<Module> {
         // After the other modules with a status icon: the battery is the last icon.
         battery::MODULE,
         workspaces::MODULE,
+        // After workspaces: its gallery resets the fake niri state.
+        keyboard::MODULE,
         dock::MODULE,
         tray::MODULE,
         background::MODULE,
