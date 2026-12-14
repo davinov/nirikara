@@ -15,26 +15,36 @@ const FRAGMENT: &str = concat!("#version 330 core\n", include_str!("generative.f
 struct Program {
     id: u32,
     vao: u32,
-    uniforms: [i32; 10],
+    uniforms: [i32; 11],
+    /// The custom shader asked for, even when it failed and the built-in one runs.
+    custom: Option<String>,
 }
 
-const UNIFORMS: [&str; 10] =
-    ["u_size", "u_count", "u_colors", "u_top", "u_bottom", "u_swirl", "u_phase", "u_wave", "u_glass", "u_hex"];
+const UNIFORMS: [&str; 11] =
+    ["u_size", "u_count", "u_colors", "u_top", "u_bottom", "u_swirl", "u_phase", "u_wave", "u_glass", "u_hex", "u_time"];
 
 impl Program {
+    /// The custom shader, or the built-in one if there is none or it does not build.
     /// SAFETY (all methods): the area's GL context is current.
-    unsafe fn new() -> Result<Self, String> {
+    unsafe fn new(custom: Option<&str>) -> Result<Self, String> {
         unsafe {
-            let (id, vao) = crate::gl::program(FRAGMENT)?;
+            let built = custom.map(|c| crate::gl::program(c));
+            if let Some(Err(e)) = &built {
+                eprintln!("background: cannot build the custom shader: {e}");
+            }
+            let (id, vao) = match built {
+                Some(Ok(p)) => p,
+                _ => crate::gl::program(FRAGMENT)?,
+            };
             let uniforms = crate::gl::uniforms(id, UNIFORMS);
-            Ok(Self { id, vao, uniforms })
+            Ok(Self { id, vao, uniforms, custom: custom.map(String::from) })
         }
     }
 
     unsafe fn draw(&self, p: &Params, width: i32, height: i32) {
         let f = generative::now(p);
         let n = p.colors.len() as i32;
-        let [size, count, colors, top, bottom, swirl, phase, wave, glass, hex] = self.uniforms;
+        let [size, count, colors, top, bottom, swirl, phase, wave, glass, hex, time] = self.uniforms;
         unsafe {
             gl::Viewport(0, 0, width, height);
             gl::UseProgram(self.id);
@@ -49,6 +59,7 @@ impl Program {
             gl::Uniform1f(wave, f.wave);
             gl::Uniform1i(glass, p.hexagons as i32);
             gl::Uniform4fv(hex, f.hex.len() as i32, f.hex.as_ptr().cast());
+            gl::Uniform1f(time, f.time);
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
         }
     }
@@ -75,7 +86,7 @@ pub fn area(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + 'st
             Some(e) => Err(e.to_string()),
             None if !crate::gl::load() => Err("cannot load libEGL".into()),
             // SAFETY: the context was just made current.
-            None => unsafe { Program::new() },
+            None => unsafe { Program::new(None) },
         };
         match result {
             Ok(p) => drop(prog.replace(Some(p))),
@@ -96,7 +107,17 @@ pub fn area(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + 'st
     });
     let p = params.clone();
     area.connect_render(move |a, _| {
-        if let (Some(prog), Some(params)) = (&*program.borrow(), &*p.borrow()) {
+        let mut program = program.borrow_mut();
+        if let (Some(prog), Some(params)) = (&*program, &*p.borrow())
+            && prog.custom != params.shader
+        {
+            // SAFETY: GTK makes the context current before `render`.
+            unsafe {
+                prog.delete();
+                *program = Program::new(params.shader.as_deref()).inspect_err(|e| eprintln!("background: {e}")).ok();
+            }
+        }
+        if let (Some(prog), Some(params)) = (&*program, &*p.borrow()) {
             let scale = a.scale_factor();
             // SAFETY: GTK makes the context current before `render`.
             unsafe { prog.draw(params, a.width() * scale, a.height() * scale) };

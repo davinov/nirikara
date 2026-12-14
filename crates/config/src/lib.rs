@@ -90,6 +90,8 @@ pub enum Pattern {
     Fold,
     /// Glass hexagons that drift and turn slowly.
     Glass,
+    /// The user's own fragment shader, from `Generative::shader`.
+    Custom,
 }
 
 /// Soft colors that slowly move, with a pattern over them.
@@ -109,6 +111,8 @@ pub struct Generative {
     pub hexagons: u32,
     /// Glass pattern: their size, 0.5 to 1.5.
     pub size: f64,
+    /// Custom pattern: a GLSL fragment shader file. It gets the same uniforms as the built-in one.
+    pub shader: String,
 }
 
 impl Default for Generative {
@@ -123,6 +127,7 @@ impl Default for Generative {
             speed: 1.0,
             swirl: 1.0,
             hexagons: 5,
+            shader: String::new(),
             size: 1.0,
         }
     }
@@ -361,6 +366,7 @@ mod tests {
                 swirl: 1.5,
                 hexagons: 3,
                 size: 0.8,
+                shader: "/tmp/a.frag".into(),
             },
             overview_blur: false,
         };

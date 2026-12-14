@@ -19,6 +19,8 @@ pub struct Params {
     /// Glass hexagons instead of the fold: how many (0 for the fold), and their size.
     pub hexagons: usize,
     pub size: f64,
+    /// A custom fragment shader's source, ready to compile. None: the built-in one.
+    pub shader: Option<String>,
 }
 
 impl Params {
@@ -40,8 +42,18 @@ impl Params {
             speed: speed.clamp(0.0, 10.0),
             hexagons: if hexagons == 0 { 0 } else { (hexagons as usize).clamp(3, MAX_HEXAGONS) },
             size: size.clamp(0.5, 1.5),
+            shader: None,
         }
     }
+}
+
+/// Reads a custom fragment shader. It may leave out `#version`: then it is GLSL 330 core.
+pub fn read_shader(path: &str) -> Result<String, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    if text.contains('\0') {
+        return Err("the file has a NUL byte".into());
+    }
+    Ok(if text.trim_start().starts_with("#version") { text } else { format!("#version 330 core\n{text}") })
 }
 
 /// The moving parts at one moment.
@@ -53,12 +65,14 @@ pub struct Frame {
     /// Each hexagon, back to front: center x and y (0..1, x is scaled by the
     /// aspect), radius, angle. Only the first `Params::hexagons` are drawn.
     pub hex: [[f32; 4]; MAX_HEXAGONS],
+    /// Seconds times the speed, for custom shaders. It wraps every hour, so f32 stays precise.
+    pub time: f32,
 }
 
 /// Wall-clock time drives it, so the lock screen and the desktop show the same frame.
 pub fn now(p: &Params) -> Frame {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64();
-    frame(p, secs * p.speed * TIME_SCALE)
+    Frame { time: (secs * p.speed).rem_euclid(3600.0) as f32, ..frame(p, secs * p.speed * TIME_SCALE) }
 }
 
 /// Phases are computed here in f64 and wrapped, so the GPU's f32 math stays precise.
@@ -80,6 +94,7 @@ pub fn frame(p: &Params, t: f64) -> Frame {
         phase: [wrap(0.3 * t), wrap(0.4 * t), wrap(0.25 * t), wrap(0.35 * t)],
         wave: wrap(0.2 * t),
         hex: hexagons(p.hexagons, p.size, t),
+        time: 0.0,
     }
 }
 
@@ -149,6 +164,21 @@ mod tests {
         let many = vec!["#000000".to_string(); 9];
         assert_eq!(Params::new(&many, 1.0, 1.0, 0, 1.0).colors.len(), MAX_COLORS);
         assert_eq!(Params::new(&many, 1.0, 1.0, 20, 1.0).hexagons, MAX_HEXAGONS);
+    }
+
+    #[test]
+    fn custom_shaders_get_a_version() {
+        let dir = std::env::temp_dir().join(format!("nirikara-shader-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (bare, versioned, nul) = (dir.join("a.frag"), dir.join("b.frag"), dir.join("c.frag"));
+        std::fs::write(&bare, "void main() {}").unwrap();
+        std::fs::write(&versioned, "#version 300 es\nvoid main() {}").unwrap();
+        std::fs::write(&nul, "void\0").unwrap();
+        assert!(read_shader(bare.to_str().unwrap()).unwrap().starts_with("#version 330 core\n"));
+        assert!(read_shader(versioned.to_str().unwrap()).unwrap().starts_with("#version 300 es"));
+        assert!(read_shader(nul.to_str().unwrap()).is_err());
+        assert!(read_shader(dir.join("none").to_str().unwrap()).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

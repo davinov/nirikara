@@ -1,8 +1,8 @@
-//! Background tab, generative mode: the light and dark colors, a few presets, the speed and the swirl.
+//! Background tab, generative mode: the pattern or a custom shader, the light and dark colors, a few presets, the speed and the swirl.
 
 use super::prefs::hex;
 use adw::prelude::*;
-use gtk::gdk;
+use gtk::{gdk, gio, glib};
 use nirikara_config::{Generative, Pattern};
 use nirikara_core::prefs::{Edit, set, spin_row};
 use std::cell::RefCell;
@@ -156,7 +156,8 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         }
     });
 
-    const PATTERNS: [(Pattern, &str); 2] = [(Pattern::Fold, "Fold"), (Pattern::Glass, "Glass Hexagons")];
+    const PATTERNS: [(Pattern, &str); 3] =
+        [(Pattern::Fold, "Fold"), (Pattern::Glass, "Glass Hexagons"), (Pattern::Custom, "Custom Shader")];
     let pattern = adw::ComboRow::builder()
         .title("Pattern")
         .model(&gtk::StringList::new(&PATTERNS.map(|(_, n)| n)))
@@ -181,13 +182,16 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
     size.set_subtitle("Of the hexagons");
     size.set_digits(1);
 
+    let shader = shader_row(&g.shader, e);
+
     // The glass rows show only with glass, and swirl says what it bends.
     let show_pattern = {
-        let (swirl, hexagons, size) = (swirl.clone(), hexagons.clone(), size.clone());
+        let (swirl, hexagons, size, shader) = (swirl.clone(), hexagons.clone(), size.clone(), shader.clone());
         move |p: Pattern| {
             let glass = p == Pattern::Glass;
             hexagons.set_visible(glass);
             size.set_visible(glass);
+            shader.set_visible(p == Pattern::Custom);
             swirl.set_subtitle(if glass {
                 "How much the colors behind the glass bend; 0 is flat"
             } else {
@@ -208,6 +212,7 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         .build();
     for w in [
         pattern.upcast_ref::<gtk::Widget>(),
+        shader.upcast_ref(),
         preset.upcast_ref(),
         light_row.upcast_ref(),
         dark_row.upcast_ref(),
@@ -219,4 +224,40 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         group.add(w);
     }
     group
+}
+
+/// The custom shader file, with a button to choose it.
+fn shader_row(path: &str, e: &Edit) -> adw::ActionRow {
+    let row = adw::ActionRow::builder().title("Shader").build();
+    let show = {
+        let row = row.clone();
+        move |path: &str| {
+            let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string());
+            row.set_subtitle(&glib::markup_escape_text(name.as_deref().unwrap_or("None: the fold")));
+        }
+    };
+    show(path);
+    let choose = gtk::Button::builder().label("Choose…").valign(gtk::Align::Center).build();
+    row.add_suffix(&choose);
+    let on = Rc::new(set(e, |c, path: String| c.background.generative.shader = path));
+    choose.connect_clicked(move |button| {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("GLSL Fragment Shaders"));
+        for p in ["*.frag", "*.glsl", "*.fs"] {
+            filter.add_pattern(p);
+        }
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder().title("Choose a Shader").filters(&filters).build();
+        let (show, on) = (show.clone(), on.clone());
+        let parent = button.root().and_downcast::<gtk::Window>();
+        dialog.open(parent.as_ref(), gio::Cancellable::NONE, move |result| {
+            if let Some(path) = result.ok().and_then(|f| f.path()) {
+                let path = path.to_string_lossy().to_string();
+                on(path.clone());
+                show(&path);
+            }
+        });
+    });
+    row
 }

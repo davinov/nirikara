@@ -1,7 +1,7 @@
 //! The wallpaper: an image and a color from the `[background]` config,
 //! drawn on niri's background layer.
 
-use super::generative::Params;
+use super::generative::{self, Params};
 use super::shader;
 use gtk::prelude::*;
 use gtk::{gdk, gio};
@@ -112,7 +112,13 @@ impl Background {
             let g = &bg.generative;
             let colors = if adw::StyleManager::default().is_dark() { &g.colors_dark } else { &g.colors };
             let hexagons = if g.pattern == Pattern::Glass { g.hexagons } else { 0 };
-            let generative = Some(Params::new(colors, g.swirl, g.speed, hexagons, g.size));
+            let mut params = Params::new(colors, g.swirl, g.speed, hexagons, g.size);
+            if g.pattern == Pattern::Custom {
+                params.shader = generative::read_shader(&g.shader)
+                    .inspect_err(|e| eprintln!("background: cannot read the shader {}: {e}", g.shader))
+                    .ok();
+            }
+            let generative = Some(params);
             self.look.update(Look { texture: None, fit, generative });
             return;
         }
