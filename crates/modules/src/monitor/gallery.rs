@@ -1,5 +1,6 @@
 //! Gallery: knobs for the fake readings the Monitor page shows.
 
+use super::alerts::Alert;
 use super::sample::{App, Reading};
 use adw::prelude::*;
 use nirikara_core::knobs::{Apply, on_spin, on_switch, spin_row, switch_row};
@@ -27,7 +28,8 @@ pub fn reading() -> Reading {
     }
 }
 
-pub fn add(reading: &Rc<Observable<Reading>>, reg: &mut Registry) {
+pub fn add(reading: &Rc<Observable<Reading>>, held: &Rc<Observable<Vec<Alert>>>, reg: &mut Registry) {
+    alerts(held, reg);
     let r = super::gallery::reading();
     let pct = |used: u64, total: u64| (used as f64 / total as f64 * 100.0).round();
     let row = adw::ExpanderRow::builder().title("System Load").build();
@@ -60,5 +62,23 @@ pub fn add(reading: &Rc<Observable<Reading>>, reg: &mut Registry) {
         on_spin(spin, &apply);
     }
     on_switch(&battery, &apply);
+    reg.gallery_row("hardware", "", &row);
+}
+
+/// Forces each kind of alert, to show its status icon.
+fn alerts(held: &Rc<Observable<Vec<Alert>>>, reg: &mut Registry) {
+    let plain = |key: &str, title: &str, body: &str| Alert { key: key.into(), title: title.into(), body: body.into(), icon: None, pids: Vec::new() };
+    let all = [
+        ("Memory Almost Full", plain("memory", "Memory almost full", "14.6 of 16 GB used")),
+        ("Hot Processor", plain("temperature", "The processor is very hot", "96 °C: it may slow down")),
+        ("Disk Almost Full", plain("disk", "Disk almost full", "4.2 GB left")),
+        ("Busy App", Alert { icon: Some("firefox".into()), pids: vec![1], ..plain("app:Firefox", "Firefox is very busy", "95% of a core for 2 minutes") }),
+    ];
+    let row = adw::ExpanderRow::builder().title("Monitor Alerts").build();
+    let switches: Vec<_> = all.iter().map(|(title, _)| switch_row(title, false)).collect();
+    switches.iter().for_each(|s| row.add_row(s));
+    let (h, sw) = (held.clone(), switches.clone());
+    let apply: Apply = Rc::new(move || h.update(all.iter().zip(&sw).filter(|(_, s)| s.is_active()).map(|((_, a), _)| a.clone()).collect()));
+    switches.iter().for_each(|s| on_switch(s, &apply));
     reg.gallery_row("hardware", "", &row);
 }

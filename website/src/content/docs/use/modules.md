@@ -18,7 +18,7 @@ The change is immediate: the shell does not restart.
 | Notifications | Shows the apps' notifications in the island, and keeps them next to the calendar. |
 | Media Controls | While music or a video plays: its cover in the island, and a page with the controls. |
 | Clipboard | Keeps what you copy and lets you paste it again. Entries can be pinned. |
-| System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. |
+| System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. While an alert holds, its icon stays in the island: memory, heat, disk or a busy app. Click it to open the page. |
 | Battery | The battery icon and level. |
 | Authentication Agent | Asks for your password in the island when an app needs admin rights. |
 
