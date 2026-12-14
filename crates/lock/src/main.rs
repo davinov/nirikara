@@ -119,8 +119,8 @@ struct Unlock {
 }
 
 /// The shell sends what to show of the notifications on stdin, one line per
-/// change (see `notifications::lock_screen`). Started by hand, stdin is a
-/// terminal or empty, and nothing shows.
+/// change (see `notifications::lock_screen`), and its fades to black. Started
+/// by hand, stdin is a terminal or empty, and nothing shows.
 fn read_notifications(unlock: &Rc<Unlock>) {
     let (tx, rx) = async_channel::unbounded::<String>();
     // A thread: reading stdin blocks. It ends with stdin, or with the lock.
@@ -134,6 +134,16 @@ fn read_notifications(unlock: &Rc<Unlock>) {
     let unlock = unlock.clone();
     glib::spawn_future_local(async move {
         while let Ok(line) = rx.recv().await {
+            // The shell's fade before the screens turn off (lock::fade).
+            let black = match line.trim() {
+                "fade-to-black" => Some(true),
+                "fade-from-black" => Some(false),
+                _ => None,
+            };
+            if let Some(black) = black {
+                unlock.views.borrow().iter().for_each(|v| v.fade_to_black(black));
+                continue;
+            }
             let Some(notes) = lock_screen::parse(&line) else { continue };
             unlock.views.borrow().iter().for_each(|v| v.set_notifications(notes.0, &notes.1));
             unlock.notes.replace(notes);

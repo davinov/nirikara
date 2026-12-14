@@ -127,6 +127,8 @@ impl View {
         }
         root.add_overlay(&wallpaper);
         root.add_overlay(&column);
+        // Over everything: the fade to black before the screens turn off.
+        root.add_overlay(&gtk::Box::builder().can_target(false).css_classes(["lock-black"]).build());
 
         let view = Rc::new(Self {
             root: root.upcast(),
@@ -288,6 +290,17 @@ impl View {
         self.entry.set_placeholder_text(conv.label().or(Some("Password")));
         if page == "entry" {
             self.entry.grab_focus();
+        }
+    }
+
+    /// Fades to black before the screens turn off, or back when they wake.
+    /// Wakes to the glance.
+    pub fn fade_to_black(&self, black: bool) {
+        if black {
+            self.root.remove_css_class("awake");
+            self.root.add_css_class("black");
+        } else {
+            self.root.remove_css_class("black");
         }
     }
 

@@ -1,7 +1,8 @@
 //! Screen lock: starts our lock screen (`nirikara-lock`) when logind
 //! asks (`loginctl lock-session`, the lock button), before sleep, and after
-//! idle time. Also turns the screens off after idle time.
+//! idle time. Also turns the screens off after idle time, with a fade to black.
 
+mod fade;
 mod idle;
 mod locker;
 
@@ -13,12 +14,12 @@ pub fn nested() -> bool {
 }
 
 use adw::prelude::*;
-use gtk::gio;
+use gtk::{gio, glib};
 use locker::Locker;
 use nirikara_core::prefs::Prefs;
 use nirikara_core::widgets::tile::Tile;
 use nirikara_core::{Module, Observable, Registry, Shell, dbus};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
@@ -52,7 +53,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     }
     let locker = Rc::new(Locker::new(shell.config.clone()));
     if !nested() {
-        nirikara_core::spawn(logind(locker));
+        nirikara_core::spawn(logind(locker.clone()));
     }
 
     let (tx, rx) = async_channel::unbounded();
@@ -76,6 +77,10 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let ap = apply.clone();
     shell.config.subscribe(move |_| ap());
     awake.subscribe(move |_| apply());
+    let fade = Rc::new(fade::Fade::new(&shell.app));
+    // Each fade's number: input then idle again within the fade must not turn
+    // the screens off early.
+    let fading = Rc::new(Cell::new(0u32));
     let shell = Rc::downgrade(shell);
     nirikara_core::spawn(async move {
         while let Ok((timer, is_idle)) = rx.recv().await {
@@ -83,8 +88,26 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
             match (timer, is_idle) {
                 // Through logind, like the lock button.
                 (LOCK, true) => crate::power::lock(),
-                // niri turns them back on at the next input.
-                (SCREENS_OFF, true) => shell.niri.action(niri_ipc::Action::PowerOffMonitors {}),
+                (SCREENS_OFF, true) => {
+                    fade.to_black();
+                    locker.send("fade-to-black");
+                    let n = fading.get() + 1;
+                    fading.set(n);
+                    let (fading, niri) = (fading.clone(), shell.niri.clone());
+                    nirikara_core::spawn(async move {
+                        glib::timeout_future(std::time::Duration::from_millis(fade::OUT_MS.into())).await;
+                        // niri turns them back on at the next input.
+                        if fading.get() == n {
+                            niri.action(niri_ipc::Action::PowerOffMonitors {});
+                        }
+                    });
+                }
+                // Input: during the fade, or waking the screens.
+                (SCREENS_OFF, false) => {
+                    fading.set(fading.get() + 1);
+                    fade.back();
+                    locker.send("fade-from-black");
+                }
                 _ => {}
             }
         }

@@ -161,3 +161,15 @@
   font-weight: 600;
   font-feature-settings: "tnum";
 }
+
+/* Before the screens turn off: to black in 1500 ms (the shell's fade::OUT_MS),
+   back in 400 ms when they wake. */
+.lock-black {
+  background: black;
+  opacity: 0;
+  transition: opacity 400ms ease-in-out;
+}
+.lock.black .lock-black {
+  opacity: 1;
+  transition: opacity 1500ms ease-in-out;
+}
