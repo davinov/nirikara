@@ -76,13 +76,14 @@ pub fn all() -> Vec<Module> {
         events::MODULE,
         clipboard::MODULE,
         capture::MODULE,
+        // Before the other status zones: its icons come right after the clock.
+        privacy::MODULE,
         monitor::MODULE,
         power::MODULE,
         lock::MODULE,
         polkit::MODULE,
         drives::MODULE,
-        // After the other modules with a status icon: privacy, then the battery last.
-        privacy::MODULE,
+        // After the other modules with a status icon: the battery last.
         battery::MODULE,
         workspaces::MODULE,
         // After workspaces: its gallery resets the fake niri state.

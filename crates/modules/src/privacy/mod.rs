@@ -1,5 +1,5 @@
-//! Privacy: an icon in the island while an app uses the microphone, a camera
-//! or a screen share. Its tooltip names the apps.
+//! Privacy: an icon in the island, right after the clock, while an app uses
+//! the microphone, a camera or a screen share. Its tooltip names the apps.
 
 mod service;
 
@@ -25,19 +25,23 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     if nirikara_core::is_fake() {
         gallery(&privacy, reg);
     }
-    for (icon, label, pick) in KINDS {
-        let p = privacy.clone();
-        reg.status_icon(move |_| {
+    // One zone for the three icons, hidden while nothing is in use.
+    reg.status_zone(None, move |_| {
+        let zone = gtk::Box::builder().spacing(8).build();
+        for (icon, label, pick) in KINDS {
             let img = gtk::Image::builder().icon_name(icon).css_classes(["error"]).build();
             let i = img.clone();
-            p.state.subscribe(move |u| {
+            privacy.state.subscribe(move |u| {
                 let apps = pick(u);
                 i.set_visible(!apps.is_empty());
                 i.set_tooltip_text(Some(&format!("{label}: {}", apps.join(", "))));
             });
-            img.upcast()
-        });
-    }
+            zone.append(&img);
+        }
+        let z = zone.clone();
+        privacy.state.subscribe(move |u| z.set_visible(u != &InUse::default()));
+        zone.upcast()
+    });
 }
 
 /// Gallery: a privacy section, one switch per kind.
