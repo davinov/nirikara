@@ -9,10 +9,12 @@ url='https://github.com/davinov/nirikara'
 license=(GPL-3.0-or-later)
 depends=(
   niri gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
-  pipewire-pulse libpulse wireplumber
 )
 makedepends=(cargo git clang)
 optdepends=(
+  'wireplumber: sound (wpctl): volume, mute'
+  'libpulse: sound devices, the sound glow, the media visualizer (pactl, parec)'
+  'pipewire-pulse: the PulseAudio server that pactl and parec talk to'
   'networkmanager: Wi-Fi, wired and VPN'
   'upower: battery'
   'bluez: Bluetooth'
