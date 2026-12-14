@@ -6,7 +6,6 @@
 pub mod appearance;
 pub mod auth;
 pub mod autohide;
-mod bar;
 pub mod cmd;
 pub mod dbus;
 mod focus;

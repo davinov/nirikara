@@ -59,9 +59,6 @@ pub struct Appearance {
     /// tray shows the island and wings, and on the bottom edge the dock. Off, they
     /// stay under the window.
     pub fullscreen_reveal: bool,
-    /// While a window is maximized to the edges, the island's glass grows into a glass band
-    /// across the whole top edge.
-    pub bar: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -288,7 +285,6 @@ impl Default for Appearance {
             always_dark: true,
             glass_light: true,
             fullscreen_reveal: true,
-            bar: true,
         }
     }
 }
