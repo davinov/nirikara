@@ -121,7 +121,9 @@ vec3 glass(vec2 p, vec2 w, float aspect) {
         g.yz *= 1.25;     // and more colorful, not grey
         // Light falls from the top left: the pane is lighter there, with a soft sheen.
         vec2 q = (p - center) / r;
-        g.x += 0.06 * dot(q, -light) + 0.05 * exp(-pow(dot(q, vec2(0.8, -0.6)) + 0.3, 2.0) / 0.02);
+        // A square, not pow(): pow() is undefined for a negative base (NaN in WebGL).
+        float sheen = dot(q, vec2(0.8, -0.6)) + 0.3;
+        g.x += 0.06 * dot(q, -light) + 0.05 * exp(-sheen * sheen / 0.02);
         // The rim: a thin bright line, brightest where it faces the light, with
         // a faint rainbow that turns around the pane.
         float rim = exp(-abs(d) / (0.5 * soft + 0.001));
