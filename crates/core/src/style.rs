@@ -78,6 +78,7 @@ impl Style {
             ":root, .shell-pane {{ --glass-bg-color: {}; }}
              .island-open {{ --glass-bg-color: {}; }}
              .glass {{ background-color: var(--glass-bg-color); }}
+             .in-bar > .ear, .in-bar > .ear .ear-row {{ min-width: 0; min-height: 0; }}
              {}
              {}",
             mix(idle),

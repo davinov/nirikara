@@ -220,3 +220,42 @@ window.shell.catcher.modal {
 .edge-strip {
   background: rgba(0, 0, 0, 0.01);
 }
+
+/* The full-width bar (bar.rs). It starts as the island's shape and grows to the
+   screen's width: bar.rs writes both widths. Same length as MOVE_MS. */
+.glass.bar-glass {
+  margin-top: 6px;
+  transition: min-width 350ms cubic-bezier(0.2, 0.8, 0.2, 1), min-height 350ms ease-out, margin 350ms ease-out,
+    border-radius 350ms ease-out, background-color 200ms ease-out;
+}
+.glass.bar-glass.attached {
+  margin-top: 0;
+  border-radius: 0 0 16px 16px;
+  background-image: linear-gradient(to top, alpha(white, 0.07), transparent 50%);
+  box-shadow: inset 0 -1px alpha(white, 0.14);
+}
+.glass.bar-glass.full {
+  margin-top: 0;
+  min-height: 40px;
+  border-radius: 0;
+  background-image: linear-gradient(to top, alpha(white, 0.05), transparent);
+  box-shadow: inset 0 -1px alpha(white, 0.1);
+}
+.glass.bar-glass.attached.full {
+  min-height: 34px;
+}
+/* Inside the bar, the island and the top-right wing show the bar's glass, not
+   their own. Their ears shrink away in style.rs (that sheet sets their sizes). */
+.ears.in-bar {
+  --glass-bg-color: transparent;
+}
+.ears.in-bar .glass.island,
+.ears.in-bar > .glass.wing {
+  backdrop-filter: none;
+  background-image: none;
+  box-shadow: none;
+}
+/* The swap with the bar is instant (Island::set_in_bar). */
+.ears.bar-swap .glass.island {
+  transition: none;
+}

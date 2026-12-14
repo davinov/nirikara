@@ -164,6 +164,35 @@ impl Island {
         this
     }
 
+    /// Inside the full-width bar: the bar's glass shows instead of the island's.
+    pub(crate) fn set_in_bar(&self, on: bool) {
+        if self.ears.has_css_class("in-bar") == on {
+            return;
+        }
+        // The bar has the island's shape at that moment: no fade, or a darker pill would show.
+        self.ears.add_css_class("bar-swap");
+        match on {
+            true => self.ears.add_css_class("in-bar"),
+            false => self.ears.remove_css_class("in-bar"),
+        }
+        let ears = self.ears.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || {
+            if let Some(e) = ears.upgrade() {
+                e.remove_css_class("bar-swap");
+            }
+        });
+    }
+
+    /// The width of the island's glass, where the bar starts to grow.
+    pub(crate) fn glass_width(&self) -> i32 {
+        self.stack.width()
+    }
+
+    /// Collapsed: no page or popup shows (the OSD may).
+    pub(crate) fn idle(&self) -> bool {
+        self.is(IDLE)
+    }
+
     /// Squares the top corners, for an island that touches the top edge.
     pub fn set_attached(&self, attached: bool) {
         layer::set_attached(&self.ears, layer::Side::Top, attached);

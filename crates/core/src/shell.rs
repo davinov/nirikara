@@ -2,6 +2,7 @@
 //! It starts the modules and keeps the pieces they register.
 
 use crate::appearance::Appearance;
+use crate::bar::Bar;
 use crate::fullscreen::Hider;
 use crate::island::{self, Island};
 use crate::module::{Ctx, Module, Registry};
@@ -22,6 +23,8 @@ struct Output {
     island: Rc<Island>,
     /// Slides the panes away for fullscreen windows. `None` for the gallery's island.
     hider: Option<Rc<Hider>>,
+    /// The full-width bar. `None` for the gallery's island.
+    bar: Option<Rc<Bar>>,
     /// Each module's windows on this screen (wings, the background…).
     modules: Vec<ModuleWindows>,
     /// The island's own subscriptions end with it.
@@ -42,11 +45,18 @@ impl Output {
         let Some(h) = &self.hider else { return };
         let wings = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| matches!(e, layer::Edge::Top | layer::Edge::Right));
         h.set_panes(wings.cloned().collect());
+        if let Some(b) = &self.bar {
+            let top_right = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| *e == layer::Edge::Right);
+            b.set_wings(top_right.map(|(w, _)| w.clone()).collect());
+        }
     }
 
     fn destroy(self) {
         if let Some(h) = &self.hider {
             h.destroy();
+        }
+        if let Some(b) = &self.bar {
+            b.destroy();
         }
         if let Some(s) = &self.island.surface {
             s.window.destroy();
@@ -386,6 +396,7 @@ impl Shell {
             monitor: None,
             island: island.clone(),
             hider: None,
+            bar: None,
             modules: Vec::new(),
             _scope: Scope::new(),
         };
@@ -418,6 +429,8 @@ impl Shell {
     ) -> Output {
         let connector = monitor.connector().map(|c| c.to_string());
         let hider = connector.clone().map(|c| scope.run(|| Hider::new(self, monitor, c, &island)));
+        // Before the wings and the island show: it stays under them.
+        let bar = connector.clone().map(|c| scope.run(|| Bar::new(self, monitor, c, &island)));
         let ctx = Ctx { shell: self.clone(), island: Rc::downgrade(&island), connector: connector.clone() };
         // Login intro: the wings slide in after the wallpaper's fade.
         let mut delay = 700;
@@ -434,7 +447,7 @@ impl Shell {
             }
             s.window.present();
         }
-        let output = Output { connector, monitor: Some(monitor.clone()), island, hider, modules, _scope: scope };
+        let output = Output { connector, monitor: Some(monitor.clone()), island, hider, bar, modules, _scope: scope };
         output.sync_hider();
         output
     }

@@ -172,6 +172,9 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     );
     full.set_subtitle("Over a fullscreen window, point at the top edge above the island or the tray, or at the bottom edge");
     appearance.push(full.upcast());
+    let bar = switch_row("Full-Width Bar", c.appearance.bar, set(e, |c, on: bool| c.appearance.bar = on));
+    bar.set_subtitle("Over a maximized window, the island's glass spans the whole top edge");
+    appearance.push(bar.upcast());
     let refs: Vec<&gtk::Widget> = appearance.iter().collect();
     page.add(&group("Appearance", None, &refs));
     if let Some(gs) = &gnome {
