@@ -17,6 +17,7 @@ pub struct Config {
     pub workspaces: Workspaces,
     pub dock: Dock,
     pub launcher: Launcher,
+    pub window_title: WindowTitle,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/nirikara-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -166,6 +167,22 @@ pub struct Notifications {
 pub struct Launcher {
     /// A button at the start of the island opens the launcher.
     pub island_button: bool,
+}
+
+/// The title of the window in view, in the top-left wing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct WindowTitle {
+    /// The longest title shown, in characters. Longer ones end with an ellipsis.
+    pub max_length: u32,
+    /// The app's icon before the title.
+    pub icon: bool,
+}
+
+impl Default for WindowTitle {
+    fn default() -> Self {
+        Self { max_length: 40, icon: true }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

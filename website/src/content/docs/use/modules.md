@@ -48,7 +48,8 @@ The change is immediate: the shell does not restart.
 | Module | What it adds |
 |---|---|
 | Workspaces | The workspaces of each screen, in a wing on the left edge. Scroll on it to switch. It hides like the dock. |
-| System Tray | The apps' tray icons, in a wing on the right. |
+| Window Title | The title of the window in view, with its app icon, in a wing on the top left. Each screen shows its own window. |
+| System Tray | The apps' tray icons, in a wing on the top right. |
 | Dock | Pinned and running apps at the bottom of the screen. Right-click an app to pin it. |
 | [Background](../background/) | The wallpaper: an image, a color, or an animated background drawn on the GPU. |
 | Sound Glow | A soft light at the bottom of the screen that moves with the sound. |

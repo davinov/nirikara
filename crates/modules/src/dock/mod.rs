@@ -4,7 +4,8 @@
 mod apps;
 
 use adw::prelude::*;
-use apps::{Finder, Item};
+pub use apps::Finder;
+use apps::Item;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use nirikara_core::autohide::{self, EdgeStrip, Parker};

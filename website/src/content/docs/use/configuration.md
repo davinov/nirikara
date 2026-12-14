@@ -75,6 +75,10 @@ pinned = ["org.gnome.Nautilus.desktop", "firefox.desktop", "org.gnome.Console.de
 [launcher]
 island_button = false        # an app grid button in the island
 
+[window_title]
+max_length = 40              # longer titles end with an ellipsis
+icon = true                  # the app's icon before the title
+
 [keybindings]                # action = "keys", set from Settings > Keyboard
 
 [plugins.updates]            # each plugin's options, under its name

@@ -28,6 +28,7 @@ pub mod power_profiles;
 pub mod privacy;
 pub mod sound;
 pub mod tray;
+pub mod window_title;
 pub mod workspaces;
 pub mod dock;
 
@@ -87,6 +88,8 @@ pub fn all() -> Vec<Module> {
         // After workspaces: its gallery resets the fake niri state.
         keyboard::MODULE,
         dock::MODULE,
+        // After the dock: its gallery gives a title to the dock's fake windows.
+        window_title::MODULE,
         tray::MODULE,
         background::MODULE,
         glow::MODULE,
