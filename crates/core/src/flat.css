@@ -7,6 +7,7 @@
 .ears.attached-top > .glass.osd-pane,
 .ears.attached-top > .glass.wing,
 .ears.attached-left > .glass.wing,
+.ears.attached-top-left > .glass.wing,
 .ears.attached-top-right > .glass.wing,
 .ears.attached-bottom > .glass.wing {
   box-shadow: none;

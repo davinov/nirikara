@@ -49,6 +49,8 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 | Interface | Where the widget goes |
 |---|---|
 | `NirikaraStatusIcon` | In the island, between the clock and the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. A click opens the plugin's island page when it has one; otherwise the widget handles its own clicks. |
+| `NirikaraLeftWingItem` | In the shared wing of the top-left corner. The wing shows while one of its items is visible: hide the widget when there is nothing to show. The widget handles its own clicks. |
+| `NirikaraRightWingItem` | The same, in the top-right wing, after the tray. |
 | `NirikaraIslandPage` | A page in the island, opened by a click on the plugin's status icon. Give it the `island-page` and `panel` style classes. The shell's own pages are 340 to 380 px wide. It is also an app action named `plugin.<module>`: activate it again to close the page (after launching an app, for example). |
 | `NirikaraQuickTile` | In quick settings, with the other tiles. |
 | `NirikaraGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
@@ -87,7 +89,7 @@ The `nirikara-plugin` crate holds everything a Rust plugin needs. See
 |---|---|
 | `Extension` | The trait each extension type implements: `fn create(&self) -> gtk::Widget`. |
 | `implement::<T>(module, point)` | Registers `T` for an extension point. Call it from `peas_register_types`, once per point. |
-| `Point` | The extension points: `StatusIcon`, `IslandPage`, `QuickTile`, `GalleryKnobs`, `Prefs`. |
+| `Point` | The extension points: `StatusIcon`, `LeftWingItem`, `RightWingItem`, `IslandPage`, `QuickTile`, `GalleryKnobs`, `Prefs`. |
 | `is_gallery()` | True in the gallery: show fake data, and run no service. |
 | `Tile::new(icon, title)` | A quick-settings tile built like the shell's own. When it is on, add the `suggested-action` class to `button`. Set `subtitle`. |
 | `options::get(module, key)` | Reads an option from `[plugins.<module>]`. |

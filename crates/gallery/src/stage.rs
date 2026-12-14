@@ -4,7 +4,7 @@
 use gtk::prelude::*;
 use nirikara_core::island::Island;
 use nirikara_core::layer::{self, Side};
-use nirikara_core::{Ctx, Shell};
+use nirikara_core::{Ctx, Scope, Shell, wings};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -13,6 +13,8 @@ pub struct Stage {
     pub island: Rc<Island>,
     pub overlay: gtk::Overlay,
     window: RefCell<Option<gtk::Widget>>,
+    /// The corner wings' items keep their subscriptions while it lives.
+    _corners: Vec<Rc<Scope>>,
 }
 
 /// Same places as on a real output.
@@ -20,6 +22,7 @@ fn align(side: Side) -> (gtk::Align, gtk::Align) {
     match side {
         Side::Top => (gtk::Align::Center, gtk::Align::Start),
         Side::Left => (gtk::Align::Start, gtk::Align::Center),
+        Side::TopLeft => (gtk::Align::Start, gtk::Align::Start),
         Side::TopRight => (gtk::Align::End, gtk::Align::Start),
         Side::Bottom => (gtk::Align::Center, gtk::Align::End),
     }
@@ -32,6 +35,10 @@ fn set_margins(pane: &gtk::Widget, side: Side, attached: bool) {
         Side::Top => pane.set_margin_top(top),
         Side::Left => pane.set_margin_start(left),
         Side::Bottom => pane.set_margin_bottom(left),
+        Side::TopLeft => {
+            pane.set_margin_top(top);
+            pane.set_margin_start(left);
+        }
         Side::TopRight => {
             pane.set_margin_top(top);
             pane.set_margin_end(right);
@@ -55,12 +62,18 @@ impl Stage {
         let mut panes = vec![(island.root.clone(), Side::Top)];
         let isl = island.clone();
         let ctx = Ctx { shell: shell.clone(), island: Rc::downgrade(&island), connector: None };
-        for (side, make) in &reg.wings {
-            let glass = make(&ctx);
-            let wrapper = layer::with_ears(&glass, *side);
+        let mut corners = Vec::new();
+        let shared = wings::CORNERS.map(|side| {
+            let glass = wings::glass();
+            corners.push(wings::fill(&ctx, side, &glass));
+            (side, glass.upcast::<gtk::Widget>())
+        });
+        let own = reg.wings.iter().map(|(side, make)| (*side, make(&ctx)));
+        for (side, glass) in own.chain(shared) {
+            let wrapper = layer::with_ears(&glass, side);
             // Like the layer window: shown while the glass pane is.
             glass.bind_property("visible", &wrapper, "visible").sync_create().build();
-            panes.push((wrapper, *side));
+            panes.push((wrapper, side));
         }
         for (pane, side) in &panes {
             // Like the shell's windows: "Always Dark" gives it the dark colors.
@@ -77,7 +90,7 @@ impl Stage {
             }
             isl.set_attached(c.appearance.attached);
         });
-        Rc::new(Stage { shell: shell.clone(), island, overlay, window: RefCell::new(None) })
+        Rc::new(Stage { shell: shell.clone(), island, overlay, window: RefCell::new(None), _corners: corners })
     }
 
     /// Back to the plain screen: island closed, no window.

@@ -1,5 +1,5 @@
 //! While a window is fullscreen, the island and the wings slide away. The
-//! pointer on the top edge, above the island or the top-right wing, brings them
+//! pointer on the top edge, above the island or a top corner wing, brings them
 //! back, above the window, until it leaves them. The island also comes back while it shows something (OSD, popup, page).
 //! The dock and the workspaces do the same on their own (see autohide.rs).
 
@@ -26,7 +26,7 @@ struct Pane {
     island: Option<Weak<Island>>,
     motion: gtk::EventControllerMotion,
     /// Its reveal zone on the top edge, above the window: for the panes on the top
-    /// edge (the island, the top-right wing).
+    /// edge (the island, the top corner wings).
     zone: Option<(gtk::Window, gtk::EventControllerMotion)>,
     shown: Cell<bool>,
     slide: RefCell<Option<gtk::TickCallbackId>>,
@@ -116,14 +116,19 @@ impl Hider {
             }
         });
         window.add_controller(motion.clone());
-        let zone = matches!(edge, Edge::Top | Edge::Right).then(|| self.zone(edge));
+        // Every pane here is on the top edge; the corner wings leave past the side.
+        let zone = Some(self.zone(edge));
         Pane { window, edge, island, motion, zone, shown: Cell::new(true), slide: RefCell::default() }
     }
 
     /// A reveal zone on the top edge, above the pane that leaves past `edge`.
     fn zone(&self, edge: Edge) -> (gtk::Window, gtk::EventControllerMotion) {
-        // The top-right wing leaves past the right edge: its zone is in the corner.
-        let edges: &[Edge] = if edge == Edge::Right { &[Edge::Top, Edge::Right] } else { &[Edge::Top] };
+        // A corner wing leaves past the side edge: its zone is in the corner.
+        let edges: &[Edge] = match edge {
+            Edge::Right => &[Edge::Top, Edge::Right],
+            Edge::Left => &[Edge::Top, Edge::Left],
+            _ => &[Edge::Top],
+        };
         // Not anchored to opposite edges: a window that is not resizable would not stretch.
         let zone = layer::window(&self.app, &self.monitor, edges, true);
         zone.set_namespace(Some(layer::CATCHER_NAMESPACE));

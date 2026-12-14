@@ -49,6 +49,10 @@ pub fn is_gallery() -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Point {
     StatusIcon,
+    /// In the shared top-left wing.
+    LeftWingItem,
+    /// In the shared top-right wing, next to the tray.
+    RightWingItem,
     IslandPage,
     QuickTile,
     GalleryKnobs,
@@ -56,11 +60,13 @@ pub enum Point {
 }
 
 impl Point {
-    pub const ALL: [Point; 5] = [Point::StatusIcon, Point::IslandPage, Point::QuickTile, Point::GalleryKnobs, Point::Prefs];
+    pub const ALL: [Point; 7] = [Point::StatusIcon, Point::LeftWingItem, Point::RightWingItem, Point::IslandPage, Point::QuickTile, Point::GalleryKnobs, Point::Prefs];
 
     pub fn type_name(self) -> &'static str {
         match self {
             Point::StatusIcon => "NirikaraStatusIcon",
+            Point::LeftWingItem => "NirikaraLeftWingItem",
+            Point::RightWingItem => "NirikaraRightWingItem",
             Point::IslandPage => "NirikaraIslandPage",
             Point::QuickTile => "NirikaraQuickTile",
             Point::GalleryKnobs => "NirikaraGalleryKnobs",

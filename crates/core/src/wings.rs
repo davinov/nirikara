@@ -1,8 +1,10 @@
 //! The wings: small glass panes around the island, each on its own layer surface.
 //! Modules make the glass panes; the surface shows while its glass pane is visible.
+//! The two top corners are shared: modules add items to them, see [`fill`].
 
 use crate::layer::{self, Side};
 use crate::module::Ctx;
+use crate::Scope;
 use gtk::gdk;
 use gtk::prelude::*;
 use gtk4_layer_shell::Edge;
@@ -13,12 +15,46 @@ pub fn glass() -> gtk::Box {
     gtk::Box::builder().spacing(2).css_classes(["glass", "wing"]).build()
 }
 
+/// The shared corner panes, filled with the modules' wing items.
+pub const CORNERS: [Side; 2] = [Side::TopLeft, Side::TopRight];
+
+/// Fills a corner's `glass` with the running modules' items for `side`, in place
+/// of its old ones. The pane shows while one of its items is visible. The returned
+/// scope holds the items' subscriptions: drop it to end them.
+pub fn fill(ctx: &Ctx, side: Side, glass: &gtk::Box) -> Rc<Scope> {
+    crate::widgets::clear(glass);
+    let scope = Scope::new();
+    let reg = ctx.shell.registry();
+    let items = reg.wing_items.iter().filter(|(s, _)| *s == side);
+    for item in scope.run(|| items.map(|(_, make)| make(ctx)).collect::<Vec<_>>()) {
+        glass.append(&item);
+        let g = glass.downgrade();
+        item.connect_visible_notify(move |_| g.upgrade().iter().for_each(sync_shown));
+    }
+    sync_shown(glass);
+    scope
+}
+
+/// Shows `glass` while one of its items is visible.
+fn sync_shown(glass: &gtk::Box) {
+    let mut child = glass.first_child();
+    let mut any = false;
+    while let Some(c) = child {
+        any |= c.get_visible();
+        child = c.next_sibling();
+    }
+    if glass.get_visible() != any {
+        glass.set_visible(any);
+    }
+}
+
 /// The screen edges a wing sits on.
 fn edges(side: Side) -> &'static [Edge] {
     match side {
         Side::Top => &[Edge::Top],
         // Anchored to the left edge only: layer shell centers it vertically.
         Side::Left => &[Edge::Left],
+        Side::TopLeft => &[Edge::Top, Edge::Left],
         Side::TopRight => &[Edge::Top, Edge::Right],
         // Anchored to the bottom only: centered horizontally.
         Side::Bottom => &[Edge::Bottom],

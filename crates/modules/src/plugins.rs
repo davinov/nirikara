@@ -6,6 +6,7 @@
 use gtk::gio::prelude::*;
 use gtk::glib::{self, translate::*};
 use nirikara_plugin::{self as api, Point};
+use nirikara_core::layer::Side;
 use nirikara_core::{Module, Registry, Shell};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -214,6 +215,8 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
                 reg.gallery_story(title, move |i| i.show(page));
             }
             Point::QuickTile => reg.quick_tile(make),
+            Point::LeftWingItem => reg.wing_item(Side::TopLeft, make),
+            Point::RightWingItem => reg.wing_item(Side::TopRight, make),
             Point::GalleryKnobs | Point::Prefs => unreachable!(),
         }
     }

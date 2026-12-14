@@ -134,6 +134,8 @@ pub struct Registry {
     /// App actions that run code instead of opening a page (media keys).
     pub(crate) actions: Vec<(&'static str, Run)>,
     pub wings: Vec<(Side, Make)>,
+    /// Items in the shared top-left and top-right wings.
+    pub(crate) wing_items: Vec<(Side, Make)>,
     pub(crate) screen_windows: Vec<ScreenWindows>,
     pub gallery: Gallery,
 }
@@ -161,6 +163,7 @@ impl Registry {
             all.pages.extend(r.pages.iter().cloned());
             all.actions.extend(r.actions.iter().cloned());
             all.wings.extend(r.wings.iter().cloned());
+            all.wing_items.extend(r.wing_items.iter().cloned());
             all.screen_windows.extend(r.screen_windows.iter().cloned());
             all.gallery.rows.extend(r.gallery.rows.iter().cloned());
             all.gallery.stories.extend(r.gallery.stories.iter().cloned());
@@ -183,6 +186,11 @@ impl Registry {
             && self.quick_tiles.is_empty()
             && self.quick_pages.is_empty()
             && self.pages.is_empty())
+    }
+
+    /// Has items in the shared corner wings.
+    pub(crate) fn in_corners(&self) -> bool {
+        !self.wing_items.is_empty()
     }
 
     pub fn css(&mut self, css: Css) {
@@ -252,7 +260,16 @@ impl Registry {
         self.pages.push(PageDef { name, interactive: true, modal: true, make: Rc::new(make) });
     }
 
+    /// An item in the shared wing of a top corner (`TopLeft` or `TopRight`). The
+    /// wing shows while one of its items is visible: hide the item when it has
+    /// nothing to show.
+    pub fn wing_item(&mut self, side: Side, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
+        assert!(crate::wings::CORNERS.contains(&side), "wing items go in a top corner, not {side:?}");
+        self.wing_items.push((side, Rc::new(make)));
+    }
+
     /// A wing: a glass pane on its own layer surface. The surface shows while the glass pane is visible.
+    /// For a top corner, use [`Self::wing_item`]: those wings are shared.
     pub fn wing(&mut self, side: Side, make: impl Fn(&Ctx) -> gtk::Widget + 'static) {
         self.wings.push((side, Rc::new(make)));
     }

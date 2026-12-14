@@ -24,6 +24,8 @@ struct Output {
     hider: Option<Rc<Hider>>,
     /// Each module's windows on this screen (wings, the background…).
     modules: Vec<ModuleWindows>,
+    /// The shared wings of the top corners.
+    corners: Vec<Corner>,
     /// The island's own subscriptions end with it.
     _scope: Rc<Scope>,
 }
@@ -36,12 +38,28 @@ struct ModuleWindows {
     _scope: Rc<Scope>,
 }
 
+/// A shared corner wing on one screen: its window, and the modules' items in it.
+struct Corner {
+    side: layer::Side,
+    glass: gtk::Box,
+    window: gtk::Window,
+    /// The items' subscriptions end with it.
+    content: Rc<Scope>,
+}
+
 impl Output {
+    /// The wings on this screen, with the edge each slides out to.
+    fn wings(&self) -> impl Iterator<Item = (&gtk::Window, layer::Edge)> {
+        let modules = self.modules.iter().flat_map(|m| &m.wings).map(|(w, e)| (w, *e));
+        modules.chain(self.corners.iter().map(|c| (&c.window, c.side.slide_edge())))
+    }
+
     /// Tells the hider which wings this screen has now. The dock and the workspaces hide on their own.
     fn sync_hider(&self) {
         let Some(h) = &self.hider else { return };
-        let wings = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| matches!(e, layer::Edge::Top | layer::Edge::Right));
-        h.set_panes(wings.cloned().collect());
+        let modules = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| matches!(e, layer::Edge::Top | layer::Edge::Right));
+        let corners = self.corners.iter().map(|c| (c.window.clone(), c.side.slide_edge()));
+        h.set_panes(modules.cloned().chain(corners).collect());
     }
 
     fn destroy(self) {
@@ -53,8 +71,9 @@ impl Output {
             s.catcher.destroy();
         }
         for m in &self.modules {
-            m.windows.iter().chain(m.wings.iter().map(|(w, _)| w)).for_each(|w| w.destroy());
+            m.windows.iter().for_each(|w| w.destroy());
         }
+        self.wings().for_each(|(w, _)| w.destroy());
     }
 }
 
@@ -65,6 +84,8 @@ struct Change {
     started: Vec<&'static str>,
     /// A changed module has pieces inside the island.
     island: bool,
+    /// A changed module has items in the corner wings.
+    corners: bool,
 }
 
 /// A started module: what it registered, and the scope its service runs in.
@@ -159,7 +180,7 @@ impl Shell {
         let real = || outputs.iter().filter(|o| o.connector.is_some());
         let Some(o) = real().find(|o| o.connector == focused).or_else(|| real().next()) else { return Vec::new() };
         let order = [layer::Edge::Left, layer::Edge::Top, layer::Edge::Right, layer::Edge::Bottom];
-        let mut wings: Vec<_> = o.modules.iter().flat_map(|m| &m.wings).filter(|(w, _)| w.is_visible()).collect();
+        let mut wings: Vec<_> = o.wings().filter(|(w, _)| w.is_visible()).collect();
         wings.sort_by_key(|(_, e)| order.iter().position(|x| x == e));
         o.island.surface.iter().map(|s| s.window.clone()).chain(wings.into_iter().map(|(w, _)| w.clone())).collect()
     }
@@ -232,6 +253,7 @@ impl Shell {
         let mut change = Change {
             stopped: stopped.iter().map(|r| r.id).collect(),
             island: stopped.iter().any(|r| r.reg.in_island()),
+            corners: stopped.iter().any(|r| r.reg.in_corners()),
             ..Change::default()
         };
         // Dropping a scope stops what the module started; the rest frees itself.
@@ -247,6 +269,7 @@ impl Shell {
             });
             change.started.push(m.id);
             change.island |= reg.in_island();
+            change.corners |= reg.in_corners();
             self.running.borrow_mut().push(Running { id: m.id, _scope: scope, reg });
         }
         let order = |id: &str| (id != CORE, self.modules.iter().position(|m| m.id == id));
@@ -276,6 +299,11 @@ impl Shell {
                 o.island.fill(self);
             }
             let ctx = Ctx { shell: self.clone(), island: Rc::downgrade(&o.island), connector: o.connector.clone() };
+            if change.corners {
+                for c in &mut o.corners {
+                    c.content = wings::fill(&ctx, c.side, &c.glass);
+                }
+            }
             for r in self.running.borrow().iter().filter(|r| change.started.contains(&r.id)) {
                 let windows = self.module_windows(r, &ctx, &monitor, Some(&mut 0));
                 // A window still clear fades itself in (the wallpaper waits for its image).
@@ -387,6 +415,7 @@ impl Shell {
             island: island.clone(),
             hider: None,
             modules: Vec::new(),
+            corners: Vec::new(),
             _scope: Scope::new(),
         };
         self.outputs.borrow_mut().push(output);
@@ -427,6 +456,19 @@ impl Shell {
             .iter()
             .map(|r| self.module_windows(r, &ctx, monitor, intro.then_some(&mut delay)))
             .collect();
+        let corners = wings::CORNERS
+            .into_iter()
+            .map(|side| {
+                let glass = wings::glass();
+                let content = wings::fill(&ctx, side, &glass);
+                let slide = intro.then(|| {
+                    delay += 100;
+                    delay - 100
+                });
+                let window = scope.run(|| wings::window(&ctx, monitor, side, glass.upcast_ref(), slide));
+                Corner { side, glass, window, content }
+            })
+            .collect();
         if let Some(s) = &island.surface {
             if intro {
                 // After the wallpaper's fade, and once the start-up work is done.
@@ -434,7 +476,7 @@ impl Shell {
             }
             s.window.present();
         }
-        let output = Output { connector, monitor: Some(monitor.clone()), island, hider, modules, _scope: scope };
+        let output = Output { connector, monitor: Some(monitor.clone()), island, hider, modules, corners, _scope: scope };
         output.sync_hider();
         output
     }
