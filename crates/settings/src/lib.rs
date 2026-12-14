@@ -195,23 +195,18 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     let about = about::page(&backend.file);
 
     // GNOME Settings' layout: every page in one sidebar, with search.
-    // A module with a page of its own (Background) shows it at the top, switch first.
     let shortcuts = keyboard::Shortcuts::new(c, e, backend.niri_binds);
-    let (main, rest): (Vec<Panel>, Vec<Panel>) = modules
-        .iter()
-        .map(|m| {
-            let own = prefs.pages.iter().find(|p| p.0 == m.id).map(|p| (p.2, p.3, &p.4));
-            modules::panel(m, &prefs.rows, own, &shortcuts, c, e)
-        })
-        .partition(|p| p.section == sidebar::Section::Main);
     let mut panels = vec![Panel::main("appearance", "Appearance", "preferences-desktop-appearance-symbolic", &page)];
-    panels.extend(main);
     let keys = shortcuts.page();
     panels.push(Panel::main("keyboard", "Keyboard", "input-keyboard-symbolic", &keys));
     if nirikara_core::is_fake() || nirikara_core::cmd::has_gnome_settings() {
         panels.push(Panel::main("system", "System", "org.gnome.Settings-system-symbolic", &system::page()));
     }
     panels.push(Panel::main("about", "About", "help-about-symbolic", &about));
-    panels.extend(rest);
+    // A module with a page of its own (Background) shows it, switch first.
+    panels.extend(modules.iter().map(|m| {
+        let own = prefs.pages.iter().find(|p| p.0 == m.id).map(|p| (p.2, p.3, &p.4));
+        modules::panel(m, &prefs.rows, own, &shortcuts, c, e)
+    }));
     sidebar::build(panels, in_window)
 }

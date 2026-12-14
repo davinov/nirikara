@@ -19,7 +19,7 @@ pub struct Panel {
     pub icon: String,
     pub section: Section,
     pub page: gtk::Widget,
-    /// Shown at the end of the sidebar row ("Off").
+    /// Shown at the end of the sidebar row (the module switch).
     pub suffix: Option<gtk::Widget>,
 }
 
@@ -99,7 +99,7 @@ pub fn build(panels: Vec<Panel>, in_window: bool) -> adw::NavigationSplitView {
     content_view.set_content(Some(&stack));
     content_page.set_child(Some(&content_view));
 
-    let split = adw::NavigationSplitView::builder().min_sidebar_width(230.0).max_sidebar_width(280.0).content(&content_page).build();
+    let split = adw::NavigationSplitView::builder().min_sidebar_width(260.0).max_sidebar_width(300.0).content(&content_page).build();
     let (st, cp, i) = (stack.clone(), content_page.clone(), items.clone());
     sidebar.connect_selected_notify(move |sb| {
         let Some((_, id, title, _)) = i.get(sb.selected() as usize) else { return };

@@ -12,7 +12,7 @@ use std::rc::Rc;
 type Row = (&'static str, &'static str, &'static str, gtk::Widget);
 
 /// `own`: (title, icon, page) of a page of the module's own (Background). The
-/// switch goes on top of it, and it sits with the main pages.
+/// switch goes on top of it.
 pub fn panel(
     m: &Module,
     rows: &[Row],
@@ -35,25 +35,29 @@ pub fn panel(
         sc.module_toggled(id, on);
     });
     switch.set_subtitle("A module that is off does not run at all");
-    let off = gtk::Label::builder().label("Off").css_classes(["dim-label", "caption"]).visible(!on).build();
-    let o = off.clone();
-    switch.connect_active_notify(move |s| o.set_visible(!s.is_active()));
 
     let first = adw::PreferencesGroup::builder().description(m.description).build();
     first.add(&switch);
-    let id = format!("module:{}", m.id);
-    if let Some((title, icon, page)) = own {
-        page.insert(&first, 0);
-        return Panel { id, title: title.into(), icon: icon.into(), section: Section::Main, page: page.clone().upcast(), suffix: Some(off.upcast()) };
-    }
-    let page = adw::PreferencesPage::new();
-    page.add(&first);
-    let own_rows: Vec<Row> = rows.iter().filter(|r| r.0 == m.id && r.1 == "shell").cloned().collect();
-    add_groups(&page, &own_rows);
-    if let Some(keys) = shortcuts.group(m.id) {
-        page.add(&keys);
-    }
+    let (title, icon, page) = match own {
+        Some((title, icon, page)) => {
+            page.insert(&first, 0);
+            (title, icon, page.clone())
+        }
+        None => {
+            let page = adw::PreferencesPage::new();
+            page.add(&first);
+            let own_rows: Vec<Row> = rows.iter().filter(|r| r.0 == m.id && r.1 == "shell").cloned().collect();
+            add_groups(&page, &own_rows);
+            if let Some(keys) = shortcuts.group(m.id) {
+                page.add(&keys);
+            }
+            (m.title, m.icon, page)
+        }
+    };
 
+    // The sidebar switch drives the page's switch, which saves.
+    let toggle = gtk::Switch::builder().valign(gtk::Align::Center).tooltip_text("Enabled").build();
+    switch.bind_property("active", &toggle, "active").bidirectional().sync_create().build();
     let section = if m.id.starts_with("plugin.") { Section::Plugins } else { Section::Modules };
-    Panel { id, title: m.title.into(), icon: m.icon.into(), section, page: page.upcast(), suffix: Some(off.upcast()) }
+    Panel { id: format!("module:{}", m.id), title: title.into(), icon: icon.into(), section, page: page.upcast(), suffix: Some(toggle.upcast()) }
 }
