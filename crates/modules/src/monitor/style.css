@@ -37,10 +37,7 @@
   margin-right: 6px;
 }
 
-/* An alert in the island: the same card as a notification popup. */
+/* An alert in the island. Like a notification popup, the island is the card. */
 .monitor-alert {
   min-width: 320px;
-  border-radius: 12px;
-  padding: 10px;
-  background: alpha(currentColor, 0.06);
 }
