@@ -4,8 +4,15 @@ use super::{DISMISSED, Notification, Notifications};
 use gtk::prelude::*;
 use std::rc::Rc;
 
+/// A label's line limit counts per paragraph. Line separators keep the
+/// breaks but make one paragraph, so the limit holds for the whole text.
+fn one_paragraph(text: &str) -> String {
+    text.replace("\r\n", "\n").replace(['\r', '\n'], "\u{2028}")
+}
+
 /// Plain text if the body markup is invalid (apps send all kinds of HTML).
 fn set_body(label: &gtk::Label, body: &str) {
+    let body = &one_paragraph(body);
     if gtk::pango::parse_markup(body, '\0').is_ok() {
         label.set_markup(body);
     } else {
@@ -34,11 +41,13 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     top.append(&close);
 
     let summary = gtk::Label::builder()
-        .label(&n.summary)
+        .label(one_paragraph(&n.summary))
         .xalign(0.0)
         .max_width_chars(40)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["heading"])
         .build();
     let body = gtk::Label::builder()
@@ -90,3 +99,4 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     }
     root.upcast()
 }
+
