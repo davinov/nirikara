@@ -1,7 +1,7 @@
 //! While a window is fullscreen, the island and the wings slide away. The
 //! pointer on the top edge, above the island or the top-right wing, brings them
 //! back, above the window, until it leaves them. The island also comes back while it shows something (OSD, popup, page).
-//! The dock does the same on its own (see the dock module).
+//! The dock and the workspaces do the same on their own (see autohide.rs).
 
 use crate::island::Island;
 use crate::layer::{self, Edge};
@@ -40,7 +40,7 @@ pub(crate) struct Hider {
     /// For the reveal zones.
     app: adw::Application,
     monitor: gdk::Monitor,
-    /// The island and the wings, without the dock.
+    /// The island and the wings, without the dock and the workspaces.
     panes: RefCell<Vec<Pane>>,
     /// The pointer came by the edge: shown until it leaves the panes and the edge.
     revealed: Cell<bool>,

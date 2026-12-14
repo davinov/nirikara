@@ -26,8 +26,3 @@ popover.dock-label > contents {
   padding: 4px 10px;
   border-radius: 13px;
 }
-/* The strip at the bottom edge that shows a hidden dock. Not fully transparent:
-   a fully transparent surface gets no pointer events. */
-.dock-edge {
-  background: rgba(0, 0, 0, 0.01);
-}

@@ -214,3 +214,9 @@ window.shell.catcher.modal {
 .fullscreen-edge {
   background: rgba(0, 0, 0, 0.01);
 }
+
+/* The strip at a screen edge that shows a hidden dock or wing (autohide.rs). Not fully
+   transparent: a fully transparent surface gets no pointer events. */
+.edge-strip {
+  background: rgba(0, 0, 0, 0.01);
+}

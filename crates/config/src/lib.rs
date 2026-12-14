@@ -173,11 +173,13 @@ pub struct Launcher {
 pub struct Workspaces {
     /// Scrolling over the workspaces wing switches workspace.
     pub scroll: bool,
+    /// Like the dock's `hide`, at the left edge.
+    pub hide: String,
 }
 
 impl Default for Workspaces {
     fn default() -> Self {
-        Self { scroll: true }
+        Self { scroll: true, hide: "intellihide".into() }
     }
 }
 

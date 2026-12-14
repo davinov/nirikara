@@ -47,7 +47,7 @@ The change is immediate: the shell does not restart.
 
 | Module | What it adds |
 |---|---|
-| Workspaces | The workspaces of each screen, in a wing on the left edge. Scroll on it to switch. |
+| Workspaces | The workspaces of each screen, in a wing on the left edge. Scroll on it to switch. It hides like the dock. |
 | System Tray | The apps' tray icons, in a wing on the right. |
 | Dock | Pinned and running apps at the bottom of the screen. Right-click an app to pin it. |
 | [Background](../background/) | The wallpaper: an image, a color, or an animated background drawn on the GPU. |

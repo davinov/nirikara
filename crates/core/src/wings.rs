@@ -5,7 +5,7 @@ use crate::layer::{self, Side};
 use crate::module::Ctx;
 use gtk::gdk;
 use gtk::prelude::*;
-use gtk4_layer_shell::{Edge, LayerShell};
+use gtk4_layer_shell::Edge;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -36,10 +36,6 @@ pub fn window(
 ) -> gtk::Window {
     let attached = ctx.shell.config.get().appearance.attached;
     let window = layer::window(&ctx.shell.app, monitor, edges(side), attached);
-    if side == Side::Left {
-        // Windows stay clear of the glass pane.
-        window.auto_exclusive_zone_enable();
-    }
     let wrapper = layer::with_ears(glass, side);
     window.set_child(Some(&wrapper));
     // Escape gives the keyboard (Ctrl+Alt+Tab) back to the windows.

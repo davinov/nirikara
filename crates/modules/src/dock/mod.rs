@@ -7,6 +7,7 @@ use adw::prelude::*;
 use apps::{Finder, Item};
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
+use nirikara_core::autohide::{self, EdgeStrip, Parker};
 use niri_ipc::Action;
 use nirikara_core::knobs::{spin, switch};
 use nirikara_core::layer::{self, Side};
@@ -27,16 +28,6 @@ pub const MODULE: Module = Module {
     prefs,
 };
 
-/// Height of the bottom-edge strip. Thinner, the pointer slips past it in a nested session.
-const EDGE: i32 = 8;
-
-/// (config value, title, subtitle) of the hide modes.
-const HIDE: [(&str, &str, &str); 3] = [
-    ("intellihide", "Smart", "Hides while a window has the focus, shows at the bottom edge"),
-    ("autohide", "Always", "Shows only at the bottom edge and in the overview"),
-    ("never", "Never", "Always shown: windows stay clear of it"),
-];
-
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("dock/style.css"));
     let pins = Pins::new(shell);
@@ -51,7 +42,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let (e, app) = (edges.clone(), shell.app.clone());
     reg.screen_windows(move |monitor| {
         let Some(connector) = monitor.connector() else { return vec![] };
-        let strip = EdgeStrip::new(&app, monitor);
+        let strip = EdgeStrip::new(&app, monitor, Edge::Bottom);
         let window = strip.window.clone();
         e.borrow_mut().insert(connector.to_string(), strip);
         vec![window]
@@ -60,32 +51,6 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let edge = ctx.connector.as_ref().and_then(|c| edges.borrow().get(c).cloned());
         Dock::new(&ctx.shell, &pins, &finder, ctx.connector.clone(), edge, &fake_cover).glass.clone().upcast()
     });
-}
-
-/// A strip on the bottom edge, under the dock, shown while the dock may hide: the
-/// pointer on it shows the dock.
-#[derive(Clone)]
-struct EdgeStrip {
-    window: gtk::Window,
-    /// The pointer is on the strip.
-    hover: Rc<Observable<bool>>,
-}
-
-impl EdgeStrip {
-    fn new(app: &adw::Application, monitor: &gdk::Monitor) -> Self {
-        // Bottom only: centered, as wide as the dock (the dock sets its width).
-        let window = layer::window(app, monitor, &[Edge::Bottom], true);
-        window.set_namespace(Some(layer::CATCHER_NAMESPACE));
-        window.set_child(Some(&gtk::Box::builder().css_classes(["dock-edge"]).height_request(EDGE).build()));
-        let hover = Observable::new(false);
-        let motion = gtk::EventControllerMotion::new();
-        let h = hover.clone();
-        motion.connect_enter(move |_, _, _| h.update(true));
-        let h = hover.clone();
-        motion.connect_leave(move |_| h.update(false));
-        window.add_controller(motion);
-        EdgeStrip { window, hover }
-    }
 }
 
 /// Pinned apps: GNOME Shell's favorites when it is installed, so both share
@@ -160,11 +125,7 @@ struct Dock {
     busy: Cell<bool>,
     /// Shown by the bottom edge, until the pointer leaves both the edge and the dock.
     revealed: Cell<bool>,
-    /// Whether windows stay clear of the dock, as last set.
-    reserved: Cell<Option<bool>>,
-    /// Hidden: the window waits just past the bottom edge. Its slide, while it moves.
-    parked: Cell<bool>,
-    slide: RefCell<Option<gtk::TickCallbackId>>,
+    parker: Parker,
     attached: Cell<Option<bool>>,
     /// The app name shown above the icon under the pointer.
     label: RefCell<Option<gtk::Popover>>,
@@ -195,9 +156,7 @@ impl Dock {
             inside: Cell::new(false),
             busy: Cell::new(false),
             revealed: Cell::new(false),
-            reserved: Cell::new(None),
-            parked: Cell::new(false),
-            slide: RefCell::default(),
+            parker: Parker::new(Edge::Bottom),
             attached: Cell::new(None),
             label: RefCell::default(),
         });
@@ -280,7 +239,7 @@ impl Dock {
         let any = !items.is_empty();
         if !any {
             // Empty, the wing slides it away itself, and back in when it fills again.
-            self.parked.set(false);
+            self.parker.forget();
         }
         // Over a fullscreen window, the dock hides and shows at the edge, above it.
         let full = self.connector.as_ref().is_some_and(|c| self.shell.hides_for_fullscreen(c));
@@ -302,15 +261,12 @@ impl Dock {
         self.glass.set_visible(any && (shown || self.connector.is_some()));
         // While the dock would hide, the strip stays: the pointer resting on the edge keeps it shown.
         if let Some(e) = &self.edge {
-            if let Some(strip) = e.window.child() {
-                strip.set_size_request(dock_size(&self.items.borrow(), cfg.icon_size).0 as i32, EDGE);
-            }
-            e.window.set_visible(any && hides);
+            e.show(any && hides, dock_size(&self.items.borrow(), cfg.icon_size).0 as i32);
         }
         // The attached switch moves the margins: park again once it is done (150 ms).
         let attached = config.appearance.attached;
-        if self.attached.replace(Some(attached)).is_some_and(|a| a != attached) && self.parked.get() {
-            self.parked.set(false);
+        if self.attached.replace(Some(attached)).is_some_and(|a| a != attached) && self.parker.parked() {
+            self.parker.forget();
             let d = Rc::downgrade(self);
             glib::timeout_add_local_once(Duration::from_millis(200), move || {
                 if let Some(d) = d.upgrade() {
@@ -319,45 +275,16 @@ impl Dock {
             });
             return;
         }
-        self.park(!shown, attached);
-        self.reserve(cfg.hide == "never");
-    }
-
-    /// Slides the dock past the bottom edge, or back. Only on a change: niri's events
-    /// come often, and a slide started again on each one would never end.
-    fn park(&self, hide: bool, attached: bool) {
-        let Some(window) = self.window() else { return };
-        if self.parked.replace(hide) == hide {
-            return;
+        if let Some(w) = self.window() {
+            self.parker.park(&w, !shown, attached);
+            self.parker.reserve(&w, cfg.hide == "never");
         }
-        if let Some(id) = self.slide.take() {
-            id.remove();
-        }
-        let slide = match hide {
-            // The window stays mapped, out of sight: a new map would wait for the next frame.
-            true => layer::slide_out(&window, Edge::Bottom, |_| {}),
-            // Quick: the pointer is waiting at the edge.
-            false => Some(layer::slide_in_for(&window, Edge::Bottom, attached, 0, 200_000.0)),
-        };
-        self.slide.replace(slide);
     }
 
     /// The dock's layer window. None in the gallery, or before the wing holds it.
     fn window(&self) -> Option<gtk::Window> {
         self.connector.as_ref()?;
         self.glass.root().and_downcast::<gtk::Window>()
-    }
-
-    /// "Never" hides: windows stay clear of the dock, like a panel.
-    fn reserve(&self, on: bool) {
-        let Some(window) = self.window() else { return };
-        if self.reserved.replace(Some(on)) == Some(on) {
-            return;
-        }
-        match on {
-            true => window.auto_exclusive_zone_enable(),
-            false => window.set_exclusive_zone(-1),
-        }
     }
 
     /// Whether the focused window is on this screen's active workspace and under the
@@ -617,22 +544,7 @@ fn dock_size(items: &[Item], icon_size: u32) -> (f64, f64) {
 
 fn prefs(p: &mut Prefs) {
     let d = p.config.dock.clone();
-    // One radio row per mode.
-    let mut first: Option<gtk::CheckButton> = None;
-    for (mode, title, subtitle) in HIDE {
-        let check = gtk::CheckButton::builder().active(d.hide == mode).valign(gtk::Align::Center).build();
-        check.set_group(first.as_ref());
-        first.get_or_insert(check.clone());
-        let row = adw::ActionRow::builder().title(title).subtitle(subtitle).activatable_widget(&check).build();
-        row.add_prefix(&check);
-        let set = p.set(|c, mode: String| c.dock.hide = mode);
-        check.connect_toggled(move |c| {
-            if c.is_active() {
-                set(mode.to_string());
-            }
-        });
-        p.row("shell", "Hiding", &row);
-    }
+    autohide::rows(p, &d.hide, "the bottom edge", |c, mode| c.dock.hide = mode);
     let size = spin_row("Icon Size", 24.0, 64.0, 4.0, d.icon_size.into(), p.set(|c, v: f64| c.dock.icon_size = v as u32));
     size.set_subtitle("Pixels");
     p.row("shell", "Appearance", &size);

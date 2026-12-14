@@ -37,10 +37,10 @@ struct ModuleWindows {
 }
 
 impl Output {
-    /// Tells the hider which wings this screen has now. The dock hides on its own.
+    /// Tells the hider which wings this screen has now. The dock and the workspaces hide on their own.
     fn sync_hider(&self) {
         let Some(h) = &self.hider else { return };
-        let wings = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| *e != layer::Edge::Bottom);
+        let wings = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| matches!(e, layer::Edge::Top | layer::Edge::Right));
         h.set_panes(wings.cloned().collect());
     }
 

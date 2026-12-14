@@ -1,14 +1,21 @@
 //! Workspaces: a vertical glass pane on the left edge, stacked like niri's.
 //! One dot per workspace of the screen; the active one is taller.
+//! It hides like the dock: past the left edge, while a window has the focus.
 
 use adw::prelude::*;
+use gtk::glib;
+use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use niri_ipc::{Action, Workspace, WorkspaceReferenceArg};
+use nirikara_core::autohide::{self, EdgeStrip, Parker};
 use nirikara_core::knobs::spin;
-use nirikara_core::layer::Side;
+use nirikara_core::layer::{self, Side};
 use nirikara_core::niri::NiriState;
 use nirikara_core::prefs::{Prefs, switch_row};
 use nirikara_core::{Module, Registry, Shell, css, widgets, wings};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Duration;
 
 pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", icon: "view-paged-symbolic", description: "The workspaces of each screen, in a wing on the left edge.", start, prefs };
 
@@ -17,7 +24,17 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     if nirikara_core::is_fake() {
         gallery(shell, reg);
     }
-    reg.wing(Side::Left, |ctx| {
+    // Each screen's left-edge strip, made before its wing.
+    let edges: Rc<RefCell<HashMap<String, EdgeStrip>>> = Rc::default();
+    let (e, app) = (edges.clone(), shell.app.clone());
+    reg.screen_windows(move |monitor| {
+        let Some(connector) = monitor.connector() else { return vec![] };
+        let strip = EdgeStrip::new(&app, monitor, Edge::Left);
+        let window = strip.window.clone();
+        e.borrow_mut().insert(connector.to_string(), strip);
+        vec![window]
+    });
+    reg.wing(Side::Left, move |ctx| {
         let root = wings::glass();
         root.set_orientation(gtk::Orientation::Vertical);
         root.add_css_class("workspaces");
@@ -51,14 +68,179 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
             gtk::glib::Propagation::Stop
         });
         root.add_controller(scroll);
+        let edge = ctx.connector.as_ref().and_then(|c| edges.borrow().get(c).cloned());
+        Hider::start(&ctx.shell, ctx.connector.clone(), edge, &root);
         root.upcast()
     });
+}
+
+/// Hides one screen's wing past the left edge. The dock's hiding, without its menus and drags.
+struct Hider {
+    shell: Rc<Shell>,
+    /// `None` in the gallery.
+    connector: Option<String>,
+    edge: Option<EdgeStrip>,
+    glass: gtk::Box,
+    parker: Parker,
+    /// The pointer is over the wing.
+    inside: Cell<bool>,
+    /// Shown by the left edge, until the pointer leaves both the edge and the wing.
+    revealed: Cell<bool>,
+    attached: Cell<Option<bool>>,
+}
+
+impl Hider {
+    fn start(shell: &Rc<Shell>, connector: Option<String>, edge: Option<EdgeStrip>, glass: &gtk::Box) {
+        let h = Rc::new(Hider {
+            shell: shell.clone(),
+            connector,
+            edge,
+            glass: glass.clone(),
+            parker: Parker::new(Edge::Left),
+            inside: Cell::new(false),
+            revealed: Cell::new(false),
+            attached: Cell::new(None),
+        });
+        let motion = gtk::EventControllerMotion::new();
+        let w = Rc::downgrade(&h);
+        motion.connect_enter(move |_, _, _| {
+            if let Some(h) = w.upgrade() {
+                h.inside.set(true);
+            }
+        });
+        let w = Rc::downgrade(&h);
+        motion.connect_leave(move |_| {
+            if let Some(h) = w.upgrade() {
+                h.inside.set(false);
+                h.hide_later();
+            }
+        });
+        glass.add_controller(motion);
+        // The window exists once the wing holds the glass pane: then it can move.
+        let w = Rc::downgrade(&h);
+        glass.connect_realize(move |_| {
+            let Some(h) = w.upgrade() else { return };
+            // With the keyboard (Ctrl+Alt+Tab), the wing shows.
+            if let Some(win) = h.window() {
+                let w = Rc::downgrade(&h);
+                win.connect_is_active_notify(move |_| {
+                    if let Some(h) = w.upgrade() {
+                        h.refresh();
+                    }
+                });
+            }
+            h.refresh();
+        });
+        let c = h.clone();
+        shell.niri.state.subscribe(move |_| c.refresh());
+        let c = h.clone();
+        shell.config.subscribe(move |_| c.refresh());
+        if let Some(edge) = &h.edge {
+            let c = h.clone();
+            edge.hover.subscribe(move |&on| match on {
+                true => {
+                    c.revealed.set(true);
+                    c.refresh();
+                }
+                false => c.hide_later(),
+            });
+        }
+    }
+
+    /// The wing's layer window. None in the gallery, or before the wing holds it.
+    fn window(&self) -> Option<gtk::Window> {
+        self.connector.as_ref()?;
+        self.glass.root().and_downcast::<gtk::Window>()
+    }
+
+    /// After a moment, forgets the edge's reveal unless the pointer is on the wing or the edge.
+    fn hide_later(self: &Rc<Self>) {
+        let w = Rc::downgrade(self);
+        glib::timeout_add_local_once(Duration::from_millis(400), move || {
+            let Some(h) = w.upgrade() else { return };
+            if h.inside.get() || h.edge.as_ref().is_some_and(|e| e.hover.get()) {
+                return;
+            }
+            h.revealed.set(false);
+            h.refresh();
+        });
+    }
+
+    fn refresh(self: &Rc<Self>) {
+        let Some(connector) = &self.connector else { return };
+        let state = self.shell.niri.state.get();
+        let config = self.shell.config.get();
+        let count = state.workspaces.iter().filter(|w| w.output.as_ref() == Some(connector)).count();
+        if count == 0 {
+            // Empty, the wing slides it away itself, and back in when it fills again.
+            self.parker.forget();
+        }
+        // Over a fullscreen window, the wing hides and shows at the edge, above it.
+        let full = self.shell.hides_for_fullscreen(connector);
+        let layer = if full { Layer::Overlay } else { Layer::Top };
+        for w in self.window().into_iter().chain(self.edge.as_ref().map(|e| e.window.clone())) {
+            if w.layer() != layer {
+                w.set_layer(layer);
+            }
+        }
+        let hide = &config.workspaces.hide;
+        let hides = full
+            || match hide.as_str() {
+                "never" => false,
+                "autohide" => true,
+                _ => covered(&state, connector),
+            };
+        let focused = self.window().is_some_and(|w| w.is_active());
+        let shown = !hides || state.overview || self.revealed.get() || self.inside.get() || focused;
+        if let Some(e) = &self.edge {
+            e.show(count > 0 && hides, wing_height(count));
+        }
+        // The attached switch moves the margins: park again once it is done (150 ms).
+        let attached = config.appearance.attached;
+        if self.attached.replace(Some(attached)).is_some_and(|a| a != attached) && self.parker.parked() {
+            self.parker.forget();
+            let w = Rc::downgrade(self);
+            glib::timeout_add_local_once(Duration::from_millis(200), move || {
+                if let Some(h) = w.upgrade() {
+                    h.refresh();
+                }
+            });
+            return;
+        }
+        if let Some(w) = self.window() {
+            self.parker.park(&w, !shown, attached);
+            self.parker.reserve(&w, hide == "never");
+        }
+    }
+}
+
+/// Whether the focused window is on this screen's active workspace and reaches the
+/// left edge. Without its place (niri 26.04 gives none for tiled windows), the focus alone counts.
+fn covered(state: &NiriState, connector: &str) -> bool {
+    let Some(ws) = state.workspaces.iter().find(|w| w.is_active && w.output.as_deref() == Some(connector)) else {
+        return false;
+    };
+    let Some(window) = state.windows.iter().find(|w| w.is_focused && w.workspace_id == Some(ws.id)) else {
+        return false;
+    };
+    let Some((x, _)) = window.pos else { return true };
+    x < f64::from(WING_WIDTH + 2 * layer::MARGIN)
+}
+
+/// The wing's width. Keep in sync with style.css.
+const WING_WIDTH: i32 = 32;
+
+/// The wing's height with `count` workspaces, from style.css: padding, dots and
+/// their margins, the active dot taller.
+fn wing_height(count: usize) -> i32 {
+    20 + count as i32 * 14 + 18
 }
 
 fn prefs(p: &mut Prefs) {
     let row = switch_row("Scroll to Switch", p.config.workspaces.scroll, p.set(|c, on: bool| c.workspaces.scroll = on));
     row.set_subtitle("Scrolling over the workspaces goes to the next or previous one");
     p.row("shell", "Behavior", &row);
+    autohide::rows(p, &p.config.workspaces.hide.clone(), "the left edge", |c, mode| c.workspaces.hide = mode);
 }
 
 fn dot(niri: &Rc<nirikara_core::niri::Niri>, ws: &Workspace) -> gtk::Button {

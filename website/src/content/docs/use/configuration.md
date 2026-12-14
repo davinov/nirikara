@@ -65,6 +65,7 @@ minutes = 2
 
 [workspaces]
 scroll = true                # scroll on the wing to switch workspaces
+hide = "intellihide"         # like the dock's, at the left edge
 
 [dock]
 hide = "intellihide"         # "intellihide", "autohide" or "never"
