@@ -28,6 +28,8 @@ pub const MODULE: Module = Module { id: "lock", title: "Screen Lock", icon: "sys
 /// Idle timer indexes.
 const LOCK: usize = 0;
 const SCREENS_OFF: usize = 1;
+/// How dark the screens get before the idle lock, 0.0 to 1.0.
+const DIM: f64 = 0.6;
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     // Like GNOME's Caffeine: pauses the idle lock and screens off until turned off. Not saved.
@@ -78,33 +80,52 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     shell.config.subscribe(move |_| ap());
     awake.subscribe(move |_| apply());
     let fade = Rc::new(fade::Fade::new(&shell.app));
-    // Each fade's number: input then idle again within the fade must not turn
-    // the screens off early.
-    let fading = Rc::new(Cell::new(0u32));
+    // Input then idle again within the fade must not turn the screens off early.
+    let fading = Rc::new(Pending::default());
+    let locking = Rc::new(Pending::default());
     let shell = Rc::downgrade(shell);
     nirikara_core::spawn(async move {
         while let Ok((timer, is_idle)) = rx.recv().await {
             let Some(shell) = shell.upgrade() else { break };
             match (timer, is_idle) {
-                // Through logind, like the lock button.
-                (LOCK, true) => crate::power::lock(),
+                // Like GNOME's lock delay: dim first, and lock only if no input comes
+                // during the grace. The lock then blurs the dimmed screen. Through
+                // logind, like the lock button.
+                (LOCK, true) => match shell.config.get().idle.lock_grace {
+                    0 => crate::power::lock(),
+                    grace => {
+                        fade.to(DIM);
+                        let n = locking.start();
+                        let locking = locking.clone();
+                        nirikara_core::spawn(async move {
+                            glib::timeout_future_seconds(grace).await;
+                            if locking.is(n) {
+                                crate::power::lock();
+                            }
+                        });
+                    }
+                },
+                // Input during the grace: no lock. After the lock, the dim is behind it.
+                (LOCK, false) => {
+                    locking.cancel();
+                    fade.back();
+                }
                 (SCREENS_OFF, true) => {
-                    fade.to_black();
+                    fade.to(1.0);
                     locker.send("fade-to-black");
-                    let n = fading.get() + 1;
-                    fading.set(n);
+                    let n = fading.start();
                     let (fading, niri) = (fading.clone(), shell.niri.clone());
                     nirikara_core::spawn(async move {
                         glib::timeout_future(std::time::Duration::from_millis(fade::OUT_MS.into())).await;
                         // niri turns them back on at the next input.
-                        if fading.get() == n {
+                        if fading.is(n) {
                             niri.action(niri_ipc::Action::PowerOffMonitors {});
                         }
                     });
                 }
                 // Input: during the fade, or waking the screens.
                 (SCREENS_OFF, false) => {
-                    fading.set(fading.get() + 1);
+                    fading.cancel();
                     fade.back();
                     locker.send("fade-from-black");
                 }
@@ -112,6 +133,26 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
             }
         }
     });
+}
+
+/// Something that waits, until input cancels it. Each start has its own number,
+/// so input then idle again within the wait does not run the old one.
+#[derive(Default)]
+struct Pending(Cell<u32>);
+
+impl Pending {
+    fn start(&self) -> u32 {
+        self.cancel();
+        self.0.get()
+    }
+
+    fn cancel(&self) {
+        self.0.set(self.0.get() + 1);
+    }
+
+    fn is(&self, n: u32) -> bool {
+        self.0.get() == n
+    }
 }
 
 /// Locks on logind's `Lock` signal, and before sleep.
@@ -202,7 +243,11 @@ fn prefs(p: &mut Prefs) {
         p.config.idle.screens_off_after,
         p.set(|c, s| c.idle.screens_off_after = s),
     );
+    let set = p.set(|c, s| c.idle.lock_grace = s);
+    let grace = nirikara_core::prefs::spin_row("Lock Delay", 0.0, 60.0, 1.0, p.config.idle.lock_grace.into(), move |v| set(v as u32));
+    grace.set_subtitle("Seconds of dimmed screen before the lock. Input cancels it");
     p.row("shell", "Screen Lock", &lock);
+    p.row("shell", "Screen Lock", &grace);
     p.row("shell", "Screen Lock", &off);
 }
 
@@ -221,4 +266,19 @@ fn choice_row(title: &str, subtitle: &str, value: u32, on_change: impl Fn(u32) +
         .build();
     row.connect_selected_notify(move |r| on_change(choices[r.selected() as usize].0));
     row
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn input_cancels_the_pending_lock() {
+        let p = super::Pending::default();
+        let n = p.start();
+        assert!(p.is(n));
+        p.cancel();
+        assert!(!p.is(n), "input cancels it");
+        let old = n;
+        let n = p.start();
+        assert!(p.is(n) && !p.is(old), "idle again: only the new one runs");
+    }
 }

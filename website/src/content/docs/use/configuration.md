@@ -21,6 +21,7 @@ disabled = []                # module ids, for example ["dock", "glow"]
 [idle]
 lock_after = 300             # seconds, 0 to never lock
 screens_off_after = 330
+lock_grace = 5               # seconds of dimmed screen before the idle lock; input cancels it, 0 locks at once
 
 [appearance]
 opacity = 0.35               # glass opacity at rest
