@@ -24,6 +24,7 @@ The change is immediate: the shell does not restart.
 | Battery | The battery icon and level. |
 | Privacy | An icon while an app uses the microphone, a camera or a screen share. Point at it to see which apps. Your own recordings from Screen Capture are not counted: they show their own red item. |
 | Authentication Agent | Asks for your password in the island when an app needs admin rights. |
+| Removable Drives | When you plug in a USB drive or SD card: a notification to open or eject it. An eject button while one is mounted. Needs UDisks2. |
 
 ![The calendar and notifications page of the island.](../../../assets/shots/calendar.png)
 
