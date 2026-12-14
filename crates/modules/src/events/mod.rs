@@ -19,7 +19,7 @@ pub const MODULE: Module = Module {
     id: "events",
     title: "Calendar Events",
     icon: "x-office-calendar-symbolic",
-    description: "Shows the events of your calendars under the calendar. Needs evolution-data-server.",
+    description: "Shows the events of your calendars under the calendar of Notifications. Needs the Notifications module and evolution-data-server.",
     start,
     prefs: |_| {},
 };
