@@ -7,8 +7,8 @@ sidebar:
 
 ## Can I make it look the way I want?
 
-Only up to a point. nirikara is opinionated: it is made to its author's taste,
-with one look close to GNOME. You can turn each module off, pick the accent
+Only up to a point. nirikara is opinionated: I made it to my taste, with one
+look close to GNOME. You can turn each module off, pick the accent
 color, the style and the background, change the shortcuts and add plugins. You
 cannot restyle the island, move the bars or rearrange the pages. If you want a
 shell you can shape at will, another niri shell will suit you better.

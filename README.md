@@ -3,8 +3,8 @@
 
 ## An opinionated shell
 
-nirikara is made to its author's taste: one look, close to GNOME, with few
-options to change it. You can turn each feature off, pick the colors and the
+I made nirikara to my taste: one look, close to GNOME, with few options to
+change it. You can turn each feature off, pick the colors and the
 background, and add plugins, but not restyle or rearrange the shell. If you
 want a shell you can shape at will, other niri shells will suit you better.
 
