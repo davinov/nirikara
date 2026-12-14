@@ -42,14 +42,14 @@ const tiles = [
 ] as const
 // The tour: each step opens one island page, and may change the look while it shows.
 const tour = [
-  ['launcher', 'App launcher', 'Type a few letters and press Enter. The button at the start of the island opens it too, like GNOME\'s Activities.'],
-  ['qs', 'Quick settings', 'Wi-Fi, Bluetooth, sound, brightness and power, one click from the clock. The tiles work like GNOME\'s.'],
-  ['notif', 'Notifications', 'They show in the island for a moment, then wait next to the calendar. Do Not Disturb keeps them quiet.'],
-  ['media', 'Media', 'While music plays, its cover and a small equalizer sit in the island. One click opens the controls.'],
-  ['monitor', 'System monitor', 'Load, memory, heat and disk at a glance, with the busiest apps. It warns you when something runs hot.'],
-  ['dock', 'Dock', 'Your pinned and running apps, with a dot for each window. Right-click an app for its windows and actions.'],
-  ['attached', 'Floating or attached', 'The glass panes float over your windows, or melt into the screen edges. Try both with the look controls.'],
-  ['background', 'A living background', 'Soft colors drawn on the GPU, as a fold or as glass hexagons. It stops when a window covers it.'],
+  ['launcher', 'App launcher', 'Search and launch apps. Also from a button in the island.'],
+  ['qs', 'Quick settings', 'Wi-Fi, Bluetooth, VPN, sound, brightness and power modes.'],
+  ['notif', 'Notifications', 'Shown in the island, kept by the calendar. Do Not Disturb.'],
+  ['media', 'Media', 'MPRIS media controls. Glowing sound activity visualization.'],
+  ['monitor', 'System monitor', 'CPU, memory, heat, disk and network. Alerts when something runs hot.'],
+  ['dock', 'Dock', 'Pinned and running apps, a dot per window.'],
+  ['attached', 'Floating or attached', 'Glass panes that float, or melt into the screen edges.'],
+  ['background', 'Living background', 'Animated GPU wallpaper: a fold or glass hexagons. Pauses when hidden.'],
 ]
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 ---
@@ -551,10 +551,13 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
     // The look controls: a drawer that slides in from the right edge.
     const looks = root.querySelector<HTMLElement>('.looks')!
     const tab = root.querySelector<HTMLElement>('.looks-tab')!
-    tab.addEventListener('click', () => {
-      const open = looks.classList.toggle('open')
+    let autoOpened = false
+    const setDrawer = (open: boolean, auto: boolean) => {
+      looks.classList.toggle('open', open)
       tab.setAttribute('aria-expanded', String(open))
-    })
+      autoOpened = open && auto
+    }
+    tab.addEventListener('click', () => setDrawer(!looks.classList.contains('open'), false))
     root.querySelectorAll<HTMLElement>('[data-set]').forEach((group) =>
       group.addEventListener('click', (e) => {
         const b = (e.target as HTMLElement).closest('button')
@@ -623,6 +626,9 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
       for (const dot of dots) dot.classList.toggle('on', dot.dataset.to === key)
       root.querySelectorAll<HTMLElement>('.step').forEach((s) => s.classList.toggle('active', s.dataset.step === key))
       root.classList.toggle('docking', key === 'dock')
+      // The look controls open by themselves for the step about them, and close after it.
+      if (key === 'attached' && !looks.classList.contains('open')) setDrawer(true, true)
+      else if (key !== 'attached' && autoOpened) setDrawer(false, false)
       clearTimeout(heroTimer)
       if (key === 'hero') {
         override = {}
