@@ -191,7 +191,7 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     let appearance_rows: Vec<_> = prefs.rows.iter().filter(|r| r.1 == "appearance").cloned().collect();
     add_groups(&page, &appearance_rows);
 
-    let about = about::page(&backend.file, &modules, &c.modules.disabled);
+    let about = about::page(&backend.file);
 
     // GNOME Settings' layout: every page in one sidebar, with search.
     // A module with a page of its own (Background) shows it at the top, switch first.

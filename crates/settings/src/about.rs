@@ -5,7 +5,6 @@
 use crate::binds;
 use adw::prelude::*;
 use gtk::{gio, glib};
-use nirikara_core::Module;
 use nirikara_core::prefs::group;
 use std::path::Path;
 
@@ -14,13 +13,12 @@ const ICON: &str = "dev.nirikara.Shell";
 /// A title and its value. Empty values are not shown.
 type Info = (&'static str, String);
 
-pub fn page(config_file: &str, modules: &[Module], disabled: &[String]) -> adw::PreferencesPage {
+pub fn page(config_file: &str) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     page.add(&header());
 
     let niri = niri_version();
-    let enabled: Vec<&str> = modules.iter().map(|m| m.id).filter(|id| !disabled.iter().any(|d| d == id)).collect();
-    let software = software(&niri, &enabled.join(", "));
+    let software = software(&niri);
     let details = adw::ActionRow::builder().title("System Details").activatable(true).build();
     details.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     details.connect_activated(move |row| details_dialog(row, &software));
@@ -83,8 +81,8 @@ fn header() -> adw::PreferencesGroup {
 
 /// A row with a value on the right, which can be selected and copied.
 fn info(title: &str, value: &str) -> adw::ActionRow {
-    let label =
-        gtk::Label::builder().label(value).selectable(true).wrap(true).xalign(1.0).css_classes(["dim-label"]).build();
+    // No wrap: GTK wraps even short values like "64-bit", and the values fit on one line.
+    let label = gtk::Label::builder().label(value).selectable(true).xalign(1.0).css_classes(["dim-label"]).build();
     let row = adw::ActionRow::builder().title(title).build();
     row.add_suffix(&label);
     row
@@ -115,7 +113,7 @@ fn file_row(title: &str, path: &Path) -> adw::ActionRow {
 }
 
 /// The dialog's Software group, and the copied text's first lines.
-fn software(niri: &str, modules: &str) -> Vec<Info> {
+fn software(niri: &str) -> Vec<Info> {
     vec![
         ("nirikara", env!("CARGO_PKG_VERSION").into()),
         ("niri", niri.into()),
@@ -126,7 +124,6 @@ fn software(niri: &str, modules: &str) -> Vec<Info> {
         ("OS Type", format!("{}-bit", usize::BITS)),
         ("Kernel", read("/proc/sys/kernel/osrelease").map(|v| format!("Linux {v}")).unwrap_or_default()),
         ("Firmware Version", read("/sys/class/dmi/id/bios_version").unwrap_or_default()),
-        ("Modules", modules.into()),
     ]
 }
 
