@@ -49,7 +49,8 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     });
 
     reg.quick_page("bluetooth", move |ctx| {
-        crate::with_settings_link(page::page(&bt, ctx.quick_page_opener("main")), ctx, "Bluetooth Settings", "bluetooth")
+        // No GNOME Settings link: its Bluetooth panel needs gsd-rfkill, which only gnome-session starts.
+        page::page(&bt, ctx.quick_page_opener("main")).upcast()
     });
 }
 
