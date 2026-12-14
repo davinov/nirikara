@@ -1,10 +1,12 @@
-<img src="contrib/icons/hicolor/scalable/apps/dev.nirikara.Shell.svg" width="128" alt="" align="right">
+<h1 align="center"><img src="contrib/icons/hicolor/scalable/apps/dev.nirikara.Shell.svg" width="128" alt=""><br>nirikara</h1>
+<p align="center">A discreet desktop shell for <a href="https://github.com/YaLTeR/niri">niri</a>, written in Rust with GTK4 and libadwaita.<br>It looks like GNOME and is built around a dynamic island.</p>
 
-# nirikara
+## An opinionated shell
 
-A discreet desktop shell for [niri](https://github.com/YaLTeR/niri), written in
-Rust with GTK4 and libadwaita. It looks like GNOME and is built around a
-dynamic island.
+nirikara is made to its author's taste: one look, close to GNOME, with few
+options to change it. You can turn each feature off, pick the colors and the
+background, and add plugins, but not restyle or rearrange the shell. If you
+want a shell you can shape at will, other niri shells will suit you better.
 
 ## Features
 
@@ -30,10 +32,11 @@ dynamic island.
 
 ## Install
 
-On Arch Linux, from the AUR:
+On Arch Linux, build the package (not on the AUR yet):
 
 ```sh
-paru -S nirikara-git
+cd contrib/arch
+makepkg -si
 ```
 
 The package prints the last steps when it installs.

@@ -1,5 +1,5 @@
 # Maintainer: nirikara contributors <https://github.com/davinov/nirikara>
-# The AUR's nirikara-git. Build it locally from a clone with: makepkg -si
+# nirikara-git (not on the AUR yet). Build it locally from a clone with: makepkg -si
 pkgname=nirikara-git
 pkgver=r50.2592c51
 pkgrel=1

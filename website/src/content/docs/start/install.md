@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-On Arch Linux, install the `nirikara-git` package. Elsewhere, the install script
+On Arch Linux, build the `nirikara-git` package. Elsewhere, the install script
 builds nirikara for your user, in `~/.local`: it never needs sudo, and you can
 remove it in one minute.
 
@@ -43,14 +43,8 @@ sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager \
 
 ## Arch Linux
 
-Install [`nirikara-git`](https://aur.archlinux.org/packages/nirikara-git) from
-the AUR, with your AUR helper:
-
-```sh
-paru -S nirikara-git
-```
-
-Or build it from a clone, without a helper:
+nirikara is not on the AUR yet. Build its package from a clone of the
+repository (it builds the latest main branch):
 
 ```sh
 cd contrib/arch
@@ -66,8 +60,7 @@ include "/usr/share/nirikara/niri.kdl"
 include optional=true "nirikara-binds.kdl"
 ```
 
-and follow steps 3 and 4 below. The package updates with your system: no script
-to run again. For fingerprint unlock, see [below](#lock-screen-and-fingerprint).
+and follow steps 3 and 4 below. To update, run `makepkg -si` again. For fingerprint unlock, see [below](#lock-screen-and-fingerprint).
 
 ## Quick start
 
