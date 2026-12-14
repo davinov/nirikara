@@ -3,7 +3,7 @@
 use crate::Observable;
 use gtk::glib;
 use niri_ipc::state::{EventStreamState, EventStreamStatePart};
-use niri_ipc::{Action, Request, Window, Workspace, socket::Socket};
+use niri_ipc::{Action, KeyboardLayouts, Request, Window, Workspace, socket::Socket};
 use std::rc::Rc;
 
 pub use niri_ipc::{Action as NiriAction, WorkspaceReferenceArg};
@@ -16,6 +16,8 @@ pub struct NiriState {
     /// Sorted by id.
     pub windows: Vec<Win>,
     pub overview: bool,
+    /// The layouts set in niri's config, and the current one.
+    pub keyboard: Option<KeyboardLayouts>,
 }
 
 /// A window, with what the shell uses of it.
@@ -98,7 +100,7 @@ impl Niri {
                 let focused_output = workspaces.iter().find(|w| w.is_focused).and_then(|w| w.output.clone());
                 let mut windows: Vec<Win> = es.windows.windows.values().map(Win::from).collect();
                 windows.sort_by_key(|w| w.id);
-                let state = NiriState { workspaces, focused_output, windows, overview: es.overview.is_open };
+                let state = NiriState { workspaces, focused_output, windows, overview: es.overview.is_open, keyboard: es.keyboard_layouts.keyboard_layouts.clone() };
                 if tx.send_blocking(state).is_err() {
                     break;
                 }
