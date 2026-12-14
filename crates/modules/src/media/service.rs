@@ -67,8 +67,11 @@ impl Media {
                 return;
             };
             let w = weak.clone();
+            let keep = bus.clone();
             // A player starts or quits.
             dbus::on_signal(&bus, "NameOwnerChanged", move |args| {
+                // The handler holds the proxy: without it, players that start later go unseen.
+                let _ = &keep;
                 let (name, _, owner) = args.get::<(String, String, String)>().unwrap_or_default();
                 if let (true, Some(this)) = (name.starts_with(PREFIX), w.upgrade()) {
                     match owner.is_empty() {
