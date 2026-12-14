@@ -1,0 +1,17 @@
+/* GNOME touches on top of the theme: Adwaita's blue accent and grays. */
+:root[data-theme='dark'] {
+  --sl-color-accent: #78aeed;
+  --sl-color-accent-high: #c0d8f6;
+  --sl-color-accent-low: #1c3a5e;
+  --background: #1d1d20;
+  --gray-7: #26262a;
+  --gray-6: #303034;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent: #1c71d8;
+  --sl-color-accent-high: #1a5fb4;
+  --sl-color-accent-low: #dbe8f9;
+  --background: #fafafb;
+  --gray-7: #f0f0f2;
+}

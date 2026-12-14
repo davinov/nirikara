@@ -18,7 +18,7 @@ dynamic island.
 - **Polkit agent**, screen and sound recording, sound glow, and more.
 - **Settings app**, which also sets GNOME's style, accent color and fonts.
 - **Modules and plugins**: each feature can be turned off. Plugins load from
-  files ([docs/PLUGINS.md](docs/PLUGINS.md)).
+  files ([the plugin docs](website/src/content/docs/plugins/)).
 
 ## Requirements
 

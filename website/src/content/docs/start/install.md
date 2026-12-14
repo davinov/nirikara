@@ -1,0 +1,118 @@
+---
+title: Install
+description: Install nirikara, start it with niri, and take your first steps.
+sidebar:
+  order: 1
+---
+
+nirikara installs for your user, in `~/.local`. It never needs sudo to install,
+and you can remove it in one minute.
+
+## Requirements
+
+| You need | For |
+| --- | --- |
+| niri 26.04 or newer | Everything |
+| GTK 4.20+, libadwaita 1.9+, gtk4-layer-shell 1.3+ | Everything |
+| A Rust toolchain | Building nirikara |
+| NetworkManager | Wi-Fi, VPN |
+| PipeWire with its PulseAudio server, WirePlumber | Sound, media, the sound glow |
+| UPower | Battery |
+| BlueZ | Bluetooth |
+| power-profiles-daemon | Power modes |
+
+Optional:
+
+| Install | To get |
+| --- | --- |
+| `wl-clipboard` | Clipboard history |
+| GStreamer, its PipeWire plugin and the "good" and "bad" plugins | Screen recording |
+| `xdg-desktop-portal-gnome` | Recording one window or one screen |
+| `fprintd` | Fingerprint unlock |
+| `pacman-contrib` (Arch) | The System Updates plugin |
+
+On Arch Linux:
+
+```sh
+sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager \
+  pipewire-pulse wireplumber upower bluez power-profiles-daemon wl-clipboard
+```
+
+## Quick start
+
+**1. Clone the repository, and run the install script from it.**
+
+```sh
+scripts/install.sh
+```
+
+The build takes a few minutes the first time. At the end, the script prints
+what is left to do. Run it again later to update.
+
+**2. Add two lines at the end of your niri config** (`~/.config/niri/config.kdl`):
+
+```kdl
+include optional=true "nirikara.kdl"
+include optional=true "nirikara-binds.kdl"
+```
+
+The first file blurs the glass and keeps the wallpaper in the overview. The
+second one holds the shell's shortcuts. The settings app writes it.
+
+**3. Stop what nirikara replaces.** Remove their `spawn-at-startup` lines from
+your niri config, or turn off their services:
+
+- your bar or shell (Waybar, noctalia…);
+- your notification daemon (mako, dunst…);
+- your polkit agent, unless you turn off nirikara's.
+
+Two of them would fight over the tray, the notifications or the admin prompts.
+
+**4. Start nirikara.**
+
+```sh
+systemctl --user enable --now nirikara
+```
+
+It starts now, and with niri from now on. If something goes wrong, see
+[Troubleshooting](../troubleshooting/).
+
+## First steps
+
+- Press <kbd>Mod</kbd>+<kbd>Space</kbd> to open the app launcher. Type to search.
+- Click the status icons in the island (network, sound, battery), or press
+  <kbd>Mod</kbd>+<kbd>S</kbd>, to open the quick settings.
+- Click the clock, or press <kbd>Mod</kbd>+<kbd>N</kbd>, for the calendar and
+  your notifications.
+- Press <kbd>Mod</kbd>+<kbd>,</kbd> to open the settings app. Each feature is a
+  module there: turn off the ones you don't want.
+- See every [default shortcut](../../use/shortcuts/).
+
+## Lock screen and fingerprint
+
+The lock screen works as it is, with your password. For a lock screen with its
+own PAM rules, or with a fingerprint reader, copy the PAM files. The install
+script prints the exact commands:
+
+```sh
+sudo install -m644 contrib/pam.d/nirikara-lock /etc/pam.d/
+sudo install -m644 contrib/pam.d/nirikara-lock-fingerprint /etc/pam.d/
+```
+
+## Uninstall
+
+```sh
+systemctl --user disable --now nirikara
+rm ~/.local/bin/nirikara ~/.local/bin/nirikara-settings ~/.local/bin/nirikara-lock
+rm ~/.config/systemd/user/nirikara.service
+rm ~/.local/share/applications/dev.nirikara.Settings.desktop
+rm ~/.local/share/icons/hicolor/scalable/apps/dev.nirikara.Shell.svg
+rm ~/.local/share/icons/hicolor/symbolic/apps/dev.nirikara.Shell-symbolic.svg
+rm -r ~/.local/share/nirikara
+rm ~/.config/niri/nirikara.kdl ~/.config/niri/nirikara-binds.kdl
+systemctl --user daemon-reload
+```
+
+Then remove the two `include` lines from your niri config. Your settings stay in
+`~/.config/nirikara/`: delete that folder too to remove them. If you copied the
+PAM files, remove `/etc/pam.d/nirikara-lock*` with sudo.

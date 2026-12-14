@@ -1,35 +1,9 @@
-# Plugins
-
-A plugin is a module that the shell loads from files. You can add one without
-rebuilding the shell. Plugins are loaded with [libpeas](https://gitlab.gnome.org/GNOME/libpeas).
-
-## Install a plugin
-
-Each plugin is a folder with a `.plugin` file and its library. The shell looks in:
-
-1. the folders in `$NIRIKARA_PLUGINS` (separated by `:`), for development;
-2. `~/.local/share/nirikara/plugins/`;
-3. `/usr/lib/nirikara/plugins/`.
-
-`scripts/install.sh` installs the plugins of this repository there. By hand, for
-example the System Updates plugin:
-
-```sh
-cargo build --release -p nirikara-plugin-updates
-mkdir -p ~/.local/share/nirikara/plugins/updates
-cp plugins/updates/updates.plugin target/release/libupdates.so ~/.local/share/nirikara/plugins/updates/
-```
-
-This repository has two plugins:
-
-| Plugin | What it does | Needs |
-|---|---|---|
-| `plugins/updates` | An island badge with the number of pending updates. A click runs the "Update Command" option (default: `sudo pacman -Syu` in GNOME Console) | `checkupdates` (pacman-contrib) |
-| `plugins/kdeconnect` | Your phone's battery in the island, and a page to ring it, send the clipboard or browse its files | `kdeconnectd`, with a paired phone |
-
-Restart the shell to find a new plugin. Each plugin is a module: it shows in
-Settings > Modules, and turns on and off at once, like a built-in
-module. Its id is `plugin.<name>`, for `[modules] disabled` in the config.
+---
+title: API reference
+description: The extension points, the Rust helpers, and the rules a plugin follows.
+sidebar:
+  order: 3
+---
 
 ## How it works
 
@@ -75,7 +49,7 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 | Interface | Where the widget goes |
 |---|---|
 | `NirikaraStatusIcon` | In the island, between the clock and the network, sound and battery icons. Hide it (`visible = FALSE`) when there is nothing to show. A click opens the plugin's island page when it has one; otherwise the widget handles its own clicks. |
-| `NirikaraIslandPage` | A page in the island, opened by a click on the plugin's status icon. Give it the `island-page` and `panel` style classes, and about 360 px of width. It is also an app action named `plugin.<module>`: activate it again to close the page (after launching an app, for example). |
+| `NirikaraIslandPage` | A page in the island, opened by a click on the plugin's status icon. Give it the `island-page` and `panel` style classes. The shell's own pages are 340 to 380 px wide. It is also an app action named `plugin.<module>`: activate it again to close the page (after launching an app, for example). |
 | `NirikaraQuickTile` | In quick settings, with the other tiles. |
 | `NirikaraGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
 | `NirikaraPrefs` | One row (like an `AdwComboRow`) in an Options group of the plugin's page in the settings app. It is created in the settings app, not in the shell: its object must not start the plugin's service. |
@@ -103,60 +77,27 @@ The `NirikaraPrefs` row calls `set`; the shell's copy of the plugin `watch`es an
 `get`s. In the gallery they go to a file in the session's runtime folder instead,
 so the gallery never changes the real config.
 
-## Write a plugin in Rust
+## Rust helpers
 
-Make a `cdylib` crate that depends on `nirikara-plugin` and `gtk4`:
+The `nirikara-plugin` crate holds everything a Rust plugin needs. See
+[Your first plugin](../first-plugin/) for a full example.
 
-```toml
-[lib]
-name = "hello"
-crate-type = ["cdylib"]
+| Item | What it does |
+|---|---|
+| `Extension` | The trait each extension type implements: `fn create(&self) -> gtk::Widget`. |
+| `implement::<T>(module, point)` | Registers `T` for an extension point. Call it from `peas_register_types`, once per point. |
+| `Point` | The extension points: `StatusIcon`, `IslandPage`, `QuickTile`, `GalleryKnobs`, `Prefs`. |
+| `is_gallery()` | True in the gallery: show fake data, and run no service. |
+| `Tile::new(icon, title)` | A quick-settings tile built like the shell's own. Add the `active` class to `root` when it is on, and set `subtitle`. |
+| `options::get(module, key)` | Reads an option from `[plugins.<module>]`. |
+| `options::set(module, key, value)` | Writes an option. The settings app calls it, from the `Prefs` row. |
+| `options::watch(f)` | Calls `f` when the config file changes. Keep the returned monitor while the plugin is on. |
+| `launch::app(&app_info)` | Starts an app in its own systemd scope, like GNOME does. |
+| `launch::command(&argv)` | Starts a command in its own scope. |
 
-[dependencies]
-gtk = { package = "gtk4", version = "0.11" }
-nirikara-plugin = { path = "…/crates/plugin" }
-```
-
-Then a GObject type that implements `Extension`, and the entry point:
-
-```rust
-use gtk::glib::{self, subclass::prelude::*};
-use gtk::prelude::*;
-use nirikara_plugin::{Extension, Point, implement};
-
-mod imp {
-    use super::*;
-
-    #[derive(Default)]
-    pub struct Hello;
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Hello {
-        const NAME: &'static str = "HelloStatusIcon"; // unique in the process
-        type Type = super::Hello;
-    }
-
-    impl ObjectImpl for Hello {}
-}
-
-glib::wrapper! { pub struct Hello(ObjectSubclass<imp::Hello>); }
-
-impl Extension for Hello {
-    fn create(&self) -> gtk::Widget {
-        gtk::Image::from_icon_name("face-smile-symbolic").upcast()
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn peas_register_types(module: *mut std::ffi::c_void) {
-    unsafe { implement::<Hello>(module, Point::StatusIcon) };
-}
-```
-
-One type can implement several points: call `implement` once per point. Then
-the shell creates one object per point. `plugins/updates` is a full example,
-with a service that runs every hour. `plugins/kdeconnect` shows a status icon
-and an island page that share one state, which follows a D-Bus service.
+Start apps and commands with `launch`. A child of the shell would otherwise
+stay in the shell's service: restarting the shell would close it, and its
+memory would count as the shell's.
 
 ## Write a plugin in C
 
@@ -207,4 +148,4 @@ plugin's name.
 
 - Python and JavaScript plugins: libpeas can load them, but the interfaces have
   no typelib yet, so their languages cannot see them.
-- More extension points: island pages, clock badges, settings rows, gallery stories.
+- More extension points, for example badges on the clock, or wings.

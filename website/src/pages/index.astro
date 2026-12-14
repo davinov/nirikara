@@ -1,0 +1,242 @@
+---
+// The home page, outside Starlight's layout: the desktop demo fills the screen.
+import '@fontsource-variable/inter'
+import Showcase from '../components/Showcase.astro'
+import Icon from '../components/Icon.astro'
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+// Set by GitHub Actions; see astro.config.mjs.
+// The preview picture when a link is shared: it needs a full URL, so only with SITE_URL.
+const og = Astro.site && new URL(`${base}og.png`, Astro.site).href
+const repo = process.env.GITHUB_REPOSITORY && `https://github.com/${process.env.GITHUB_REPOSITORY}`
+const more = [
+  ['view-more-horizontal', 'System tray', 'The apps\' tray icons, in a wing in the top-right corner, with their menus.'],
+  ['input-keyboard', 'Keyboard access', 'Ctrl+Alt+Tab moves the focus into the island, the wings and the dock, like in GNOME.'],
+  ['edit-paste', 'Clipboard history', 'What you copy is kept. Search it, pin what you reuse, and paste it again.'],
+  ['system-lock-screen', 'Lock screen', 'With fingerprint support, and as much of your notifications as you choose to show.'],
+  ['dialog-password', 'Admin prompts', 'When an app needs admin rights, it asks in the island, with the rest of the screen dimmed.'],
+  ['camera-photo', 'Screen capture', 'Screenshots, and screen or sound recordings, from quick settings.'],
+  ['preferences-system', 'Settings app', 'Every feature is a module you can turn off. It also sets GNOME\'s style, accent color and fonts.'],
+  ['application-x-addon', 'Plugins', 'Add features without rebuilding the shell. Two come with it: system updates and KDE Connect.'],
+]
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>nirikara: a desktop shell for niri</title>
+    <meta name="description" content="A discreet desktop shell for niri, built with GTK4 and libadwaita. It looks like GNOME and is built around a dynamic island." />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <meta property="og:title" content="nirikara" />
+    <meta property="og:description" content="A discreet desktop shell for niri. It looks like GNOME and is built around a dynamic island." />
+    {og && <meta property="og:image" content={og} />}
+    {og && <meta name="twitter:card" content="summary_large_image" />}
+  </head>
+  <body>
+    <header>
+      <a class="brand" href={base}><img src={`${base}favicon.svg`} alt="" width="26" height="26" />nirikara</a>
+      <nav>
+        <a href={`${base}start/install/`}>Docs</a>
+        <a href={`${base}plugins/overview/`}>Plugins</a>
+        {repo && <a href={repo}>GitHub</a>}
+      </nav>
+    </header>
+
+    <main>
+      <Showcase />
+
+      <section class="after">
+        <h2>And the rest of a desktop</h2>
+        <div class="grid">
+          {more.map(([icon, title, text]) => (
+            <div class="item">
+              <span class="item-icon"><Icon name={icon} size={18} /></span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </div>
+          ))}
+        </div>
+
+        <div class="install">
+          <h2>Install it</h2>
+          <p>From a clone of the repository, install it for your user, in <code>~/.local</code>, without sudo:</p>
+          <pre><code>scripts/install.sh</code></pre>
+          <div class="links">
+            <a class="btn primary" href={`${base}start/install/`}>Read the install guide</a>
+            <a class="btn" href={`${base}use/modules/`}>See every module</a>
+            {repo && <a class="btn" href={repo}>Source on GitHub</a>}
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <button class="top" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"><Icon name="go-up" /> Back to top</button>
+      <br />
+      nirikara is free software, under the GPL-3.0-or-later. Icons from the Adwaita icon theme (CC-BY-SA-3.0 or LGPL-3.0) and from GNOME apps.
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  html {
+    background: #1d1d20;
+    color: #fff;
+    font-family: 'Inter Variable', 'Adwaita Sans', sans-serif;
+    color-scheme: dark;
+  }
+  body {
+    margin: 0;
+  }
+</style>
+
+<style>
+  header {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 46px;
+    padding: 0 max(2vw, 16px);
+    font-size: 15px;
+    text-shadow: 0 1px 12px rgb(0 0 0 / 35%);
+  }
+  header a {
+    color: #fff;
+    text-decoration: none;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+  }
+  nav {
+    display: flex;
+    gap: 20px;
+  }
+  nav a {
+    opacity: 0.9;
+  }
+  nav a:hover {
+    opacity: 1;
+  }
+  /* On phones the island fills the top: the hero's buttons lead to the docs instead. */
+  @media (max-width: 860px) {
+    header {
+      display: none;
+    }
+  }
+
+  .after {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 96px 24px 64px;
+  }
+  .after h2 {
+    margin: 0 0 28px;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .item {
+    padding: 20px;
+    border-radius: 16px;
+    background: #26262a;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
+  }
+  .item-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 8%);
+  }
+  .item h3 {
+    margin: 14px 0 6px;
+    font-size: 17px;
+  }
+  .item p {
+    margin: 0;
+    line-height: 1.55;
+    color: rgb(255 255 255 / 72%);
+  }
+  .install {
+    margin-top: 96px;
+  }
+  .install p {
+    color: rgb(255 255 255 / 72%);
+    line-height: 1.55;
+  }
+  pre {
+    margin: 0 0 20px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    background: #26262a;
+    overflow-x: auto;
+  }
+  code {
+    font-family: ui-monospace, 'Adwaita Mono', monospace;
+    font-size: 14px;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 28px;
+  }
+  .btn {
+    padding: 10px 20px;
+    border-radius: 99px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .btn.primary {
+    background: #fff;
+    color: #1d1d20;
+  }
+  .btn:focus-visible,
+  header a:focus-visible {
+    outline: 2px solid #78aeed;
+    outline-offset: 2px;
+  }
+  .top {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 24px;
+    padding: 8px 18px;
+    border: 0;
+    border-radius: 99px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
+    background: none;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .top:hover {
+    background: rgb(255 255 255 / 8%);
+  }
+  .top:focus-visible {
+    outline: 2px solid #78aeed;
+    outline-offset: 2px;
+  }
+  footer {
+    padding: 32px 24px 48px;
+    color: rgb(255 255 255 / 55%);
+    font-size: 13px;
+    text-align: center;
+  }
+</style>

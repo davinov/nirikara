@@ -1,0 +1,12 @@
+---
+// An Adwaita symbolic icon, inline, in the text color. Icons: CC-BY-SA-3.0 or LGPL-3.0 (adwaita-icon-theme).
+const icons = import.meta.glob('../icons/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const { name, size = 16, class: cls } = Astro.props
+const raw = icons[`../icons/${name}.svg`]
+if (!raw) throw new Error(`no icon ${name}`)
+const svg = raw
+  .replace(/fill="#(?:222|2e3436|2e3434|474747)"/g, 'fill="currentColor"')
+  .replace(/<svg([^>]*?)\swidth="[^"]*"\s+height="[^"]*"/, (_, rest) =>
+    `<svg${rest}${rest.includes('viewBox') ? '' : ' viewBox="0 0 16 16"'} width="${size}" height="${size}" aria-hidden="true"`)
+---
+<span class:list={['icon', cls]} set:html={svg} />

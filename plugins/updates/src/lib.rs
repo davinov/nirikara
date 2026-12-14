@@ -1,7 +1,7 @@
 //! A nirikara plugin: an island icon with the number of pending updates,
 //! from `checkupdates` (pacman-contrib). Hidden when the system is up to date.
 //! A click runs the "Update Command" option (by default, pacman in a terminal).
-//! Built as `libupdates.so`; install it next to `updates.plugin` (see docs/PLUGINS.md).
+//! Built as `libupdates.so`; install it next to `updates.plugin` (see the plugin docs in website/).
 //! In the gallery it runs nothing: a knob sets the count.
 
 use gtk::glib::{self, subclass::prelude::*};

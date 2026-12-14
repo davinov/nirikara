@@ -1,0 +1,1699 @@
+---
+// The home page's desktop: the shell's real background shader (WebGL2), with an
+// HTML/CSS copy of the island over it. Sizes, radii, colors and timings come from
+// crates/core/src/style.css. It stays pinned while the hero and the tour scroll
+// over it; each tour step opens one island page. The dock holds the look controls.
+import '@fontsource-variable/inter'
+import Icon from './Icon.astro'
+
+// The apps in the demo dock: GNOME apps (their icons are in public/apps), and their open windows.
+// The launcher's list: icon, name, description (as in their .desktop files).
+const launcher = [
+  ['org.gnome.Epiphany', 'Web', 'Browse the web'],
+  ['org.gnome.Nautilus', 'Files', 'Access and organize files'],
+  ['org.gnome.Console', 'Console', 'Run commands'],
+  ['org.gnome.TextEditor', 'Text Editor', 'Edit text files'],
+  ['org.gnome.Music', 'Music', 'Play and organize your music collection'],
+  ['org.gnome.Calendar', 'Calendar', 'Manage your schedule'],
+  ['org.gnome.Maps', 'Maps', 'Find places around the world'],
+  ['org.gnome.Loupe', 'Image Viewer', 'View images'],
+  ['org.gnome.Weather', 'Weather', 'Show weather conditions and forecast'],
+  ['org.gnome.Settings', 'Settings', 'Change system settings'],
+]
+const apps = [
+  ['org.gnome.Epiphany', 2], ['org.gnome.Nautilus', 1], ['org.gnome.Console', 3], ['org.gnome.TextEditor', 1],
+  ['org.gnome.Music', 1], ['org.gnome.Calendar', 0], ['org.gnome.Settings', 0],
+] as const
+
+const accents = [
+  ['blue', '#3584e4'], ['teal', '#2190a4'], ['green', '#3a944a'], ['yellow', '#c88800'],
+  ['orange', '#ed5b00'], ['red', '#e62d42'], ['pink', '#d56199'], ['purple', '#9141ac'], ['slate', '#6f8396'],
+]
+const rings = [['12%', 'CPU', 0.12], ['55%', 'Memory', 0.55], ['58°', 'Heat', 0.58], ['71%', 'Disk', 0.71]] as const
+const tiles = [
+  ['network-wireless', 'Wi-Fi', 'Home', true, true],
+  ['network-vpn', 'VPN', '', false, true],
+  ['bluetooth-active', 'Bluetooth', 'Headphones', true, true],
+  ['power-profile-balanced', 'Power Mode', 'Balanced', false, false],
+  ['weather-clear-night', 'Dark Style', '', true, false],
+  ['notifications-disabled', 'Do Not Disturb', '', false, false],
+  ['preferences-desktop-screensaver', 'Keep Awake', '', false, false],
+  ['phone', 'Phone', '64 %', false, false],
+] as const
+// The tour: each step opens one island page, and may change the look while it shows.
+const tour = [
+  ['launcher', 'App launcher', 'Type a few letters and press Enter. The button at the start of the island opens it too, like GNOME\'s Activities.'],
+  ['qs', 'Quick settings', 'Wi-Fi, Bluetooth, sound, brightness and power, one click from the clock. The tiles work like GNOME\'s.'],
+  ['notif', 'Notifications', 'They show in the island for a moment, then wait next to the calendar. Do Not Disturb keeps them quiet.'],
+  ['media', 'Media', 'While music plays, its cover and a small equalizer sit in the island. One click opens the controls.'],
+  ['monitor', 'System monitor', 'Load, memory, heat and disk at a glance, with the busiest apps. It warns you when something runs hot.'],
+  ['dock', 'Dock', 'Your pinned and running apps, with a dot for each window. Right-click an app for its windows and actions.'],
+  ['attached', 'Floating or attached', 'The glass panes float over your windows, or melt into the screen edges. Try both with the look controls.'],
+  ['background', 'A living background', 'Soft colors drawn on the GPU, as a fold or as glass hexagons. It stops when a window covers it.'],
+]
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+---
+
+<section class="showcase">
+  <div class="stage" aria-hidden="true">
+    <div class="desk" data-theme="dark" data-attached="false" style="--accent: #3584e4">
+      <canvas class="bg"></canvas>
+      <canvas class="glow"></canvas>
+      <div class="appdock glass">
+        <span class="ear e-start"></span><span class="ear e-end"></span>
+        {apps.map(([id, windows]) => (
+          <span class="app-item">
+            <img src={`${base}apps/${id}.svg`} alt="" width="40" height="40" />
+            <span class="dots">{Array.from({ length: windows }, () => <i></i>)}</span>
+          </span>
+        ))}
+      </div>
+
+      <div class="wing ws glass">
+        <span class="ear e-top"></span><span class="ear e-bottom"></span>
+        {['hero', ...tour.map(([key]) => key)].map((key) => <i data-to={key}></i>)}
+      </div>
+
+      <div class="island glass">
+        <span class="ear e-start"></span><span class="ear e-end"></span>
+
+        <div class="page idle" data-page="idle">
+          <span class="zone launch"><Icon name="view-app-grid" /></span>
+          <span class="zone media"><span class="cover"></span><span class="bars"><i></i><i></i><i></i></span></span>
+          <span class="zone clock"><span class="time">Sat 13 Dec&nbsp; 23:16</span><span class="dot"></span></span>
+          <span class="zone status">
+            <Icon name="network-wireless-signal-excellent" /><Icon name="audio-volume-high" /><Icon name="battery-level-80-charging" /> 79%
+          </span>
+        </div>
+
+        <div class="page panel launcher" data-page="launcher">
+          <span class="search"><Icon name="system-search" /><span class="query"></span><i class="caret"></i></span>
+          <div class="results">
+            {launcher.map(([id, name, desc], i) => (
+              <span class:list={['result', { selected: i === 0 }]} data-name={name.toLowerCase()}>
+                <img src={`${base}apps/${id}.svg`} alt="" width="32" height="32" />
+                <span><b>{name}</b><small>{desc}</small></span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div class="page panel notif" data-page="notif">
+          <span class="n-icon"><Icon name="mail-unread" size={18} /></span>
+          <div class="n-text">
+            <div class="n-head"><span>Feeds</span><span>now</span></div>
+            <div class="n-title">Blur in niri has landed!</div>
+            <div class="n-body">The new release blurs what's behind your panels. Time to try the glass.</div>
+          </div>
+        </div>
+
+        <div class="page panel qs" data-page="qs">
+          <div class="qs-head">
+            <span class="battery"><Icon name="battery-level-80-charging" /> 79 %</span>
+            <span class="round"><Icon name="emblem-system" /></span>
+            <span class="round"><Icon name="camera-photo" /></span>
+            <span class="round"><Icon name="computer" /></span>
+            <span class="round"><Icon name="system-lock-screen" /></span>
+            <span class="round"><Icon name="system-shutdown" /></span>
+          </div>
+          <div class="slider"><Icon name="audio-volume-medium" /><span class="track" style="--v: 0.45"></span><Icon name="go-next" /></div>
+          <div class="slider"><Icon name="display-brightness" /><span class="track" style="--v: 1"></span><span class="pad"></span></div>
+          <div class="tiles">
+            {tiles.map(([icon, title, sub, active, more]) => (
+              <span class:list={['tile', { active }]}>
+                <span class="tile-main">
+                  <Icon name={icon} />
+                  <span class="tile-text"><b>{title}</b>{sub && <small>{sub}</small>}</span>
+                </span>
+                {more && <span class="tile-more"><Icon name="go-next" /></span>}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div class="page panel player" data-page="media">
+          <span class="art"></span>
+          <div class="p-text">
+            <b>Radioactivity</b>
+            <span>Kraftwerk</span>
+            <span class="progress"><i></i></span>
+            <span class="controls">
+              <Icon name="media-skip-backward" /><span class="play"><Icon name="media-playback-pause" /></span><Icon name="media-skip-forward" />
+            </span>
+          </div>
+        </div>
+
+        <div class="page panel monitor" data-page="monitor">
+          <div class="m-head"><b>System</b><span class="round"><Icon name="applications-system" /></span><span class="round"><Icon name="go-next" /></span></div>
+          <div class="rings">
+            {rings.map(([value, label, v]) => (
+              <span class="ring">
+                <svg viewBox="0 0 50 50" aria-hidden="true">
+                  <circle cx="25" cy="25" r="21" class="r-track" />
+                  <circle cx="25" cy="25" r="21" class="r-fill" pathLength="100" style={`stroke-dasharray: ${v * 100} 100`} />
+                </svg>
+                <b>{value}</b><small>{label}</small>
+              </span>
+            ))}
+          </div>
+          <div class="card net"><Icon name="network-transmit-receive" /><span>Network</span><small>↓ 1.3 kB/s</small><small>↑ 424 B/s</small></div>
+          <div class="m-sub">Most Active</div>
+          <div class="card list">
+            <span><img class="app" src={`${base}apps/org.gnome.Epiphany.svg`} alt="" width="22" height="22" /> Web<small>6%</small></span>
+            <span><img class="app" src={`${base}apps/org.gnome.Console.svg`} alt="" width="22" height="22" /> Console<small>2%</small></span>
+            <span><img class="app" src={`${base}apps/org.gnome.Nautilus.svg`} alt="" width="22" height="22" /> Files<small>1%</small></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="osd glass">
+        <span class="ear e-start"></span><span class="ear e-end"></span>
+        <Icon name="audio-volume-high" /><span class="level"><i></i></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- The dock: the look controls. Outside the stage, so it stays clickable. -->
+  <div class="looks glass" role="group" aria-label="Try the looks">
+    <button class="looks-tab glass" aria-label="Try the looks" aria-expanded="false"><Icon name="preferences-desktop-appearance" size={18} /></button>
+    <div class="seg" data-set="attached">
+      <button data-v="false" aria-pressed="true">Floating</button><button data-v="true">Attached</button>
+    </div>
+    <div class="seg" data-set="theme">
+      <button data-v="dark" aria-pressed="true">Dark</button><button data-v="light">Light</button>
+    </div>
+    <div class="seg" data-set="pattern">
+      <button data-v="fold" aria-pressed="true">Fold</button><button data-v="glass">Glass</button>
+    </div>
+    <div class="swatches" data-set="accent">
+      {accents.map(([name, color], i) => (
+        <button data-v={color} aria-label={`${name} accent`} aria-pressed={i === 0 ? 'true' : undefined} style={`--c: ${color}`}></button>
+      ))}
+    </div>
+  </div>
+
+  <div class="steps">
+    <div class="step hero" data-step="hero">
+      <img class="logo" src={`${base}favicon.svg`} alt="" width="112" height="112" />
+      <h1>nirikara</h1>
+      <p>A discreet desktop shell for <a href="https://niri-wm.github.io/niri/">niri</a>. It looks like GNOME and is built around a dynamic island.</p>
+      <div class="actions">
+        <a class="btn primary" href={`${base}start/install/`}>Install</a>
+      </div>
+      <button class="hint next">Scroll for a tour <Icon name="go-down" /></button>
+    </div>
+    {tour.map(([key, title, text]) => (
+      <div class="step" data-step={key}>
+        <div class="blurb">
+          <h2>{title}</h2>
+          <p>{text}</p>
+          <span class="blurb-nav">
+            <button class="prev" aria-label="Previous step"><Icon name="go-up" /></button>
+            <button class="next" aria-label="Next step"><Icon name="go-down" /></button>
+          </span>
+        </div>
+      </div>
+    ))}
+  </div>
+</section>
+
+<script>
+  import fragment from '../../../crates/modules/src/background/generative.frag?raw'
+  import glowFragment from '../../../crates/modules/src/glow/glow.frag?raw'
+
+  // The config's default colors (crates/config): `colors` in light style, `colors_dark` in dark.
+  const PALETTES = {
+    light: ['#f8c825', '#f77f0c', '#e3242b', '#c051c8', '#3d82e0'],
+    dark: ['#c64fcf', '#d51a25', '#2a3fb5', '#6a2ca0', '#2f6ee0'],
+  }
+  // Faster than the shell's default (speed 1), so a visitor sees it move.
+  const SPEED = 4
+  const TIME_SCALE = 0.35
+  const TAU = Math.PI * 2
+
+  // Same math as crates/modules/src/background/generative.rs.
+  function oklab(hex: string): number[] {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    })
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ]
+  }
+
+  function frame(n: number, hexagons: number, t: number) {
+    const wrap = (v: number) => ((v % TAU) + TAU) % TAU
+    const centers = (seed: number) =>
+      Array.from({ length: n }, (_, i) => {
+        const ph = i * 2.399 + seed
+        return [0.5 + 0.5 * Math.sin(0.11 * t * (1 + 0.13 * i) + ph), 0.5 + 0.5 * Math.cos(0.09 * t * (1 + 0.17 * i) + ph * 1.7)]
+      }).flat()
+    const scale = Math.sqrt(5 / Math.max(hexagons, 1))
+    const hex = Array.from({ length: 7 }, (_, i) => {
+      if (i >= hexagons) return [0, 0, 0, 0]
+      const near = i / Math.max(hexagons - 1, 1)
+      const spot = hexagons - 1 - i
+      const dist = 0.42 * Math.sqrt((spot + 0.5) / hexagons)
+      const turn = spot * 2.399 + 0.6
+      const ph = i * 2.399
+      return [
+        0.5 + dist * Math.cos(turn) + 0.05 * (0.5 + near) * Math.sin(0.07 * t + ph),
+        0.5 + dist * Math.sin(turn) + 0.05 * (0.5 + near) * Math.cos(0.05 * t + ph * 1.3),
+        scale * (0.13 + 0.11 * near),
+        wrap(i * 0.7 + 0.25 * Math.sin(0.04 * t + ph)),
+      ]
+    }).flat()
+    return {
+      top: centers(0),
+      bottom: centers(3.1),
+      phase: [0.3, 0.4, 0.25, 0.35].map((k) => wrap(k * t)),
+      wave: wrap(0.2 * t),
+      hex,
+    }
+  }
+
+  // A shell shader, drawn on one triangle that covers the canvas. Returns its uniforms.
+  function program(gl: WebGL2RenderingContext, frag: string, names: string[]) {
+    const compile = (type: number, src: string) => {
+      const s = gl.createShader(type)!
+      gl.shaderSource(s, src)
+      gl.compileShader(s)
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader')
+      return s
+    }
+    const prog = gl.createProgram()!
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, `#version 300 es
+      void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`))
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;\nprecision highp int;\n' + frag))
+    gl.linkProgram(prog)
+    gl.useProgram(prog)
+    gl.bindVertexArray(gl.createVertexArray())
+    return Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(prog, n)]))
+  }
+
+  // The sound glow (crates/modules/src/glow), fed by a made-up beat instead of the sound.
+  function soundGlow(canvas: HTMLCanvasElement, still: boolean) {
+    const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true })
+    if (!gl) return null
+    const u = program(gl, glowFragment, ['u_size', 'u_time', 'u_bands', 'u_fade'])
+    gl.clearColor(0, 0, 0, 0)
+    let on = false
+    let fade = 0
+    let bands = [0, 0, 0]
+    let last = 0
+    let visible = true
+    const draw = (now: number) => {
+      const t = now / 1000
+      // 120 beats a minute: a kick on each beat, mids that sway, highs that sparkle.
+      const kick = Math.exp(-((t * 2) % 1) * 5)
+      const target = [0.5 + 0.5 * kick, 0.55 + 0.3 * Math.sin(t * 2.3) + 0.15 * Math.random(), 0.25 + 0.6 * Math.random() ** 2]
+      bands = bands.map((b, i) => b + (target[i] - b) * 0.3)
+      gl.viewport(0, 0, canvas.width, canvas.height)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.uniform2f(u.u_size, canvas.width, canvas.height)
+      gl.uniform1f(u.u_time, t)
+      gl.uniform3fv(u.u_bands, still ? [0.6, 0.5, 0.3] : bands)
+      gl.uniform1f(u.u_fade, fade)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+    const loop = (now: number) => {
+      if (visible && now - last > 33) {
+        last = now
+        const was = fade
+        // Brighter than the shell's (1): on a web page it has no music to carry it.
+        fade += ((on ? 1.8 : 0) - fade) * 0.08
+        if (fade > 0.003 || was > 0.003) draw(now)
+      }
+      requestAnimationFrame(loop)
+    }
+    new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(canvas)
+    if (!still) requestAnimationFrame(loop)
+    return {
+      set(playing: boolean) {
+        on = playing
+        if (still) {
+          fade = playing ? 1.8 : 0
+          draw(0)
+        }
+      },
+      size(w: number, h: number) {
+        canvas.width = w
+        canvas.height = h
+        if (still) draw(0)
+      },
+    }
+  }
+
+  function background(canvas: HTMLCanvasElement, still: boolean) {
+    const gl = canvas.getContext('webgl2', { antialias: false })
+    if (!gl) return null
+    const u = program(gl, fragment, ['u_size', 'u_count', 'u_colors', 'u_top', 'u_bottom', 'u_swirl', 'u_phase', 'u_wave', 'u_glass', 'u_hex'])
+
+    let colors = PALETTES.dark.map(oklab)
+    let target = colors
+    let hexagons = 0
+    const start = 1000 + Math.random() * 500
+    let last = 0
+    let visible = true
+
+    const draw = (now: number) => {
+      // Ease toward the new palette, in OKLab like the shader.
+      colors = colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.08))
+      const t = (start + (now / 1000) * SPEED) * TIME_SCALE
+      const f = frame(colors.length, hexagons, t)
+      gl.viewport(0, 0, canvas.width, canvas.height)
+      gl.uniform2f(u.u_size, canvas.width, canvas.height)
+      gl.uniform1i(u.u_count, colors.length)
+      gl.uniform3fv(u.u_colors, colors.flat())
+      gl.uniform2fv(u.u_top, f.top)
+      gl.uniform2fv(u.u_bottom, f.bottom)
+      gl.uniform1f(u.u_swirl, 1)
+      gl.uniform4fv(u.u_phase, f.phase)
+      gl.uniform1f(u.u_wave, f.wave)
+      gl.uniform1i(u.u_glass, hexagons)
+      gl.uniform4fv(u.u_hex, f.hex)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+    const loop = (now: number) => {
+      // 30 frames a second, like the shell, and none while off screen.
+      if (visible && now - last > 33) {
+        last = now
+        draw(now)
+      }
+      requestAnimationFrame(loop)
+    }
+    new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(canvas)
+    if (still) draw(0)
+    else requestAnimationFrame(loop)
+
+    return {
+      palette(name: 'dark' | 'light') {
+        target = PALETTES[name].map(oklab)
+        if (still) {
+          colors = target
+          draw(0)
+        }
+      },
+      pattern(glass: boolean) {
+        hexagons = glass ? 5 : 0
+        if (still) draw(0)
+      },
+      size(w: number, h: number) {
+        canvas.width = w
+        canvas.height = h
+        draw(performance.now())
+      },
+    }
+  }
+
+  // What each tour step shows. The hero cycles through a few idle states.
+  type View = { page: string; playing?: boolean; osd?: boolean }
+  const HERO: (View & { ms: number })[] = [
+    { page: 'idle', ms: 2200 },
+    { page: 'idle', playing: true, ms: 2600 },
+    { page: 'notif', playing: true, ms: 3000 },
+    { page: 'idle', playing: true, ms: 1400 },
+    { page: 'idle', playing: true, osd: true, ms: 1800 },
+    { page: 'idle', playing: true, ms: 2600 },
+  ]
+  const TOUR: Record<string, View & { look?: Record<string, string> }> = {
+    qs: { page: 'qs' },
+    notif: { page: 'notif', playing: true },
+    media: { page: 'media', playing: true },
+    monitor: { page: 'monitor' },
+    launcher: { page: 'launcher' },
+    dock: { page: 'idle' },
+    attached: { page: 'idle', playing: true, look: { attached: 'true' } },
+    background: { page: 'idle', look: { pattern: 'glass' } },
+  }
+
+  for (const root of document.querySelectorAll<HTMLElement>('.showcase')) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const stage = root.querySelector<HTMLElement>('.stage')!
+    const desk = root.querySelector<HTMLElement>('.desk')!
+    const island = root.querySelector<HTMLElement>('.island')!
+    const canvas = root.querySelector<HTMLCanvasElement>('canvas')!
+    const bg = background(canvas, still)
+    const glow = soundGlow(root.querySelector<HTMLCanvasElement>('.glow')!, still)
+
+    // The background is soft: at most 1280 pixels wide is enough, then scaled up.
+    // The glow, like the shell's, takes a quarter of the height, at half resolution.
+    new ResizeObserver(() => {
+      const k = Math.min(devicePixelRatio, 1280 / stage.clientWidth)
+      bg?.size(Math.round(stage.clientWidth * k), Math.round(stage.clientHeight * k))
+      glow?.size(Math.round(stage.clientWidth / 2), Math.round(stage.clientHeight / 8))
+    }).observe(stage)
+
+    // The visitor's own clock, in the shell's format.
+    const time = root.querySelector<HTMLElement>('.time')!
+    const tick = () => {
+      const d = new Date()
+      const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')
+      time.textContent = `${day}\u00a0 ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+      fit()
+    }
+
+    let page = 'idle'
+    const fit = () => {
+      const el = island.querySelector<HTMLElement>(`[data-page="${page}"]`)!
+      island.style.width = `${el.offsetWidth}px`
+      island.style.height = `${el.offsetHeight}px`
+    }
+    const show = (v: View) => {
+      page = v.page
+      for (const p of island.querySelectorAll<HTMLElement>('.page')) p.classList.toggle('on', p.dataset.page === page)
+      desk.classList.toggle('open', page !== 'idle')
+      desk.classList.toggle('playing', !!v.playing)
+      desk.classList.toggle('osd-shown', !!v.osd)
+      glow?.set(!!v.playing)
+      fit()
+    }
+
+    // The launcher: a query is typed and the list follows it, like the real one.
+    const QUERIES = ['', 'te', 'mu', 'we', '']
+    const query = root.querySelector<HTMLElement>('.query')!
+    const results = [...root.querySelectorAll<HTMLElement>('.result')]
+    let q = 0
+    const typeNext = () => {
+      q = (q + 1) % QUERIES.length
+      const text = QUERIES[q]
+      query.textContent = text
+      let first = true
+      for (const r of results) {
+        const hit = r.dataset.name!.includes(text)
+        r.hidden = !hit || (!text && results.indexOf(r) > 5)
+        r.classList.toggle('selected', hit && first && !r.hidden)
+        if (!r.hidden) first = false
+      }
+      fit()
+    }
+    q = -1
+    typeNext()
+
+    // Small changes while a page shows, so it looks alive.
+    const rings = [...root.querySelectorAll<HTMLElement>('.ring')]
+    const tiles = [...root.querySelectorAll<HTMLElement>('.tile')].slice(4, 7)
+    const volume = root.querySelector<HTMLElement>('.qs .track')!
+    const rand = (a: number, b: number) => Math.round(a + Math.random() * (b - a))
+    const alive = () => {
+      if (page === 'qs') {
+        volume.style.setProperty('--v', String(rand(25, 80) / 100))
+        tiles[rand(0, tiles.length - 1)].classList.toggle('active')
+      }
+      if (page === 'launcher') typeNext()
+      if (page === 'monitor') {
+        ;[rand(4, 34), rand(50, 62), rand(52, 66)].forEach((v, i) => {
+          rings[i].querySelector('b')!.textContent = `${v}${i === 2 ? '°' : '%'}`
+          rings[i].querySelector<SVGElement>('.r-fill')!.style.strokeDasharray = `${v} 100`
+        })
+      }
+    }
+    if (!still) setInterval(alive, 1600)
+
+    // The visitor's look, from the dock, and the tour step's changes on top of it.
+    const user: Record<string, string> = { attached: 'false', theme: 'dark', pattern: 'fold', accent: '#3584e4' }
+    let shown: Record<string, string> = { ...user }
+    let override: Record<string, string> = {}
+    const apply = () => {
+      const look = { ...user, ...override }
+      for (const key of Object.keys(look)) {
+        if (look[key] === shown[key]) continue
+        const value = look[key]
+        if (key === 'accent') desk.style.setProperty('--accent', value)
+        if (key === 'attached') desk.dataset.attached = value
+        if (key === 'theme') {
+          desk.dataset.theme = value
+          root.dataset.theme = value
+          bg?.palette(value as 'dark' | 'light')
+        }
+        if (key === 'pattern') {
+          // A quick fade hides the jump between the two patterns.
+          canvas.classList.add('fading')
+          setTimeout(() => {
+            bg?.pattern(value === 'glass')
+            canvas.classList.remove('fading')
+          }, 250)
+        }
+      }
+      shown = look
+      root.querySelectorAll<HTMLElement>('[data-set]').forEach((group) =>
+        group.querySelectorAll('button').forEach((b) =>
+          b.dataset.v === look[group.dataset.set!] ? b.setAttribute('aria-pressed', 'true') : b.removeAttribute('aria-pressed'),
+        ),
+      )
+    }
+    // The look controls: a drawer that slides in from the right edge.
+    const looks = root.querySelector<HTMLElement>('.looks')!
+    const tab = root.querySelector<HTMLElement>('.looks-tab')!
+    tab.addEventListener('click', () => {
+      const open = looks.classList.toggle('open')
+      tab.setAttribute('aria-expanded', String(open))
+    })
+    root.querySelectorAll<HTMLElement>('[data-set]').forEach((group) =>
+      group.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest('button')
+        if (!b) return
+        user[group.dataset.set!] = b.dataset.v!
+        delete override[group.dataset.set!] // the visitor's pick wins
+        apply()
+      }),
+    )
+
+    // The hero cycles a few idle states while it shows.
+    let heroTimer = 0
+    const hero = (i: number) => {
+      show(HERO[i])
+      if (!still) heroTimer = window.setTimeout(() => hero((i + 1) % HERO.length), HERO[i].ms)
+    }
+
+    // The workspaces wing shows where the visitor is, and takes them to a step.
+    const dots = [...root.querySelectorAll<HTMLElement>('.ws i')]
+    const keys = dots.map((d) => d.dataset.to!)
+    const go = (el: Element) => el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
+    for (const dot of dots) dot.addEventListener('click', () => go(root.querySelector(`[data-step="${dot.dataset.to}"]`)!))
+    // The step before or after. After the last, the rest of the page.
+    const step = (by: number) => {
+      const i = keys.indexOf(current) + by
+      if (i >= keys.length) return scrollTo({ top: root.offsetTop + root.offsetHeight, behavior: still ? 'auto' : 'smooth' })
+      if (i >= 0) go(root.querySelector(`[data-step="${keys[i]}"]`)!)
+    }
+    // Waypoints: when the scrolling stops between two steps, glide on to the next one in
+    // the same direction. CSS scroll snapping bounced short wheel scrolls back instead.
+    let lastY = scrollY
+    let dir = 1
+    const settle = () => {
+      const points = keys.map((k) => Math.round(root.querySelector(`[data-step="${k}"]`)!.getBoundingClientRect().top + scrollY))
+      points.push(root.offsetTop + root.offsetHeight)
+      if (scrollY >= points[points.length - 1]) return // the rest of the page scrolls freely
+      const y = dir > 0 ? points.find((p) => p >= scrollY - 2) : points.findLast((p) => p <= scrollY + 2)
+      if (y !== undefined && Math.abs(y - scrollY) > 2) scrollTo({ top: y, behavior: still ? 'auto' : 'smooth' })
+    }
+    // scrollend waits for smooth scrolls to finish; browsers without it get a short pause instead.
+    let timer = 0
+    addEventListener(
+      'scroll',
+      () => {
+        dir = Math.sign(scrollY - lastY) || dir
+        lastY = scrollY
+        if (!('onscrollend' in window)) {
+          clearTimeout(timer)
+          timer = window.setTimeout(settle, 140)
+        }
+      },
+      { passive: true },
+    )
+    addEventListener('scrollend', settle)
+    // Up and down buttons in the hero and in each card.
+    root.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest('.prev, .next')
+      if (b) step(b.classList.contains('next') ? 1 : -1)
+    })
+
+    // The step nearest the middle of the screen drives the island.
+    let current = ''
+    const enter = (key: string) => {
+      if (key === current) return
+      current = key
+      for (const dot of dots) dot.classList.toggle('on', dot.dataset.to === key)
+      root.querySelectorAll<HTMLElement>('.step').forEach((s) => s.classList.toggle('active', s.dataset.step === key))
+      root.classList.toggle('docking', key === 'dock')
+      clearTimeout(heroTimer)
+      if (key === 'hero') {
+        override = {}
+        hero(0)
+      } else {
+        override = { ...TOUR[key].look }
+        show(TOUR[key])
+      }
+      apply()
+    }
+    const observer = new IntersectionObserver(
+      (entries) => entries.filter((e) => e.isIntersecting).forEach((e) => enter((e.target as HTMLElement).dataset.step!)),
+      { rootMargin: '-45% 0px -45% 0px' },
+    )
+    root.querySelectorAll('.step').forEach((s) => observer.observe(s))
+
+    // The dock leaves with the desktop, at the end of the tour.
+    const done = () => root.classList.toggle('done', root.getBoundingClientRect().bottom < innerHeight * 0.6)
+    addEventListener('scroll', done, { passive: true })
+    done()
+
+    tick()
+    setInterval(tick, 10_000)
+    enter('hero')
+  }
+</script>
+
+<style>
+  /* The desktop stays pinned behind the hero and the tour. */
+  .showcase {
+    --page-bg: #1d1d20;
+    position: relative;
+    font-family: 'Inter Variable', 'Adwaita Sans', sans-serif;
+  }
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100lvh;
+    overflow: hidden;
+    background: var(--page-bg);
+  }
+  .desk {
+    --win-bg: #222226;
+    --fg: #fff;
+    --glass: color-mix(in srgb, var(--win-bg) 35%, transparent);
+    --glass-open: color-mix(in srgb, var(--win-bg) 60%, transparent);
+    --card: color-mix(in srgb, currentColor 8%, transparent);
+    --gap: 6px;
+    --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+    position: absolute;
+    inset: 0;
+    color: var(--fg);
+    font: 14.5px/1.3 'Inter Variable', 'Adwaita Sans', sans-serif;
+    font-feature-settings: 'tnum';
+    user-select: none;
+  }
+  .desk[data-theme='light'] {
+    --win-bg: #fafafb;
+    --fg: rgb(0 0 6 / 80%);
+  }
+  .desk[data-attached='true'] {
+    --gap: 0px;
+  }
+  .bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transition: opacity 250ms ease;
+  }
+  .bg.fading {
+    opacity: 0;
+  }
+  .desk :global(.icon) {
+    display: inline-flex;
+    flex: none;
+  }
+
+  /* The glass: crates/core/src/style.css. */
+  .glass {
+    position: absolute;
+    backdrop-filter: blur(18px) saturate(1.2);
+    background-color: var(--glass);
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / 7%), rgb(255 255 255 / 2%) 40%, transparent);
+    box-shadow: inset 0 1px rgb(255 255 255 / 14%), inset 0 0 0 1px rgb(255 255 255 / 7%);
+    border-radius: 16px;
+    transition:
+      border-radius 150ms ease-out,
+      top 150ms ease-out,
+      left 150ms ease-out,
+      right 150ms ease-out,
+      box-shadow 150ms ease-out,
+      background-color 200ms ease-out,
+      color 200ms ease-out;
+  }
+
+  /* Ears: concave corners that curve an attached pane into the screen edge. */
+  .ear {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    backdrop-filter: blur(18px) saturate(1.2);
+    background: var(--glass);
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+    pointer-events: none;
+  }
+  .desk[data-attached='true'] .ear {
+    opacity: 1;
+  }
+  .ear.e-start {
+    top: 0;
+    left: -16px;
+    mask: radial-gradient(circle at 0% 100%, transparent 15.5px, #000 16.5px);
+  }
+  .ear.e-end {
+    top: 0;
+    right: -16px;
+    mask: radial-gradient(circle at 100% 100%, transparent 15.5px, #000 16.5px);
+  }
+
+  /* The island. */
+  .island {
+    top: var(--gap);
+    left: 50%;
+    translate: -50% 0;
+    transition:
+      width 250ms var(--ease),
+      height 250ms var(--ease),
+      border-radius 150ms ease-out,
+      top 150ms ease-out,
+      box-shadow 150ms ease-out,
+      background-color 200ms ease-out;
+  }
+  .desk.open .island {
+    background-color: var(--glass-open);
+  }
+  .desk.open .island .ear {
+    background: var(--glass-open);
+  }
+  .desk[data-attached='true'] .island,
+  .desk[data-attached='true'] .osd {
+    border-radius: 0 0 16px 16px;
+    background-image: linear-gradient(to top, rgb(255 255 255 / 7%), transparent 50%);
+    box-shadow: inset 0 -1px rgb(255 255 255 / 14%);
+  }
+  .desk[data-attached='true'].osd-shown .island {
+    background-image: none;
+    box-shadow: none;
+  }
+  .page {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    opacity: 0;
+    transition: opacity 120ms ease-out;
+    pointer-events: none;
+  }
+  .page.on {
+    opacity: 1;
+    transition: opacity 200ms ease-in 120ms;
+  }
+  .panel {
+    padding: 14px;
+  }
+
+  /* Idle: the clock and status icons. */
+  .idle {
+    display: flex;
+    align-items: center;
+    height: 34px;
+    padding: 0 6px;
+  }
+  .zone {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .clock {
+    font-weight: 600;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .status {
+    gap: 7px;
+  }
+  .media {
+    display: none;
+  }
+  .desk.playing .media {
+    display: inline-flex;
+  }
+  .cover,
+  .art {
+    /* A yellow sleeve with the radiation symbol, for "Radioactivity". Our own drawing, not the album's. */
+    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'><rect x='-50' y='-50' width='100' height='100' fill='%23f6d32d'/><g fill='%23241f31'><circle r='9'/><path d='M7.00 12.12L20.00 34.64A40 40 0 0 1 -20.00 34.64L-7.00 12.12A14 14 0 0 0 7.00 12.12ZM-14.00 0.00L-40.00 0.00A40 40 0 0 1 -20.00 -34.64L-7.00 -12.12A14 14 0 0 0 -14.00 0.00ZM7.00 -12.12L20.00 -34.64A40 40 0 0 1 40.00 -0.00L14.00 -0.00A14 14 0 0 0 7.00 -12.12Z'/></g></svg>") center / cover;
+  }
+  .cover {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+  }
+  .bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+  }
+  .bars i {
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: currentColor;
+    transform-origin: bottom;
+    animation: bar 900ms ease-in-out infinite alternate;
+  }
+  .bars i:nth-child(2) {
+    animation-duration: 650ms;
+  }
+  .bars i:nth-child(3) {
+    animation-duration: 1100ms;
+  }
+  @keyframes bar {
+    from { transform: scaleY(0.3); }
+    to { transform: scaleY(1); }
+  }
+
+  /* The app launcher. */
+  .launcher {
+    width: 440px;
+    padding: 12px;
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 99px;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  .query {
+    min-width: 0;
+  }
+  .query:empty::before {
+    content: 'Search apps';
+    opacity: 0.55;
+  }
+  .caret {
+    width: 1.5px;
+    height: 18px;
+    margin-left: -6px;
+    background: currentColor;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  .results {
+    display: grid;
+    margin-top: 8px;
+  }
+  .result {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px;
+    border-radius: 10px;
+  }
+  .result[hidden] {
+    display: none;
+  }
+  .result.selected {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .result span {
+    display: grid;
+  }
+  .result small {
+    font-size: 12px;
+    opacity: 0.6;
+  }
+
+  /* A notification. */
+  .notif {
+    display: flex;
+    gap: 12px;
+    width: 360px;
+  }
+  .n-icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+  }
+  .n-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    opacity: 0.7;
+  }
+  .n-title {
+    font-weight: 700;
+  }
+  .n-body {
+    opacity: 0.85;
+  }
+
+  /* Quick settings. */
+  .qs {
+    width: 390px;
+  }
+  .qs-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .battery {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: auto;
+    font-weight: 600;
+  }
+  .round {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--card);
+  }
+  .slider {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 46px;
+    padding: 0 4px;
+  }
+  .slider .pad {
+    width: 16px;
+  }
+  .track {
+    position: relative;
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 20%, transparent);
+  }
+  .track::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(var(--v) * 100%);
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .track::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: calc(var(--v) * 100%);
+    width: 20px;
+    height: 20px;
+    translate: -50% -50%;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .tile {
+    display: flex;
+    height: 52px;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .tile > span {
+    display: flex;
+    align-items: center;
+    background: var(--card);
+    transition: background-color 200ms ease-out, color 200ms ease-out;
+  }
+  .tile.active > span {
+    background: var(--accent);
+    color: #fff;
+  }
+  .tile-main {
+    flex: 1;
+    gap: 10px;
+    padding: 0 14px;
+    min-width: 0;
+  }
+  .tile-more {
+    padding: 0 12px 0 10px;
+  }
+  .tile-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.15;
+  }
+  .tile-text b {
+    font-weight: 700;
+  }
+  .tile-text small {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.85;
+  }
+
+  /* Media controls. */
+  .player {
+    display: flex;
+    gap: 16px;
+    width: 350px;
+  }
+  .art {
+    width: 96px;
+    height: 96px;
+    flex: none;
+    border-radius: 12px;
+  }
+  .p-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .p-text > span:first-of-type {
+    opacity: 0.7;
+  }
+  .progress {
+    height: 4px;
+    margin: 12px 0 10px;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 20%, transparent);
+  }
+  .progress i {
+    display: block;
+    width: 38%;
+    height: 100%;
+    border-radius: 2px;
+    background: currentColor;
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+  }
+  .play {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--card);
+  }
+
+  /* The system monitor. */
+  .monitor {
+    width: 330px;
+  }
+  .m-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .m-head b {
+    margin-right: auto;
+    font-size: 17px;
+  }
+  .rings {
+    display: flex;
+    justify-content: space-around;
+    margin: 10px 0 12px;
+  }
+  .ring {
+    display: grid;
+    justify-items: center;
+    width: 66px;
+  }
+  .ring svg {
+    grid-area: 1 / 1;
+    width: 54px;
+    height: 54px;
+    rotate: -90deg;
+  }
+  .ring b {
+    grid-area: 1 / 1;
+    align-self: center;
+    font-size: 13px;
+  }
+  .ring small {
+    font-size: 12.5px;
+    opacity: 0.7;
+  }
+  .ring circle {
+    fill: none;
+    stroke-width: 5;
+  }
+  .r-track {
+    stroke: color-mix(in srgb, currentColor 15%, transparent);
+  }
+  .r-fill {
+    stroke: var(--accent);
+    stroke-linecap: round;
+    transition: stroke 200ms ease-out;
+  }
+  .card {
+    border-radius: 10px;
+    background: var(--card);
+  }
+  .net {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+  .net span {
+    margin-right: auto;
+  }
+  .net small,
+  .list small {
+    font-size: 13.5px;
+    opacity: 0.7;
+  }
+  .m-sub {
+    margin: 12px 4px 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    opacity: 0.7;
+  }
+  .list {
+    display: grid;
+    padding: 4px 14px;
+  }
+  .list > span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+  }
+  .list small {
+    margin-left: auto;
+  }
+  .app {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* The volume OSD, under the island; attached, it hangs from it. */
+  .osd {
+    top: calc(var(--gap) + 34px + 6px);
+    left: 50%;
+    translate: -50% 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 34px;
+    padding: 0 14px;
+    opacity: 0;
+    transition:
+      opacity 200ms ease-out,
+      top 150ms ease-out,
+      border-radius 150ms ease-out;
+  }
+  .desk[data-attached='true'] .osd {
+    top: 34px;
+  }
+  .desk.osd-shown .osd {
+    opacity: 1;
+  }
+  .level {
+    width: 160px;
+    height: 6px;
+    border-radius: 3px;
+    background: color-mix(in srgb, currentColor 20%, transparent);
+  }
+  .level i {
+    display: block;
+    width: 70%;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--accent);
+  }
+
+  /* The workspaces wing, on the left edge. */
+  .wing {
+    display: flex;
+    align-items: center;
+    padding: 0 5px;
+  }
+  .ws {
+    top: 50%;
+    left: var(--gap);
+    translate: 0 -50%;
+    flex-direction: column;
+    gap: 8px;
+    width: 34px;
+    padding: 12px 0;
+  }
+  /* One dot per step of the page, like one per workspace. A click scrolls there. */
+  .ws i {
+    position: relative;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 40%, transparent);
+    cursor: pointer;
+    transition: height 250ms var(--ease), background-color 150ms ease-out;
+  }
+  .ws i::after {
+    content: '';
+    position: absolute;
+    inset: -4px -13px;
+  }
+  .ws i:hover {
+    background: color-mix(in srgb, currentColor 70%, transparent);
+  }
+  .ws i.on {
+    height: 22px;
+    background: currentColor;
+  }
+  .desk[data-attached='true'] .ws {
+    border-radius: 0 16px 16px 0;
+    background-image: linear-gradient(to left, rgb(255 255 255 / 7%), transparent 50%);
+    box-shadow: inset -1px 0 rgb(255 255 255 / 14%);
+  }
+  .ws .e-top {
+    top: -16px;
+    left: 0;
+    mask: radial-gradient(circle at 100% 0%, transparent 15.5px, #000 16.5px);
+  }
+  .ws .e-bottom {
+    bottom: -16px;
+    left: 0;
+    mask: radial-gradient(circle at 100% 100%, transparent 15.5px, #000 16.5px);
+  }
+  /* The look controls: a glass drawer on the right edge, closed at first. Its tab
+     sticks out on the left. */
+  .looks {
+    --win-bg: #222226;
+    --glass: color-mix(in srgb, var(--win-bg) 35%, transparent);
+    position: fixed;
+    top: 50%;
+    right: 0;
+    z-index: 3;
+    translate: calc(100% + 2px) -50%;
+    border-radius: 16px 0 0 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+    color: #fff;
+    font-size: 13.5px;
+    transition: opacity 250ms ease-out, translate 250ms ease-out;
+  }
+  .looks.open {
+    translate: 0 -50%;
+  }
+  .looks-tab {
+    position: absolute;
+    top: 50%;
+    left: -46px;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border: 0;
+    border-radius: 14px 0 0 14px;
+    color: inherit;
+    cursor: pointer;
+  }
+  .looks-tab:hover {
+    background-color: color-mix(in srgb, var(--win-bg) 55%, transparent);
+  }
+  .looks .seg {
+    display: flex;
+  }
+  .looks .seg button {
+    flex: 1;
+  }
+  .looks .swatches {
+    display: grid;
+    grid-template-columns: repeat(5, 20px);
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 4px;
+  }
+  .showcase[data-theme='light'] .looks {
+    --win-bg: #fafafb;
+    color: rgb(0 0 6 / 80%);
+  }
+  /* Hidden once the tour is over (see .after). */
+  .showcase.done .looks {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 99px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .seg button {
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 99px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+  }
+  .seg button[aria-pressed='true'] {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+    opacity: 1;
+  }
+  .swatches {
+    display: inline-flex;
+    gap: 6px;
+  }
+  .swatches button {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--c);
+    cursor: pointer;
+  }
+  .swatches button[aria-pressed='true'] {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  button:focus-visible,
+  .btn:focus-visible {
+    outline: 2px solid #78aeed;
+    outline-offset: 2px;
+  }
+
+  /* The sound glow: in front of the wallpaper, behind everything else. */
+  .glow {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 25%;
+    pointer-events: none;
+  }
+
+  /* The demo's dock of apps, at the bottom edge; attached, it melts into it. */
+  .appdock {
+    bottom: var(--gap);
+    left: 50%;
+    translate: -50% 0;
+    display: flex;
+    gap: 2px;
+    padding: 6px;
+    border-radius: 20px;
+    transition: bottom 150ms ease-out, border-radius 150ms ease-out;
+  }
+  .desk[data-attached='true'] .appdock {
+    bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .appdock .ear {
+    top: auto;
+    bottom: 0;
+  }
+  .appdock .ear.e-start {
+    mask: radial-gradient(circle at 0% 0%, transparent 15.5px, #000 16.5px);
+  }
+  .appdock .ear.e-end {
+    mask: radial-gradient(circle at 100% 0%, transparent 15.5px, #000 16.5px);
+  }
+  .app-item {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding: 4px 6px 0;
+  }
+  .app-item img {
+    width: 40px;
+    height: 40px;
+  }
+  .dots {
+    display: flex;
+    gap: 3px;
+    height: 4px;
+  }
+  .dots i {
+    width: 4px;
+    height: 4px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+
+  /* The text that scrolls over the desktop. */
+  .steps {
+    position: relative;
+    z-index: 2;
+    margin-top: -100vh;
+    margin-top: -100lvh;
+    pointer-events: none;
+  }
+  .step {
+    display: flex;
+    align-items: center;
+    min-height: 90vh;
+    /* Clear of the workspaces wing on the left. */
+    padding: 0 max(6vw, 72px);
+  }
+  .step {
+    min-height: 100vh;
+    min-height: 100lvh;
+  }
+  /* The step on screen comes forward; the others wait, faded. */
+  .blurb {
+    opacity: 0.25;
+    translate: 0 24px;
+    transition: opacity 400ms ease-out, translate 500ms ease-out;
+  }
+  .step.active .blurb {
+    opacity: 1;
+    translate: 0 0;
+  }
+  /* The values change smoothly while a page shows (see alive()). */
+  @property --v {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+  .track {
+    transition: --v 500ms ease-out;
+  }
+  .r-fill {
+    transition: stroke-dasharray 600ms ease-out;
+  }
+  .step .blurb,
+  .hero .actions {
+    pointer-events: auto;
+  }
+  .blurb {
+    max-width: 340px;
+    padding: 20px 22px;
+    border-radius: 16px;
+    background: color-mix(in srgb, #222226 60%, transparent);
+    backdrop-filter: blur(18px) saturate(1.2);
+    box-shadow: inset 0 1px rgb(255 255 255 / 14%), inset 0 0 0 1px rgb(255 255 255 / 7%);
+    color: #fff;
+  }
+  .showcase[data-theme='light'] .blurb {
+    background: color-mix(in srgb, #fafafb 60%, transparent);
+    color: rgb(0 0 6 / 80%);
+  }
+  .blurb h2 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .blurb p {
+    margin: 0;
+    line-height: 1.55;
+    opacity: 0.85;
+  }
+
+  /* The hero: the title on the wallpaper. */
+  .hero {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100lvh;
+    text-align: center;
+    color: #fff;
+    text-shadow: 0 1px 24px rgb(0 0 0 / 35%);
+  }
+  .logo {
+    width: clamp(80px, 10vw, 112px);
+    height: auto;
+    margin-bottom: 20px;
+    filter: drop-shadow(0 6px 24px rgb(0 0 0 / 30%));
+  }
+  .hero p a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    pointer-events: auto;
+  }
+  .hero p a:focus-visible {
+    outline: 2px solid #78aeed;
+    outline-offset: 2px;
+  }
+  .hero h1 {
+    margin: 0;
+    font-size: clamp(48px, 9vw, 104px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .hero p {
+    max-width: 30em;
+    margin: 18px 0 28px;
+    font-size: clamp(17px, 2vw, 21px);
+    line-height: 1.45;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  .btn {
+    padding: 10px 20px;
+    border-radius: 99px;
+    background: color-mix(in srgb, #222226 45%, transparent);
+    backdrop-filter: blur(18px);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    text-shadow: none;
+  }
+  .btn.primary {
+    background: #fff;
+    color: #1d1d20;
+  }
+  .hint {
+    position: absolute;
+    bottom: 96px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 99px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    text-shadow: inherit;
+    opacity: 0.85;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .hint:hover {
+    background: rgb(255 255 255 / 12%);
+    opacity: 1;
+  }
+  .hint :global(.icon) {
+    animation: nudge 1.6s ease-in-out infinite;
+  }
+  @keyframes nudge {
+    50% {
+      translate: 0 3px;
+    }
+  }
+  /* Up and down, in the corner of each card. */
+  .blurb {
+    position: relative;
+  }
+  .blurb-nav {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    display: flex;
+    gap: 4px;
+  }
+  .blurb-nav button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    color: inherit;
+    cursor: pointer;
+  }
+  .blurb-nav button:hover {
+    background: color-mix(in srgb, currentColor 20%, transparent);
+  }
+  .blurb h2 {
+    padding-right: 64px;
+  }
+
+  /* Phones: the island pages take the top, so the cards sit at the bottom,
+     and the look controls go back to the bottom, on one row. */
+  @media (max-width: 860px) {
+    .looks,
+    .looks.open {
+      top: auto;
+      right: auto;
+      bottom: 12px;
+      left: 50%;
+      translate: -50% 0;
+      border-radius: 16px;
+      flex-direction: row;
+      width: max-content;
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+      scrollbar-width: none;
+      font-size: 12.5px;
+    }
+    .looks > * {
+      flex: none;
+    }
+    .looks-tab {
+      display: none;
+    }
+    .looks .swatches {
+      display: flex;
+      align-items: center;
+    }
+    .showcase.done .looks,
+    .showcase.docking .looks {
+      opacity: 0;
+      translate: -50% 20px;
+      pointer-events: none;
+    }
+    /* The look controls take the bottom edge: the app dock shows only in its own step. */
+    .appdock {
+      opacity: 0;
+      transition: opacity 250ms ease-out;
+    }
+    .showcase.docking .appdock {
+      opacity: 1;
+    }
+    .seg button {
+      padding: 4px 9px;
+    }
+  }
+  /* The open island is up to 420px wide: shrink the desktop to fit a phone. */
+  @media (max-width: 440px) {
+    .desk {
+      zoom: 0.88;
+    }
+    .step {
+      padding: 0 24px;
+    }
+    .step:not(.hero) {
+      align-items: flex-end;
+      padding-bottom: 96px;
+    }
+    .blurb {
+      max-width: none;
+    }
+  }
+</style>

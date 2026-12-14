@@ -1,0 +1,61 @@
+---
+title: Plugins
+description: Add features to nirikara without rebuilding it.
+sidebar:
+  order: 1
+  label: Overview
+---
+
+A plugin is a module that the shell loads from files. You can add one without
+rebuilding the shell. Plugins are loaded with [libpeas](https://gitlab.gnome.org/GNOME/libpeas).
+
+## The plugins that come with nirikara
+
+| Plugin | What it does | Needs |
+|---|---|---|
+| System Updates | An island badge with the number of pending updates. A click runs an update command, by default `sudo pacman -Syu` in GNOME Console. | `checkupdates` (pacman-contrib) |
+| KDE Connect | Your phone in quick settings, and a page to ring it, send it the clipboard or browse its files. Its battery shows in the island when it is low. | `kdeconnectd`, with a paired phone |
+
+`scripts/install.sh` installs both.
+
+## Install a plugin
+
+Each plugin is a folder with a `.plugin` file and its library. The shell looks in:
+
+1. the folders in `$NIRIKARA_PLUGINS` (separated by `:`), for development;
+2. `~/.local/share/nirikara/plugins/`;
+3. `/usr/lib/nirikara/plugins/`.
+
+For example, to install the System Updates plugin by hand:
+
+```sh
+cargo build --release -p nirikara-plugin-updates
+mkdir -p ~/.local/share/nirikara/plugins/updates
+cp plugins/updates/updates.plugin target/release/libupdates.so ~/.local/share/nirikara/plugins/updates/
+```
+
+Restart the shell to find a new plugin.
+
+## Turn a plugin on or off
+
+Each plugin is a module. It shows in **Settings > Modules**, and turns on and off
+at once, like a built-in module. In the config file, its id is `plugin.<name>`:
+
+```toml
+[modules]
+disabled = ["plugin.kdeconnect"]
+```
+
+## Options
+
+A plugin can have options. They show on its page in the settings app, and live
+in the shell's config file, in the plugin's own table:
+
+```toml
+[plugins.updates]
+command = "kgx -- sh -c 'sudo pacman -Syu'"
+```
+
+## Write your own
+
+See [Your first plugin](../first-plugin/), then the [API reference](../api/).
