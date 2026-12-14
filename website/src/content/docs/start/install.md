@@ -13,7 +13,7 @@ and you can remove it in one minute.
 | You need | For |
 | --- | --- |
 | niri 26.04 or newer | Everything |
-| GTK 4.20+, libadwaita 1.9+, gtk4-layer-shell 1.3+ | Everything |
+| GTK 4.22+, libadwaita 1.9+, gtk4-layer-shell 1.3+ | Everything |
 | A Rust toolchain | Building nirikara |
 | NetworkManager | Wi-Fi, VPN |
 | PipeWire with its PulseAudio server, WirePlumber | Sound, media, the sound glow |
@@ -110,6 +110,9 @@ rm ~/.config/systemd/user/nirikara.service
 rm ~/.local/share/applications/dev.nirikara.Settings.desktop
 rm ~/.local/share/icons/hicolor/scalable/apps/dev.nirikara.Shell.svg
 rm ~/.local/share/icons/hicolor/symbolic/apps/dev.nirikara.Shell-symbolic.svg
+rm ~/.local/share/icons/hicolor/scalable/status/nirikara-memory-symbolic.svg
+rm ~/.local/share/icons/hicolor/scalable/status/nirikara-hot-symbolic.svg
+rm ~/.local/share/icons/hicolor/scalable/status/nirikara-busy-symbolic.svg
 rm -r ~/.local/share/nirikara
 rm ~/.config/niri/nirikara.kdl ~/.config/niri/nirikara-binds.kdl
 systemctl --user daemon-reload

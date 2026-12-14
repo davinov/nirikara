@@ -22,8 +22,9 @@ pub const MODULE: Module = Module { id: "monitor", title: "System Monitor", icon
 
 const PAGE: &str = "monitor";
 
-/// Each kind of alert (the start of its key) and its status icon.
-const KINDS: [(&str, &str); 4] = [("memory", "computer-fail-symbolic"), ("temperature", "power-profile-performance-symbolic"), ("disk", "drive-harddisk-symbolic"), ("app", "system-run-symbolic")];
+/// Each kind of alert (the start of its key) and its status icon. Adwaita has
+/// no memory, heat or busy icon: install.sh installs ours from contrib/icons.
+const KINDS: [(&str, &str); 4] = [("memory", "nirikara-memory-symbolic"), ("temperature", "nirikara-hot-symbolic"), ("disk", "drive-harddisk-symbolic"), ("app", "nirikara-busy-symbolic")];
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("monitor/style.css"));
@@ -38,11 +39,19 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         false => nirikara_core::spawn(run(Rc::downgrade(shell), reading.clone(), held.clone(), open.clone())),
     }
 
+    // A debug build finds our icons in the repo.
+    #[cfg(debug_assertions)]
+    if let Some(display) = gtk::gdk::Display::default() {
+        let theme = gtk::IconTheme::for_display(&display);
+        if !theme.has_icon(KINDS[0].1) {
+            theme.add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../../contrib/icons"));
+        }
+    }
     // One icon per kind of alert that holds. A click opens the page.
     reg.status_zone(Some(PAGE), move |_| {
         let row = gtk::Box::builder().spacing(8).build();
         let icons = KINDS.map(|(_, name)| {
-            let i = gtk::Image::from_icon_name(name);
+            let i = gtk::Image::builder().icon_name(name).css_classes(["warning"]).build();
             row.append(&i);
             i
         });
