@@ -188,19 +188,15 @@ impl Network {
     }
 
     /// Connects to a Wi-Fi network. `on_done` gets the error text on failure.
-    pub fn connect_wifi(
-        &self,
-        ap: &AccessPoint,
-        password: Option<String>,
-        on_done: impl FnOnce(Result<(), String>) + 'static,
-    ) {
+    /// A secured network asks its password through the secret agent.
+    pub fn connect_wifi(&self, ap: &AccessPoint, on_done: impl FnOnce(Result<(), String>) + 'static) {
         let ssid = ap.ssid.clone();
         let known = ap.known;
         nirikara_core::spawn(async move {
-            let res = match (known, password) {
-                (true, _) => cmd::run(&["nmcli", "connection", "up", "id", &ssid]).await,
-                (false, Some(pw)) => cmd::run(&["nmcli", "device", "wifi", "connect", &ssid, "password", &pw]).await,
-                (false, None) => cmd::run(&["nmcli", "device", "wifi", "connect", &ssid]).await,
+            let res = if known {
+                cmd::run(&["nmcli", "connection", "up", "id", &ssid]).await
+            } else {
+                cmd::run(&["nmcli", "device", "wifi", "connect", &ssid]).await
             };
             on_done(res.map(|_| ()));
         });

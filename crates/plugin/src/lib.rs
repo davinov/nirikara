@@ -288,6 +288,11 @@ pub mod launch {
 
     /// Starts `app`. Errors are printed.
     pub fn app(app: &gio::AppInfo) {
+        files(app, &[]);
+    }
+
+    /// Starts `app` with files to open.
+    pub fn files(app: &gio::AppInfo, files: &[gio::File]) {
         let ctx = gdk::Display::default().map(|d| d.app_launch_context().upcast::<gio::AppLaunchContext>());
         if let Some(ctx) = &ctx {
             ctx.connect_launched(|_, info, data| {
@@ -298,7 +303,7 @@ pub mod launch {
                 }
             });
         }
-        if let Err(e) = app.launch(&[], ctx.as_ref()) {
+        if let Err(e) = app.launch(files, ctx.as_ref()) {
             eprintln!("launch {}: {e}", app.name());
         }
     }

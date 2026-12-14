@@ -161,9 +161,9 @@ window.shell {
 .tile {
   border-radius: 99px;
 }
+/* The colors and states are libadwaita's: a plain button, or .suggested-action when on. */
 .tile > button {
   min-height: 44px;
-  background: alpha(currentColor, 0.1);
 }
 .tile > button:first-child {
   border-radius: 99px 0 0 99px;
@@ -175,10 +175,6 @@ window.shell {
 .tile > button:last-child:not(:only-child) {
   border-radius: 0 99px 99px 0;
   padding: 0 10px;
-}
-.tile.active > button {
-  background: var(--accent-bg-color);
-  color: var(--accent-fg-color);
 }
 .tile .subtitle {
   font-size: smaller;

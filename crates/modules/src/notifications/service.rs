@@ -50,6 +50,9 @@ pub struct Notification {
     pub time: glib::DateTime,
 }
 
+/// Runs a button of the shell's own notification, given its key.
+type Handler = Rc<dyn Fn(&str)>;
+
 pub struct Notifications {
     /// Newest first.
     pub list: Rc<Observable<Vec<Notification>>>,
@@ -59,6 +62,8 @@ pub struct Notifications {
     /// The exported object, removed when the module stops.
     registration: RefCell<Option<gio::RegistrationId>>,
     next_id: Cell<u32>,
+    /// Button handlers of the shell's own notifications, by id.
+    own: RefCell<HashMap<u32, Handler>>,
 }
 
 /// Turns an icon string (name, path or file:// URI) into an icon.
@@ -92,6 +97,7 @@ impl Notifications {
             conn: RefCell::new(None),
             registration: RefCell::new(None),
             next_id: Cell::new(1),
+            own: RefCell::new(HashMap::new()),
         });
         if nirikara_core::is_fake() {
             return this;
@@ -162,12 +168,10 @@ impl Notifications {
     fn notify(&self, params: &Variant) -> Option<u32> {
         type Args = (String, u32, String, String, String, Vec<String>, HashMap<String, Variant>, i32);
         let (app_name, replaces, app_icon, summary, body, actions, hints, timeout) = params.get::<Args>()?;
-        let id = if replaces != 0 && self.list.get().iter().any(|n| n.id == replaces) {
+        let id = if replaces != 0 && !self.own.borrow().contains_key(&replaces) && self.list.get().iter().any(|n| n.id == replaces) {
             replaces
         } else {
-            let id = self.next_id.get();
-            self.next_id.set(id + 1);
-            id
+            self.new_id()
         };
         let hint_str = |k: &str| hints.get(k).and_then(|v| v.get::<String>());
         let image = ["image-data", "image_data", "icon_data"]
@@ -197,6 +201,41 @@ impl Notifications {
         Some(id)
     }
 
+    fn new_id(&self) -> u32 {
+        let id = self.next_id.get();
+        self.next_id.set(id + 1);
+        id
+    }
+
+    /// Shows a notification from the shell itself. A click on a button
+    /// calls `on_action` with its key. Returns the id, to close it later.
+    pub fn post(
+        &self,
+        app_name: &str,
+        icon: &str,
+        summary: &str,
+        body: &str,
+        actions: &[(&str, &str)],
+        on_action: impl Fn(&str) + 'static,
+    ) -> u32 {
+        let id = self.new_id();
+        self.own.borrow_mut().insert(id, Rc::new(on_action));
+        let n = Notification {
+            id,
+            app_name: app_name.into(),
+            app_icon: icon_from_str(icon),
+            image: None,
+            summary: summary.into(),
+            body: body.into(),
+            actions: actions.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect(),
+            critical: false,
+            timeout: None,
+            time: glib::DateTime::now_local().expect("local time"),
+        };
+        self.add(n, false);
+        id
+    }
+
     /// Shows a notification, and keeps it in the list unless `transient`.
     /// The gallery calls it directly with fake notifications.
     pub fn add(&self, n: Notification, transient: bool) {
@@ -217,6 +256,7 @@ impl Notifications {
 
     /// Removes a notification and tells the app why.
     pub fn close(&self, id: u32, reason: u32) {
+        self.own.borrow_mut().remove(&id);
         let mut list = self.list.get();
         list.retain(|n| n.id != id);
         self.list.set(list);
@@ -228,7 +268,11 @@ impl Notifications {
 
     /// Runs an action, then dismisses the notification.
     pub fn invoke(&self, id: u32, action: &str) {
-        self.emit("ActionInvoked", (id, action).to_variant());
+        let own = self.own.borrow().get(&id).cloned();
+        match own {
+            Some(f) => f(action),
+            None => self.emit("ActionInvoked", (id, action).to_variant()),
+        }
         self.close(id, DISMISSED);
     }
 

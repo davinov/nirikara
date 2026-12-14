@@ -16,11 +16,15 @@ The change is immediate: the shell does not restart.
 |---|---|
 | App Launcher | Opens apps from a search page in the island. |
 | Notifications | Shows the apps' notifications in the island, and keeps them next to the calendar. |
+| Calendar Events | The events of the selected day under the calendar, and a mark on days with events. Reads your calendars from `evolution-data-server`, so GNOME Online Accounts calendars show too. |
 | Media Controls | While music or a video plays: its cover in the island, and a page with the controls. |
 | Clipboard | Keeps what you copy and lets you paste it again. Entries can be pinned. |
 | System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. While an alert holds, its icon stays in the island: memory, heat, disk or a busy app. Click it to open the page. |
+| Keyboard Layout | The keyboard layout, like "EN", when niri has more than one. A click switches to the next one. The layouts are set in niri's config. |
 | Battery | The battery icon and level. |
+| Privacy | An icon while an app uses the microphone, a camera or a screen share. Point at it to see which apps. Your own recordings from Screen Capture are not counted: they show their own red item. |
 | Authentication Agent | Asks for your password in the island when an app needs admin rights. |
+| Removable Drives | When you plug in a USB drive or SD card: a notification to open or eject it. An eject button while one is mounted. Needs UDisks2. |
 
 ![The calendar and notifications page of the island.](../../../assets/shots/calendar.png)
 

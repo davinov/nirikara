@@ -1,4 +1,5 @@
 //! Fades the screens to black before they turn off, and back when they wake.
+//! Dims them before the idle lock.
 //! Black windows on niri's overlay layer. While locked, niri shows only the
 //! lock screen: the lock fades itself (see `Locker::send`).
 
@@ -25,21 +26,23 @@ impl Fade {
         Self { app: app.clone(), areas: RefCell::default() }
     }
 
-    pub fn to_black(&self) {
-        if !self.areas.borrow().is_empty() {
-            return;
+    /// Fades the screens toward black: 1.0 is all black, less dims them.
+    /// From a dim, it goes on from there.
+    pub fn to(&self, opacity: f64) {
+        if self.areas.borrow().is_empty() {
+            let Some(display) = gdk::Display::default() else { return };
+            for monitor in display.monitors().iter::<gdk::Monitor>().flatten() {
+                let area = gtk::DrawingArea::builder().opacity(0.0).build();
+                area.set_draw_func(|_, cr, _, _| {
+                    cr.set_source_rgb(0.0, 0.0, 0.0);
+                    let _ = cr.paint();
+                });
+                window(&self.app, &monitor, &area).present();
+                self.areas.borrow_mut().push(area);
+            }
         }
-        let Some(display) = gdk::Display::default() else { return };
-        for monitor in display.monitors().iter::<gdk::Monitor>().flatten() {
-            let area = gtk::DrawingArea::builder().opacity(0.0).build();
-            area.set_draw_func(|_, cr, _, _| {
-                cr.set_source_rgb(0.0, 0.0, 0.0);
-                let _ = cr.paint();
-            });
-            let w = window(&self.app, &monitor, &area);
-            w.present();
-            animate(&area, 1.0, OUT_MS, |_| {});
-            self.areas.borrow_mut().push(area);
+        for area in self.areas.borrow().iter() {
+            animate(area, opacity, OUT_MS, |_| {});
         }
     }
 

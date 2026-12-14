@@ -19,24 +19,19 @@
   transform: scale(1.1);
 }
 
-/* Scaled up so the blur does not darken the screen edges, and so it can drift.
+/* Scaled up so the blur does not darken the screen edges.
    Same filter functions in both states, so GTK can animate between them. */
 .lock-wallpaper {
   opacity: 0;
   filter: blur(0px) brightness(0.8);
   transform: scale(1.1);
   transition: opacity 400ms ease-out, filter 400ms ease-out;
-  animation: lock-drift 60s ease-in-out infinite alternate;
 }
 .lock.shown .lock-wallpaper {
   opacity: 1;
 }
 .lock.awake .lock-wallpaper {
   filter: blur(40px) brightness(0.6);
-}
-@keyframes lock-drift {
-  from { transform: scale(1.1); }
-  to { transform: scale(1.18) translate(-24px, -14px); }
 }
 
 .lock-column {

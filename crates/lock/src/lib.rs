@@ -115,7 +115,7 @@ impl View {
 
         // Black under everything: without a screenshot, the lock fades in from black.
         let root = gtk::Overlay::builder().css_classes(["lock"]).build();
-        // The blur and the drift spill over the edges: clip them.
+        // The blur and the scale spill over the edges: clip them.
         root.set_overflow(gtk::Overflow::Hidden);
         if let Some(shot) = shot {
             let picture = gtk::Picture::builder()

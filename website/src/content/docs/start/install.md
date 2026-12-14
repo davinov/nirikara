@@ -29,6 +29,8 @@ Optional:
 | GStreamer, its PipeWire plugin and the "good" and "bad" plugins | Screen recording |
 | `xdg-desktop-portal-gnome` | Recording one window or one screen |
 | `fprintd` | Fingerprint unlock |
+| `evolution-data-server` | Calendar events |
+| `udisks2` | Removable drives |
 | `pacman-contrib` (Arch) | The System Updates plugin |
 
 On Arch Linux:

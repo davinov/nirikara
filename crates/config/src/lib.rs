@@ -256,11 +256,14 @@ impl Default for Monitor {
 pub struct Idle {
     pub lock_after: u32,
     pub screens_off_after: u32,
+    /// Like GNOME's lock delay: after `lock_after`, the screens dim,
+    /// and locks only if no input comes within this time. A manual lock has none.
+    pub lock_grace: u32,
 }
 
 impl Default for Idle {
     fn default() -> Self {
-        Self { lock_after: 300, screens_off_after: 330 }
+        Self { lock_after: 300, screens_off_after: 330, lock_grace: 5 }
     }
 }
 

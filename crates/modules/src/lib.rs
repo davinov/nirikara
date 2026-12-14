@@ -9,9 +9,12 @@ pub mod brightness;
 pub mod capture;
 pub mod clipboard;
 pub mod dark_style;
+pub mod drives;
+pub mod events;
 mod gl;
 pub use gl::gpu_name;
 pub mod glow;
+pub mod keyboard;
 pub mod launcher;
 pub mod lock;
 pub mod media;
@@ -22,6 +25,7 @@ pub mod polkit;
 pub mod power;
 pub mod plugins;
 pub mod power_profiles;
+pub mod privacy;
 pub mod sound;
 pub mod tray;
 pub mod workspaces;
@@ -49,15 +53,20 @@ pub fn all() -> Vec<Module> {
         launcher::MODULE,
         media::MODULE,
         notifications::MODULE,
+        events::MODULE,
         clipboard::MODULE,
         capture::MODULE,
         monitor::MODULE,
         power::MODULE,
         lock::MODULE,
         polkit::MODULE,
-        // After the other modules with a status icon: the battery is the last icon.
+        drives::MODULE,
+        // After the other modules with a status icon: privacy, then the battery last.
+        privacy::MODULE,
         battery::MODULE,
         workspaces::MODULE,
+        // After workspaces: its gallery resets the fake niri state.
+        keyboard::MODULE,
         dock::MODULE,
         tray::MODULE,
         background::MODULE,
