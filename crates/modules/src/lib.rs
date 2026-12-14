@@ -31,7 +31,26 @@ pub mod tray;
 pub mod workspaces;
 pub mod dock;
 
-use nirikara_core::Module;
+use gtk::prelude::*;
+use nirikara_core::{Ctx, Module};
+
+/// Ends a quick settings page with a link to its GNOME Settings panel, like
+/// GNOME Shell's menus: the island has the quick actions, GNOME Settings the rest.
+fn with_settings_link(page: gtk::Box, ctx: &Ctx, label: &str, panel: &'static str) -> gtk::Widget {
+    if nirikara_core::is_fake() || nirikara_core::cmd::has_gnome_settings() {
+        let link = gtk::Button::builder()
+            .child(&gtk::Label::builder().label(label).xalign(0.0).build())
+            .css_classes(["flat"])
+            .build();
+        let c = ctx.clone();
+        link.connect_clicked(move |_| {
+            c.collapse();
+            nirikara_core::cmd::open_gnome_settings(panel);
+        });
+        page.append(&link);
+    }
+    page.upcast()
+}
 
 /// The built-in modules, then the plugins found on this machine.
 pub fn with_plugins() -> Vec<Module> {

@@ -16,13 +16,6 @@
   background: none;
   padding: 0;
 }
-.notification .summary {
-  font-weight: 600;
-}
-.notification .meta {
-  font-size: smaller;
-  opacity: 0.7;
-}
 
 /* Calendar: GTK's widget, restyled to look like GNOME's */
 .today-button {

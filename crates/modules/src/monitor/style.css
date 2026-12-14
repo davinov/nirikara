@@ -44,10 +44,3 @@
   padding: 10px;
   background: alpha(currentColor, 0.06);
 }
-.monitor-alert .summary {
-  font-weight: 600;
-}
-.monitor-alert .meta {
-  font-size: smaller;
-  opacity: 0.7;
-}

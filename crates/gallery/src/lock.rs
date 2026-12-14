@@ -23,7 +23,8 @@ struct Story {
 }
 
 pub fn open(stage: &Stage) {
-    let background = BACKGROUND.with(|b| b.get_or_init(|| Background::new(&stage.shell.config)).clone());
+    let background = BACKGROUND
+        .with(|b| b.get_or_init(|| Background::new(&stage.shell.config, &stage.shell.appearance.dark)).clone());
     let view = View::new(&background, None);
     view.show();
     let story = Rc::new(Story {

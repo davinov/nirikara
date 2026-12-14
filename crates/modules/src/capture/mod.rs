@@ -27,8 +27,8 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let button = widgets::round_button("camera-photo-symbolic", "Screen Capture", move || ctx.show(PAGE));
         let b = button.clone();
         c.status.subscribe(move |s| match s.kind {
-            Some(_) => b.add_css_class("recording"),
-            None => b.remove_css_class("recording"),
+            Some(_) => b.add_css_class("destructive-action"),
+            None => b.remove_css_class("destructive-action"),
         });
         button.upcast()
     });
@@ -42,14 +42,14 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     // While recording: a red dot and the time, first in the island. A click stops.
     let c = capture.clone();
     reg.island_item(move |_| {
-        let dot = gtk::Image::from_icon_name("media-record-symbolic");
-        let label = gtk::Label::new(None);
+        let dot = gtk::Image::builder().icon_name("media-record-symbolic").css_classes(["error"]).build();
+        let label = gtk::Label::builder().css_classes(["numeric"]).build();
         let content = gtk::Box::builder().spacing(4).build();
         content.append(&dot);
         content.append(&label);
         let item = gtk::Button::builder()
             .child(&content)
-            .css_classes(["flat", "island-zone", "recording"])
+            .css_classes(["flat", "island-zone"])
             .tooltip_text("Stop recording")
             .visible(false)
             .build();
@@ -69,7 +69,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 fn page(capture: &Rc<Capture>, shell: &Weak<Shell>, ctx: &Ctx) -> gtk::Box {
     let row = gtk::Box::builder().spacing(14).css_classes(["island-page", "panel"]).build();
     let item = |icon: &str, label: &str| {
-        let button = gtk::Button::builder().icon_name(icon).halign(gtk::Align::Center).css_classes(["capture-button"]).build();
+        let button = gtk::Button::builder().icon_name(icon).halign(gtk::Align::Center).css_classes(["circular", "capture-button"]).build();
         nirikara_core::widgets::name(&button, label);
         let caption = gtk::Label::builder().label(label).css_classes(["caption"]).build();
         let item = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
@@ -106,8 +106,8 @@ fn page(capture: &Rc<Capture>, shell: &Weak<Shell>, ctx: &Ctx) -> gtk::Box {
         capture.status.subscribe(move |s| {
             let mine = s.kind == Some(kind);
             match mine {
-                true => button.add_css_class("recording"),
-                false => button.remove_css_class("recording"),
+                true => button.add_css_class("destructive-action"),
+                false => button.remove_css_class("destructive-action"),
             }
             button.set_tooltip_text(mine.then_some("Stop"));
             button.set_sensitive(mine || (s.kind.is_none() && !s.asking));

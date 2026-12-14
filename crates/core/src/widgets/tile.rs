@@ -18,7 +18,7 @@ impl Tile {
         let title = gtk::Label::builder().label(title).xalign(0.0).css_classes(["heading"]).build();
         let subtitle = gtk::Label::builder()
             .xalign(0.0)
-            .css_classes(["subtitle"])
+            .css_classes(["caption", "dim-label"])
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .max_width_chars(12)
             .visible(false)

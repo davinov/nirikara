@@ -119,7 +119,7 @@ fn card(a: &Alert, shell: &Weak<Shell>) -> gtk::Box {
     let top = gtk::Box::builder().spacing(6).build();
     top.append(&gtk::Image::from_icon_name("computer-symbolic"));
     let time = gtk::glib::DateTime::now_local().and_then(|t| t.format("%H:%M")).map(|t| t.to_string()).unwrap_or_default();
-    top.append(&gtk::Label::builder().label(format!("System Monitor · {time}")).xalign(0.0).hexpand(true).css_classes(["meta"]).build());
+    top.append(&gtk::Label::builder().label(format!("System Monitor · {time}")).xalign(0.0).hexpand(true).css_classes(["caption", "dim-label"]).build());
     let ignore = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text("Ignore").css_classes(["flat", "circular"]).build();
     nirikara_core::widgets::name(&ignore, "Ignore");
     let c = close.clone();
@@ -129,7 +129,7 @@ fn card(a: &Alert, shell: &Weak<Shell>) -> gtk::Box {
     let middle = gtk::Box::builder().spacing(12).build();
     middle.append(&gtk::Image::builder().pixel_size(32).valign(gtk::Align::Start).icon_name(a.icon.as_deref().unwrap_or(if a.pids.is_empty() { "dialog-warning-symbolic" } else { "application-x-executable" })).build());
     let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).valign(gtk::Align::Center).hexpand(true).build();
-    texts.append(&gtk::Label::builder().label(&a.title).xalign(0.0).wrap(true).css_classes(["summary"]).build());
+    texts.append(&gtk::Label::builder().label(&a.title).xalign(0.0).wrap(true).css_classes(["heading"]).build());
     texts.append(&gtk::Label::builder().label(&a.body).xalign(0.0).wrap(true).build());
     middle.append(&texts);
 

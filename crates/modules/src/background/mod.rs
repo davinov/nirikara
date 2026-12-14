@@ -27,7 +27,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         c.background.image = GALLERY_WALLPAPER.into();
         shell.config.update(c);
     }
-    let bg = Background::new(&shell.config);
+    let bg = Background::new(&shell.config, &shell.appearance.dark);
     watch_pause(shell, &bg);
     let app = shell.app.clone();
     let b = bg.clone();

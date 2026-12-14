@@ -147,7 +147,6 @@ window.shell {
 
 .clock {
   font-weight: 600;
-  font-feature-settings: "tnum";
 }
 
 /* Buttons in a wing (tray) */
@@ -175,17 +174,6 @@ window.shell {
 .tile > button:last-child:not(:only-child) {
   border-radius: 0 99px 99px 0;
   padding: 0 10px;
-}
-.tile .subtitle {
-  font-size: smaller;
-  opacity: 0.8;
-}
-
-.round {
-  border-radius: 99px;
-  min-width: 34px;
-  min-height: 34px;
-  padding: 0;
 }
 
 /* Lists inside the island */

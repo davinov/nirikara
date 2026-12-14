@@ -7,14 +7,6 @@
   border-radius: 12px;
   box-shadow: 0 2px 8px alpha(black, 0.25);
 }
-.media-page .artist,
-.media-page .time {
-  opacity: 0.7;
-}
-.media-page .time {
-  font-size: smaller;
-  font-feature-settings: "tnum";
-}
 .media-page .play {
   min-width: 46px;
   min-height: 46px;

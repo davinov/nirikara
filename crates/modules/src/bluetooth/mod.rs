@@ -48,7 +48,9 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         tile.root.upcast()
     });
 
-    reg.quick_page("bluetooth", move |ctx| page::page(&bt, ctx.quick_page_opener("main")).upcast());
+    reg.quick_page("bluetooth", move |ctx| {
+        crate::with_settings_link(page::page(&bt, ctx.quick_page_opener("main")), ctx, "Bluetooth Settings", "bluetooth")
+    });
 }
 
 fn sample() -> BluetoothState {

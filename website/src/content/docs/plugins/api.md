@@ -60,7 +60,8 @@ each widget follow it (bind its properties).
 For a tile, the `nirikara-plugin` crate has a `Tile` helper that builds the
 same widgets as the shell's own tiles, so it gets the same style. From C, build a
 `GtkBox` with the `tile` class, holding a `GtkButton` with an icon, a `heading`
-label and a `subtitle` label; add the `active` class when the tile is on.
+label and a `caption dim-label` label. When the tile is on, add libadwaita's
+`suggested-action` class to the button.
 
 ## Options
 
@@ -88,7 +89,7 @@ The `nirikara-plugin` crate holds everything a Rust plugin needs. See
 | `implement::<T>(module, point)` | Registers `T` for an extension point. Call it from `peas_register_types`, once per point. |
 | `Point` | The extension points: `StatusIcon`, `IslandPage`, `QuickTile`, `GalleryKnobs`, `Prefs`. |
 | `is_gallery()` | True in the gallery: show fake data, and run no service. |
-| `Tile::new(icon, title)` | A quick-settings tile built like the shell's own. Add the `active` class to `root` when it is on, and set `subtitle`. |
+| `Tile::new(icon, title)` | A quick-settings tile built like the shell's own. When it is on, add the `suggested-action` class to `button`. Set `subtitle`. |
 | `options::get(module, key)` | Reads an option from `[plugins.<module>]`. |
 | `options::set(module, key, value)` | Writes an option. The settings app calls it, from the `Prefs` row. |
 | `options::watch(f)` | Calls `f` when the config file changes. Keep the returned monitor while the plugin is on. |

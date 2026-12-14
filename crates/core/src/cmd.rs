@@ -78,3 +78,20 @@ pub fn subprocess(args: &[&str]) -> Result<gio::Subprocess, gtk::glib::Error> {
     let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
     gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE)
 }
+
+/// True when GNOME Settings is installed. The shell links to its panels for what
+/// it does not set itself (users, printers…).
+pub fn has_gnome_settings() -> bool {
+    gtk::glib::find_program_in_path("gnome-control-center").is_some()
+}
+
+/// Opens a GNOME Settings panel: "wifi", or "system users" for a sub-page.
+pub fn open_gnome_settings(panel: &str) {
+    if crate::is_fake() {
+        return eprintln!("fake mode: GNOME Settings not opened ({panel})");
+    }
+    // Outside GNOME, GNOME Settings hides some panels.
+    let mut argv = vec!["env", "XDG_CURRENT_DESKTOP=GNOME", "gnome-control-center"];
+    argv.extend(panel.split(' '));
+    nirikara_plugin::launch::command(&argv);
+}

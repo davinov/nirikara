@@ -71,7 +71,9 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     });
 
     let au = audio.clone();
-    reg.quick_page("sound", move |ctx| page::page(&au, ctx.quick_page_opener("main")).upcast());
+    reg.quick_page("sound", move |ctx| {
+        crate::with_settings_link(page::page(&au, ctx.quick_page_opener("main")), ctx, "Sound Settings", "sound")
+    });
 
     reg.quick_slider(move |ctx| {
         let volume = Slider::new("audio-volume-high-symbolic", "Volume");

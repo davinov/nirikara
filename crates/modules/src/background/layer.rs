@@ -56,22 +56,25 @@ pub struct Background {
     css: gtk::CssProvider,
     /// The last image asked for, and its texture (`None` if it failed to load).
     loaded: RefCell<Option<(String, Option<gdk::Texture>)>>,
+    /// The system's dark style. Not libadwaita's: "Always Dark" forces it in the shell.
+    dark: Rc<Observable<bool>>,
 }
 
 impl Background {
-    pub fn new(config: &Rc<Observable<Config>>) -> Rc<Self> {
+    /// `dark`: the system's dark style, as `Appearance` reads it.
+    pub fn new(config: &Rc<Observable<Config>>, dark: &Rc<Observable<bool>>) -> Rc<Self> {
         let css = gtk::CssProvider::new();
         gtk::style_context_add_provider_for_display(
             &gdk::Display::default().expect("a display"),
             &css,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
-        let style = adw::StyleManager::default();
         let this = Rc::new(Self {
             look: Observable::new(Look { texture: None, fit: gtk::ContentFit::Cover, generative: None }),
             css,
             loaded: RefCell::new(None),
             pause: Rc::default(),
+            dark: dark.clone(),
         });
         let (weak, c) = (Rc::downgrade(&this), config.clone());
         config.subscribe(move |_| {
@@ -81,12 +84,11 @@ impl Background {
         });
         // The generative colors follow dark style.
         let (weak, c) = (Rc::downgrade(&this), config.clone());
-        let id = style.connect_dark_notify(move |_| {
+        dark.subscribe(move |_| {
             if let Some(this) = weak.upgrade() {
                 this.reload(&c);
             }
         });
-        nirikara_core::on_drop(move || style.disconnect(id));
         this
     }
 
@@ -110,7 +112,7 @@ impl Background {
         };
         if bg.mode == Mode::Generative {
             let g = &bg.generative;
-            let colors = if adw::StyleManager::default().is_dark() { &g.colors_dark } else { &g.colors };
+            let colors = if self.dark.get() { &g.colors_dark } else { &g.colors };
             let hexagons = if g.pattern == Pattern::Glass { g.hexagons } else { 0 };
             let mut params = Params::new(colors, g.swirl, g.speed, hexagons, g.size);
             if g.pattern == Pattern::Custom {

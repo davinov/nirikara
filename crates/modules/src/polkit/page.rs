@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 pub fn build(agent: &Rc<Agent>) -> nirikara_core::module::Page {
     let icon = gtk::Image::builder().pixel_size(40).valign(gtk::Align::Start).build();
-    let title = gtk::Label::builder().label("Authentication Required").xalign(0.0).css_classes(["title"]).build();
+    let title = gtk::Label::builder().label("Authentication Required").xalign(0.0).css_classes(["title-4"]).build();
     let message = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(40).build();
     let user = gtk::Label::builder().xalign(0.0).css_classes(["dim-label"]).build();
     let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).hexpand(true).build();

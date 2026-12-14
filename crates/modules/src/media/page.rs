@@ -65,14 +65,15 @@ pub fn page(media: &Rc<Media>) -> nirikara_core::module::Page {
         .margin_top(2)
         .build();
     let artist =
-        gtk::Label::builder().css_classes(["artist"]).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        gtk::Label::builder().css_classes(["dim-label"]).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
     right.append(&title);
     right.append(&artist);
 
     // The bar spans the page; the times sit under its two ends.
     let progress = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 1.0);
-    let elapsed = gtk::Label::builder().css_classes(["time"]).build();
-    let total = gtk::Label::builder().css_classes(["time"]).hexpand(true).xalign(1.0).build();
+    let elapsed = gtk::Label::builder().css_classes(["caption", "dim-label", "numeric"]).build();
+    let total =
+        gtk::Label::builder().css_classes(["caption", "dim-label", "numeric"]).hexpand(true).xalign(1.0).build();
     let times = gtk::Box::builder().margin_start(10).margin_end(10).build();
     times.append(&elapsed);
     times.append(&total);

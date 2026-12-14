@@ -90,6 +90,10 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     });
 
     let n = net.clone();
-    reg.quick_page("wifi", move |ctx| wifi_page::page(&n, ctx.quick_page_opener("main")).upcast());
-    reg.quick_page("vpn", move |ctx| vpn_page::page(&net, ctx.quick_page_opener("main")).upcast());
+    reg.quick_page("wifi", move |ctx| {
+        crate::with_settings_link(wifi_page::page(&n, ctx.quick_page_opener("main")), ctx, "Wi-Fi Settings", "wifi")
+    });
+    reg.quick_page("vpn", move |ctx| {
+        crate::with_settings_link(vpn_page::page(&net, ctx.quick_page_opener("main")), ctx, "VPN Settings", "network")
+    });
 }

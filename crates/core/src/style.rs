@@ -79,14 +79,19 @@ impl Style {
              .island-open {{ --glass-bg-color: {}; }}
              .glass {{ background-color: var(--glass-bg-color); }}
              {}
-             {}
              {}",
             mix(idle),
             mix(open),
-            if dark { include_str!("dark.css") } else { "" },
             if light { "" } else { include_str!("flat.css") },
             // This sheet's priority beats the ears' sizes: the ears shrink to nothing.
             if ears { "" } else { ".ear, .ear-row { min-width: 0; min-height: 0; }" }
         ));
+        // Like GNOME Shell, the shell stays dark in light style too: this process only
+        // has shell widgets. The wallpaper reads the system style itself (Appearance).
+        // The gallery sets the scheme from its knobs.
+        if !crate::is_fake() {
+            let scheme = if dark { adw::ColorScheme::ForceDark } else { adw::ColorScheme::Default };
+            adw::StyleManager::default().set_color_scheme(scheme);
+        }
     }
 }

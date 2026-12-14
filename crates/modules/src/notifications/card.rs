@@ -24,7 +24,7 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
         .xalign(0.0)
         .hexpand(true)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["meta"])
+        .css_classes(["caption", "dim-label"])
         .build();
     let close = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).build();
     nirikara_core::widgets::name(&close, "Dismiss");
@@ -39,7 +39,7 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
         .max_width_chars(40)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .css_classes(["summary"])
+        .css_classes(["heading"])
         .build();
     let body = gtk::Label::builder()
         .xalign(0.0)

@@ -8,6 +8,7 @@ mod fonts;
 mod keyboard;
 mod modules;
 mod sidebar;
+mod system;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -207,6 +208,9 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
     panels.extend(main);
     let keys = shortcuts.page();
     panels.push(Panel::main("keyboard", "Keyboard", "input-keyboard-symbolic", &keys));
+    if nirikara_core::is_fake() || nirikara_core::cmd::has_gnome_settings() {
+        panels.push(Panel::main("system", "System", "org.gnome.Settings-system-symbolic", &system::page()));
+    }
     panels.push(Panel::main("about", "About", "help-about-symbolic", &about));
     panels.extend(rest);
     sidebar::build(panels, in_window)

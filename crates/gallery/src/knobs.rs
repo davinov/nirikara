@@ -7,11 +7,22 @@ use nirikara_core::knobs::{spin, switch};
 use std::rc::Rc;
 
 fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {
-    // Light/dark for this window only: the fake service drives the app's style manager.
-    let style = adw::StyleManager::default();
-    shell.appearance.dark.subscribe(move |dark| {
-        style.set_color_scheme(if *dark { adw::ColorScheme::ForceDark } else { adw::ColorScheme::ForceLight });
-    });
+    // Light/dark for this window only: the fake service and "Always Dark" drive the
+    // app's style manager (the shell's Style leaves it alone in the gallery).
+    let scheme = {
+        let (dark, config) = (shell.appearance.dark.clone(), shell.config.clone());
+        move || {
+            let on = dark.get() || config.get().appearance.always_dark;
+            adw::StyleManager::default().set_color_scheme(if on {
+                adw::ColorScheme::ForceDark
+            } else {
+                adw::ColorScheme::ForceLight
+            });
+        }
+    };
+    let s = scheme.clone();
+    shell.appearance.dark.subscribe(move |_| s());
+    shell.config.subscribe(move |_| scheme());
     let a = shell.appearance.clone();
     let dark = switch("Dark Style", a.dark.get(), move |on| a.set_dark(on));
     // Follow the tile in quick settings too. Setting the same value again does nothing.

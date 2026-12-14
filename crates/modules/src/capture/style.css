@@ -1,25 +1,5 @@
-/* The island item while recording. */
-.island-zone.recording {
-  min-height: 0;
-  padding: 2px 8px;
-  font-feature-settings: "tnum";
-}
-
-.island-zone.recording image {
-  color: #e01b24;
-}
-
 /* The capture page: round buttons, like the power menu. */
 .capture-button {
-  border-radius: 99px;
-  padding: 0;
   min-width: 56px;
   min-height: 56px;
-}
-
-/* Recording: the page's button and the header's camera button turn red. */
-.capture-button.recording,
-button.round.recording {
-  background-color: #e01b24;
-  color: white;
 }

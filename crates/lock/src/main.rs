@@ -42,7 +42,8 @@ fn start(app: &adw::Application, demo: bool) {
     nirikara_core::style::Style::load().set_appearance(a.opacity, a.opacity_open, a.always_dark, a.glass_light, a.ears);
     // The generative background draws at once on the GPU: only an image needs the wait.
     let has_image = config.background.mode == nirikara_config::Mode::Image && !config.background.image.is_empty();
-    let background = Background::new(&Observable::new(config));
+    // A style change while locked is not followed: rare, and the lock is short-lived.
+    let background = Background::new(&Observable::new(config), &nirikara_core::appearance::Appearance::new().dark);
     glib::spawn_future_local(async move {
         // Before locking: once locked, a screenshot would only show the lock.
         let shots = shots::take().await;

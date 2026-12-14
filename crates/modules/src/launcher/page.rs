@@ -3,7 +3,7 @@
 use gtk::prelude::*;
 use gtk::gio;
 use nirikara_core::island::Island;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 
 const MAX_RESULTS: usize = 30;
@@ -11,12 +11,33 @@ const MAX_RESULTS: usize = 30;
 pub struct Launcher {
     pub root: gtk::Box,
     entry: gtk::SearchEntry,
-    apps: RefCell<Vec<gio::AppInfo>>,
+    apps: RefCell<Vec<App>>,
+}
+
+/// An app with its search text lowered once, and its row built on first use.
+struct App {
+    info: gio::AppInfo,
+    name: String,
+    exe: String,
+    desc: String,
+    row: OnceCell<gtk::ListBoxRow>,
+}
+
+impl App {
+    fn new(info: gio::AppInfo) -> Self {
+        Self {
+            name: info.display_name().to_lowercase(),
+            exe: info.executable().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default(),
+            desc: info.description().map(|d| d.to_lowercase()).unwrap_or_default(),
+            info,
+            row: OnceCell::new(),
+        }
+    }
 }
 
 /// Lower is better; `None` hides the app.
-fn score(app: &gio::AppInfo, query: &str) -> Option<u8> {
-    let name = app.display_name().to_lowercase();
+fn score(app: &App, query: &str) -> Option<u8> {
+    let name = &app.name;
     if query.is_empty() || name.starts_with(query) {
         return Some(0);
     }
@@ -26,9 +47,7 @@ fn score(app: &gio::AppInfo, query: &str) -> Option<u8> {
     if name.contains(query) {
         return Some(2);
     }
-    let exe = app.executable().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let desc = app.description().map(|d| d.to_lowercase()).unwrap_or_default();
-    (exe.contains(query) || desc.contains(query)).then_some(3)
+    (app.exe.contains(query) || app.desc.contains(query)).then_some(3)
 }
 
 fn row(app: &gio::AppInfo) -> gtk::ListBoxRow {
@@ -55,7 +74,7 @@ fn row(app: &gio::AppInfo) -> gtk::ListBoxRow {
 
 impl Launcher {
     pub fn new(island: Weak<Island>) -> Rc<Self> {
-        let entry = gtk::SearchEntry::builder().placeholder_text("Search apps").css_classes(["launcher-entry"]).build();
+        let entry = gtk::SearchEntry::builder().placeholder_text("Search apps").search_delay(0).css_classes(["launcher-entry"]).build();
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -80,16 +99,17 @@ impl Launcher {
         entry.connect_search_changed(move |e| {
             let Some(this) = weak.upgrade() else { return };
             let query = e.text().to_lowercase();
-            let mut hits: Vec<(u8, gio::AppInfo)> =
-                this.apps.borrow().iter().filter_map(|a| Some((score(a, query.trim())?, a.clone()))).collect();
-            hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.display_name().cmp(&b.1.display_name())));
+            let apps = this.apps.borrow();
+            // `apps` is sorted by name, so a stable sort on score keeps names in order.
+            let mut hits: Vec<(u8, &App)> = apps.iter().filter_map(|a| Some((score(a, query.trim())?, a))).collect();
+            hits.sort_by_key(|h| h.0);
             hits.truncate(MAX_RESULTS);
             l.remove_all();
             for (_, app) in &hits {
-                l.append(&row(app));
+                l.append(app.row.get_or_init(|| row(&app.info)));
             }
             l.select_row(l.row_at_index(0).as_ref());
-            sh.replace(hits.into_iter().map(|(_, a)| a).collect());
+            sh.replace(hits.into_iter().map(|(_, a)| a.info.clone()).collect());
         });
 
         let launch = {
@@ -118,7 +138,9 @@ impl Launcher {
 
     /// Fresh app list and empty query each time the launcher opens.
     pub fn reset(&self) {
-        self.apps.replace(gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect());
+        let mut apps: Vec<App> = gio::AppInfo::all().into_iter().filter(|a| a.should_show()).map(App::new).collect();
+        apps.sort_by(|a, b| a.name.cmp(&b.name));
+        self.apps.replace(apps);
         self.entry.set_text("");
         self.entry.emit_by_name::<()>("search-changed", &[]);
     }

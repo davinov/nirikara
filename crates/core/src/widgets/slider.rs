@@ -12,7 +12,7 @@ pub struct Slider {
 impl Slider {
     /// `name`: what a screen reader calls the scale ("Volume").
     pub fn new(icon: &str, name: &str) -> Self {
-        let icon = gtk::Button::builder().icon_name(icon).css_classes(["flat", "round"]).build();
+        let icon = gtk::Button::builder().icon_name(icon).css_classes(["flat", "circular"]).build();
         let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
         super::name(&scale, name);
         scale.set_hexpand(true);
@@ -27,7 +27,7 @@ impl Slider {
         let arrow = gtk::Button::builder()
             .icon_name("go-next-symbolic")
             .tooltip_text(tooltip)
-            .css_classes(["flat", "round"])
+            .css_classes(["flat", "circular"])
             .build();
         super::name(&arrow, tooltip);
         arrow.connect_clicked(move |_| f());

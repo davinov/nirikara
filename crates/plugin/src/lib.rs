@@ -180,8 +180,8 @@ pub unsafe fn implement<T: Extension>(module: *mut c_void, point: Point) {
 }
 
 /// A quick-settings tile, built like the shell's own, so it gets the same style:
-/// a `tile` box with a button (icon, title, subtitle). Add the `active` class to
-/// `root` when it is on.
+/// a `tile` box with a button (icon, title, subtitle). When it is on, add
+/// libadwaita's `suggested-action` class to `button`.
 pub struct Tile {
     pub root: gtk::Box,
     pub button: gtk::Button,
@@ -196,7 +196,7 @@ impl Tile {
         let title = gtk::Label::builder().label(title).xalign(0.0).css_classes(["heading"]).build();
         let subtitle = gtk::Label::builder()
             .xalign(0.0)
-            .css_classes(["subtitle"])
+            .css_classes(["caption", "dim-label"])
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .max_width_chars(12)
             .build();

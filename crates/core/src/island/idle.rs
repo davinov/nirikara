@@ -10,7 +10,7 @@ use gtk::prelude::*;
 
 pub fn build(ctx: &Ctx) -> gtk::Widget {
     let reg = ctx.shell.registry();
-    let clock = gtk::Label::builder().css_classes(["clock"]).build();
+    let clock = gtk::Label::builder().css_classes(["clock", "numeric"]).build();
     let time = gtk::Box::builder().spacing(8).build();
     time.append(&clock);
     reg.clock_badges.iter().for_each(|make| time.append(&make(ctx)));
