@@ -9,6 +9,7 @@ pub mod brightness;
 pub mod capture;
 pub mod clipboard;
 pub mod dark_style;
+pub mod drives;
 mod gl;
 pub use gl::gpu_name;
 pub mod glow;
@@ -55,6 +56,7 @@ pub fn all() -> Vec<Module> {
         power::MODULE,
         lock::MODULE,
         polkit::MODULE,
+        drives::MODULE,
         // After the other modules with a status icon: the battery is the last icon.
         battery::MODULE,
         workspaces::MODULE,

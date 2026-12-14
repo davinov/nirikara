@@ -21,6 +21,7 @@ The change is immediate: the shell does not restart.
 | System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. |
 | Battery | The battery icon and level. |
 | Authentication Agent | Asks for your password in the island when an app needs admin rights. |
+| Removable Drives | When you plug in a USB drive or SD card: a notification to open or eject it. An eject button while one is mounted. Needs UDisks2. |
 
 ![The calendar and notifications page of the island.](../../../assets/shots/calendar.png)
 

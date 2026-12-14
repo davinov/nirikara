@@ -25,7 +25,7 @@ dynamic island.
 - niri 26.04 or newer
 - GTK 4.20+, libadwaita 1.9+, gtk4-layer-shell
 - NetworkManager, PipeWire, UPower, BlueZ, power-profiles-daemon
-- Optional: `wl-clipboard` (clipboard history), GStreamer (recording)
+- Optional: `wl-clipboard` (clipboard history), GStreamer (recording), `udisks2` (removable drives)
 
 ## Install
 
