@@ -14,9 +14,11 @@ jobs:
     container: archlinux:base-devel
     steps:
       - run: pacman -Syu --noconfirm git namcap
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      # Not actions/checkout: it cannot fetch from a SHA-256 repository. Full history for pkgver.
+      - run: |
+          git clone "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch origin "$GITHUB_REF"
+          git checkout FETCH_HEAD
       # makepkg refuses root: build as a plain user, from this checkout and commit.
       - run: |
           useradd -m builder
