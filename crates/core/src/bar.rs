@@ -1,6 +1,7 @@
 //! The full-width bar: over windows, the island's glass grows into a glass band
 //! across the top edge, and shrinks back into the island when they go. It shows
-//! while the window niri shows on the screen's workspace is maximized. Attached, the island and the top-right wing lose their own glass inside
+//! while the window niri shows on the screen's workspace is maximized to the edges
+//! (no gaps). Attached, the island and the top-right wing lose their own glass inside
 //! it, so nothing is tinted twice.
 
 use crate::island::Island;
@@ -9,6 +10,7 @@ use crate::niri::NiriState;
 use crate::shell::Shell;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use gtk4_layer_shell::LayerShell;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
@@ -31,8 +33,9 @@ pub(crate) struct Bar {
     shell: Weak<Shell>,
     island: Weak<Island>,
     connector: String,
-    /// The top-right wings: they lose their glass inside the bar too.
-    wings: RefCell<Vec<gtk::Window>>,
+    /// The wings of this screen, with their edge. The top-right ones lose their glass
+    /// inside the bar too; the ones that reserve space shrink the maximized size.
+    wings: RefCell<Vec<(gtk::Window, Edge)>>,
     shown: Cell<bool>,
     me: Weak<Bar>,
 }
@@ -105,8 +108,8 @@ impl Bar {
         self.window.destroy();
     }
 
-    /// The top-right wings, as they are now on this screen.
-    pub fn set_wings(&self, wings: Vec<gtk::Window>) {
+    /// The wings, as they are now on this screen.
+    pub fn set_wings(&self, wings: Vec<(gtk::Window, Edge)>) {
         self.wings.replace(wings);
         self.sync();
     }
@@ -118,7 +121,7 @@ impl Bar {
         let on = config.bar
             && !state.overview
             && island.idle()
-            && maximized(&state, &self.connector)
+            && self.maximized(&state, &island)
             && !shell.hides_for_fullscreen(&self.connector);
         let attached = config.attached;
         self.band.set_height_request(layer::GLASS_HEIGHT + if attached { 0 } else { layer::MARGIN });
@@ -179,7 +182,7 @@ impl Bar {
     /// The island and the wings lose their own glass (`island`, `wings`), or get it back.
     fn set_in_bar(&self, island: &Island, island_in: bool, wings_in: bool) {
         island.set_in_bar(island_in);
-        for w in self.wings.borrow().iter() {
+        for (w, _) in self.wings.borrow().iter().filter(|(_, e)| *e == Edge::Right) {
             if let Some(child) = w.child() {
                 match wings_in {
                     true => child.add_css_class("in-bar"),
@@ -188,36 +191,50 @@ impl Bar {
             }
         }
     }
+
+    /// Whether the window niri shows on this screen's workspace is maximized to the edges.
+    /// niri gives no such flag, but such a window fills the screen exactly, but for what
+    /// the shell reserves: niri's gaps and struts do not apply to it. A column always
+    /// keeps its gaps.
+    fn maximized(&self, state: &NiriState, island: &Island) -> bool {
+        let connector = self.connector.as_str();
+        let Some(ws) = state.workspaces.iter().find(|w| w.is_active && w.output.as_deref() == Some(connector)) else {
+            return false;
+        };
+        let Some(win) = state.windows.iter().find(|w| Some(w.id) == ws.active_window_id) else { return false };
+        let Some((sw, sh)) = layer::screen_size(connector) else { return false };
+        let island = island.surface.as_ref().map(|s| (s.window.clone(), Edge::Top));
+        let wings = self.wings.borrow();
+        let panes = island.iter().chain(wings.iter());
+        let reserved = |edge| panes.clone().filter(|(_, e)| *e == edge).map(|(w, e)| reserve(w, *e)).sum::<i32>();
+        let free = (sw - reserved(Edge::Left) - reserved(Edge::Right), sh - reserved(Edge::Top) - reserved(Edge::Bottom));
+        fills(win.size, (f64::from(free.0), f64::from(free.1)))
+    }
 }
 
-/// Whether the active window of the active workspace on `connector` is maximized.
-/// niri gives no such flag: its tile fills the screen, but for the gaps and the bar.
-fn maximized(state: &NiriState, connector: &str) -> bool {
-    let Some(ws) = state.workspaces.iter().find(|w| w.is_active && w.output.as_deref() == Some(connector)) else {
-        return false;
-    };
-    let Some(win) = state.windows.iter().find(|w| Some(w.id) == ws.active_window_id) else { return false };
-    let Some((sw, sh)) = layer::screen_size(connector) else { return false };
-    fills(win.size, (f64::from(sw), f64::from(sh)))
+/// The space `window` takes from the windows on its `edge`: its exclusive zone and its
+/// margin there, like niri counts them.
+fn reserve(window: &gtk::Window, edge: Edge) -> i32 {
+    let zone = window.exclusive_zone();
+    if window.is_visible() && zone > 0 { zone + window.margin(edge) } else { 0 }
 }
 
-/// A tile of `size` on a screen of `screen`: 95 % of its width (gaps aside) and 90 % of
-/// its height (the island's band aside). A 3/4 column stays under.
-fn fills(size: (f64, f64), screen: (f64, f64)) -> bool {
-    size.0 >= screen.0 * 0.95 && size.1 >= screen.1 * 0.9
+/// A tile of `size` in a free space of `free`: the same size, but for 2 px of rounding
+/// (a fractional scale rounds the screen and the window apart).
+fn fills(size: (f64, f64), free: (f64, f64)) -> bool {
+    (size.0 - free.0).abs() <= 2.0 && (size.1 - free.1).abs() <= 2.0
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn maximized_tiles_fill_the_screen() {
-        let screen = (1920.0, 1080.0);
-        // Maximized to the edges, below the island's band.
-        assert!(super::fills((1920.0, 1046.0), screen));
-        // A maximized column, with 16 px gaps.
-        assert!(super::fills((1888.0, 1014.0), screen));
-        // A 3/4 column, and a full-width window that is not full height.
-        assert!(!super::fills((1432.0, 1014.0), screen));
-        assert!(!super::fills((1920.0, 600.0), screen));
+    fn maximized_tiles_fill_the_free_space() {
+        // 1645x1028 at scale 1.75, minus the island's 34 px band.
+        let free = (1645.0, 994.0);
+        // Maximized to the edges: rounded one pixel over.
+        assert!(super::fills((1646.29, 994.86), free));
+        // A maximized column keeps its 16 px gaps; a fullscreen window covers the band.
+        assert!(!super::fills((1614.29, 974.0), free));
+        assert!(!super::fills((1646.29, 1029.14), free));
     }
 }

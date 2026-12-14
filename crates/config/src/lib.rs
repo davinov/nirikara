@@ -59,7 +59,7 @@ pub struct Appearance {
     /// tray shows the island and wings, and on the bottom edge the dock. Off, they
     /// stay under the window.
     pub fullscreen_reveal: bool,
-    /// While a window is maximized, the island's glass grows into a glass band
+    /// While a window is maximized to the edges, the island's glass grows into a glass band
     /// across the whole top edge.
     pub bar: bool,
 }

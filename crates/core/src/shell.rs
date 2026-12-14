@@ -46,8 +46,7 @@ impl Output {
         let wings = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| matches!(e, layer::Edge::Top | layer::Edge::Right));
         h.set_panes(wings.cloned().collect());
         if let Some(b) = &self.bar {
-            let top_right = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| *e == layer::Edge::Right);
-            b.set_wings(top_right.map(|(w, _)| w.clone()).collect());
+            b.set_wings(self.modules.iter().flat_map(|m| m.wings.iter().cloned()).collect());
         }
     }
 
