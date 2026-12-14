@@ -20,6 +20,7 @@ The change is immediate: the shell does not restart.
 | Clipboard | Keeps what you copy and lets you paste it again. Entries can be pinned. |
 | System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. |
 | Battery | The battery icon and level. |
+| Privacy | An icon while an app uses the microphone, a camera or a screen share. Point at it to see which apps. Your own recordings from Screen Capture are not counted: they show their own red item. |
 | Authentication Agent | Asks for your password in the island when an app needs admin rights. |
 
 ![The calendar and notifications page of the island.](../../../assets/shots/calendar.png)
