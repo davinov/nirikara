@@ -9,10 +9,14 @@ url='https://github.com/davinov/nirikara'
 license=(GPL-3.0-or-later)
 depends=(
   niri gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
-  networkmanager pipewire-pulse libpulse wireplumber upower bluez power-profiles-daemon
+  pipewire-pulse libpulse wireplumber
 )
 makedepends=(cargo git clang)
 optdepends=(
+  'networkmanager: Wi-Fi, wired and VPN'
+  'upower: battery'
+  'bluez: Bluetooth'
+  'power-profiles-daemon: power modes'
   'wl-clipboard: clipboard history'
   'gst-plugin-pipewire: screen and sound recording'
   'gst-plugins-good: screen and sound recording'
