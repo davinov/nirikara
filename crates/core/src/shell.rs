@@ -2,6 +2,7 @@
 //! It starts the modules and keeps the pieces they register.
 
 use crate::appearance::Appearance;
+use crate::fullscreen::Hider;
 use crate::island::{self, Island};
 use crate::module::{Ctx, Module, Registry};
 use crate::niri::Niri;
@@ -19,6 +20,8 @@ struct Output {
     /// `None` for the gallery's island.
     monitor: Option<gdk::Monitor>,
     island: Rc<Island>,
+    /// Slides the panes away for fullscreen windows. `None` for the gallery's island.
+    hider: Option<Rc<Hider>>,
     /// Each module's windows on this screen (wings, the background…).
     modules: Vec<ModuleWindows>,
     /// The island's own subscriptions end with it.
@@ -34,7 +37,17 @@ struct ModuleWindows {
 }
 
 impl Output {
+    /// Tells the hider which wings this screen has now. The dock hides on its own.
+    fn sync_hider(&self) {
+        let Some(h) = &self.hider else { return };
+        let wings = self.modules.iter().flat_map(|m| &m.wings).filter(|(_, e)| *e != layer::Edge::Bottom);
+        h.set_panes(wings.cloned().collect());
+    }
+
     fn destroy(self) {
+        if let Some(h) = &self.hider {
+            h.destroy();
+        }
         if let Some(s) = &self.island.surface {
             s.window.destroy();
             s.catcher.destroy();
@@ -271,6 +284,7 @@ impl Shell {
             }
             let order = |id: &str| self.modules.iter().position(|m| m.id == id);
             o.modules.sort_by_key(|m| order(m.id));
+            o.sync_hider();
         }
     }
 
@@ -371,6 +385,7 @@ impl Shell {
             connector: None,
             monitor: None,
             island: island.clone(),
+            hider: None,
             modules: Vec::new(),
             _scope: Scope::new(),
         };
@@ -402,6 +417,7 @@ impl Shell {
         scope: Rc<Scope>,
     ) -> Output {
         let connector = monitor.connector().map(|c| c.to_string());
+        let hider = connector.clone().map(|c| scope.run(|| Hider::new(self, monitor, c, &island)));
         let ctx = Ctx { shell: self.clone(), island: Rc::downgrade(&island), connector: connector.clone() };
         // Login intro: the wings slide in after the wallpaper's fade.
         let mut delay = 700;
@@ -418,7 +434,9 @@ impl Shell {
             }
             s.window.present();
         }
-        Output { connector, monitor: Some(monitor.clone()), island, modules, _scope: scope }
+        let output = Output { connector, monitor: Some(monitor.clone()), island, hider, modules, _scope: scope };
+        output.sync_hider();
+        output
     }
 
     /// The island on the output niri has focused.
@@ -440,6 +458,13 @@ impl Shell {
 
     pub fn islands(&self) -> Vec<Rc<Island>> {
         self.outputs.borrow().iter().map(|o| o.island.clone()).collect()
+    }
+
+    /// Whether the panes on `connector` hide for a fullscreen window there: the
+    /// Appearance option is on and one is in view.
+    pub fn hides_for_fullscreen(&self, connector: &str) -> bool {
+        self.config.get().appearance.fullscreen_reveal
+            && layer::screen_size(connector).is_some_and(|size| self.niri.state.get().fullscreen(connector, size))
     }
 
     /// Volume or brightness feedback on the focused island.

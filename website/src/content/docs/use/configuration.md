@@ -29,6 +29,7 @@ attached = false             # attach the panes to the screen edges
 ears = true                  # curved corners where attached panes meet the edge
 always_dark = true           # keep the shell dark in the light style, like GNOME
 glass_light = true           # a faint light and rim on the glass
+fullscreen_reveal = true     # over a fullscreen window, the screen edges show the panes
 
 [background]                 # see the Background page
 mode = "image"               # "image" or "generative"

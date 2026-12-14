@@ -224,3 +224,9 @@ window.shell.catcher.modal {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* The top-edge strip that shows the panes over a fullscreen window. Not fully
+   transparent: a fully transparent surface gets no pointer events. */
+.fullscreen-edge {
+  background: rgba(0, 0, 0, 0.01);
+}

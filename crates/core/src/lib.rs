@@ -8,6 +8,7 @@ pub mod auth;
 pub mod cmd;
 pub mod dbus;
 mod focus;
+mod fullscreen;
 pub mod island;
 pub mod knobs;
 pub mod layer;

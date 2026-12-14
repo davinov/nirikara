@@ -6,7 +6,7 @@ mod apps;
 use adw::prelude::*;
 use apps::{Finder, Item};
 use gtk::{gdk, gio, glib};
-use gtk4_layer_shell::{Edge, LayerShell};
+use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use niri_ipc::Action;
 use nirikara_core::knobs::{spin, switch};
 use nirikara_core::layer::{self, Side};
@@ -280,11 +280,20 @@ impl Dock {
             // Empty, the wing slides it away itself, and back in when it fills again.
             self.parked.set(false);
         }
-        let hides = match cfg.hide.as_str() {
-            "never" => false,
-            "autohide" => true,
-            _ => self.covered(&state, &items, cfg.icon_size),
-        };
+        // Over a fullscreen window, the dock hides and shows at the edge, above it.
+        let full = self.connector.as_ref().is_some_and(|c| self.shell.hides_for_fullscreen(c));
+        let layer = if full { Layer::Overlay } else { Layer::Top };
+        for w in self.window().into_iter().chain(self.edge.as_ref().map(|e| e.window.clone())) {
+            if w.layer() != layer {
+                w.set_layer(layer);
+            }
+        }
+        let hides = full
+            || match cfg.hide.as_str() {
+                "never" => false,
+                "autohide" => true,
+                _ => self.covered(&state, &items, cfg.icon_size),
+            };
         self.items.replace(items);
         let focused = self.window().is_some_and(|w| w.is_active());
         let shown = !hides || state.overview || self.revealed.get() || self.inside.get() || self.busy.get() || focused;
@@ -356,7 +365,8 @@ impl Dock {
         let Some(ws) = state.workspaces.iter().find(|w| w.is_active && w.output.as_ref() == Some(connector)) else { return false };
         let Some(window) = state.windows.iter().find(|w| w.is_focused && w.workspace_id == Some(ws.id)) else { return false };
         let Some((x, y)) = window.pos else { return true };
-        let Some((sw, sh)) = screen_size(connector) else { return true };
+        let Some((w, h)) = layer::screen_size(connector) else { return true };
+        let (sw, sh) = (f64::from(w), f64::from(h));
         let (dw, dh) = dock_size(items, icon_size);
         let (x0, top) = ((sw - dw) / 2.0, sh - dh - f64::from(layer::MARGIN));
         // shortcut: places are in the workspace's view, which starts below the island's
@@ -601,15 +611,6 @@ fn launch(item: &Item) {
 /// The dock's size while shown (it may be hidden now): icons plus their paddings (style.css).
 fn dock_size(items: &[Item], icon_size: u32) -> (f64, f64) {
     (items.len() as f64 * (f64::from(icon_size) + 20.0), f64::from(icon_size) + 16.0)
-}
-
-/// The logical size of the screen with this connector.
-fn screen_size(connector: &str) -> Option<(f64, f64)> {
-    let monitors = gdk::Display::default()?.monitors();
-    (0..monitors.n_items())
-        .filter_map(|i| monitors.item(i).and_downcast::<gdk::Monitor>())
-        .find(|m| m.connector().as_deref() == Some(connector))
-        .map(|m| (f64::from(m.geometry().width()), f64::from(m.geometry().height())))
 }
 
 fn prefs(p: &mut Prefs) {

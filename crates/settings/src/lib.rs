@@ -164,6 +164,13 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
         switch_row("Glass Light", c.appearance.glass_light, set(e, |c, on: bool| c.appearance.glass_light = on));
     light.set_subtitle("A faint light and a light rim on the glass");
     appearance.push(light.upcast());
+    let full = switch_row(
+        "Reveal in Fullscreen",
+        c.appearance.fullscreen_reveal,
+        set(e, |c, on: bool| c.appearance.fullscreen_reveal = on),
+    );
+    full.set_subtitle("Over a fullscreen window, point at the top edge above the island or the tray, or at the bottom edge");
+    appearance.push(full.upcast());
     let refs: Vec<&gtk::Widget> = appearance.iter().collect();
     page.add(&group("Appearance", None, &refs));
     if let Some(gs) = &gnome {

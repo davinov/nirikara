@@ -12,7 +12,7 @@ use crate::widgets::fit::Fit;
 use crate::layer;
 use crate::module::Ctx;
 use crate::shell::Shell;
-use crate::{Scope, widgets};
+use crate::{Observable, Scope, widgets};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -71,6 +71,10 @@ pub struct Island {
     dimmed: Cell<bool>,
     /// The keyboard came with Ctrl+Alt+Tab: it stays when a page closes.
     keyboard: Cell<bool>,
+    /// It shows something (a page, a popup, the OSD): it goes above fullscreen windows.
+    pub busy: Rc<Observable<bool>>,
+    /// Shown over a fullscreen window: on the overlay layer.
+    raised: Cell<bool>,
     stack: gtk::Stack,
     page: RefCell<String>,
     /// Bumped on every page change, so an old auto-collapse timer does nothing.
@@ -218,6 +222,8 @@ impl Island {
             shell: Rc::downgrade(shell),
             dimmed: Cell::new(false),
             keyboard: Cell::new(false),
+            busy: Observable::new(false),
+            raised: Cell::new(false),
             stack: stack.clone(),
             page: RefCell::new(IDLE.into()),
             generation: Cell::new(0),
@@ -315,7 +321,7 @@ impl Island {
                 false => w.add_css_class("island-open"),
             }
         }
-        self.sync_surface();
+        self.sync_busy();
         let modal = self.pages.borrow().get(page).is_some_and(|p| p.modal);
         if modal != modal_shown
             && let Some(shell) = self.shell.upgrade()
@@ -345,7 +351,9 @@ impl Island {
         } else {
             let mode = if self.keyboard.get() { KeyboardMode::Exclusive } else { KeyboardMode::None };
             s.window.set_keyboard_mode(mode);
-            s.window.set_layer(Layer::Top);
+            // A fullscreen window covers the top layer: the OSD and popups go above it.
+            let over = self.raised.get() || self.busy.get();
+            s.window.set_layer(if over { Layer::Overlay } else { Layer::Top });
         }
         let modal = self.modal();
         if modal != s.catcher.has_css_class("modal") {
@@ -358,6 +366,18 @@ impl Island {
             }
         }
         set_catcher(&s.catcher, modal || self.interactive(&page));
+    }
+
+    fn sync_busy(&self) {
+        self.busy.update(!self.is(IDLE) || self.osd_reveal.reveals_child());
+        self.sync_surface();
+    }
+
+    /// Puts the island above fullscreen windows, or back.
+    pub fn set_raised(&self, on: bool) {
+        if self.raised.replace(on) != on {
+            self.sync_surface();
+        }
     }
 
     /// Takes or gives back the keyboard while the island is collapsed.
@@ -406,6 +426,7 @@ impl Island {
         self.osd.set(icon, level);
         self.osd_reveal.set_reveal_child(true);
         self.ears.add_css_class("osd-shown");
+        self.sync_busy();
         let flash = self.osd_flash.get() + 1;
         self.osd_flash.set(flash);
         let weak = self.me.clone();
@@ -413,6 +434,7 @@ impl Island {
             if let Some(this) = weak.upgrade().filter(|t| t.osd_flash.get() == flash) {
                 this.osd_reveal.set_reveal_child(false);
                 this.ears.remove_css_class("osd-shown");
+                this.sync_busy();
             }
         });
     }

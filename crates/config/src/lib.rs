@@ -55,6 +55,10 @@ pub struct Appearance {
     pub always_dark: bool,
     /// A faint light and a light rim on the glass panes.
     pub glass_light: bool,
+    /// Over a fullscreen window, the pointer on the top edge above the island or the
+    /// tray shows the island and wings, and on the bottom edge the dock. Off, they
+    /// stay under the window.
+    pub fullscreen_reveal: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -268,7 +272,15 @@ impl Default for Clock {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { opacity: 0.35, opacity_open: 0.6, attached: false, ears: true, always_dark: true, glass_light: true }
+        Self {
+            opacity: 0.35,
+            opacity_open: 0.6,
+            attached: false,
+            ears: true,
+            always_dark: true,
+            glass_light: true,
+            fullscreen_reveal: true,
+        }
     }
 }
 

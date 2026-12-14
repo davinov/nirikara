@@ -95,10 +95,12 @@ pub fn window(
             }
         }));
     });
-    // get_visible, not is_visible: is_visible is false while the window is hidden.
-    window.set_visible(glass.get_visible());
+    // Before the window shows: a slide decided when it shows (the dock hiding) comes
+    // later, so it takes over the intro.
     if let Some(delay) = delay_ms.filter(|_| glass.get_visible()) {
         layer::slide_in(&window, edge, attached, delay);
     }
+    // get_visible, not is_visible: is_visible is false while the window is hidden.
+    window.set_visible(glass.get_visible());
     window
 }

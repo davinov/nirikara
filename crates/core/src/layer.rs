@@ -51,6 +51,15 @@ pub fn window(app: &adw::Application, monitor: &gdk::Monitor, edges: &[Edge], at
     w
 }
 
+/// The logical size of the screen named `connector`.
+pub fn screen_size(connector: &str) -> Option<(i32, i32)> {
+    let monitors = gdk::Display::default()?.monitors();
+    (0..monitors.n_items())
+        .filter_map(|i| monitors.item(i).and_downcast::<gdk::Monitor>())
+        .find(|m| m.connector().as_deref() == Some(connector))
+        .map(|m| (m.geometry().width(), m.geometry().height()))
+}
+
 /// Returns a function that moves `window` to its attached or floating
 /// margins, one step per frame. A new call replaces a move in progress.
 pub fn margin_mover(window: &gtk::Window, edges: &'static [Edge]) -> impl Fn(bool) + 'static {
@@ -88,6 +97,29 @@ pub fn margin_mover(window: &gtk::Window, edges: &'static [Edge]) -> impl Fn(boo
     }
 }
 
+thread_local! {
+    /// Each window's latest slide, by id.
+    static SLIDES: RefCell<Vec<(glib::WeakRef<gtk::Window>, u64)>> = const { RefCell::new(Vec::new()) };
+    static NEXT_SLIDE: Cell<u64> = const { Cell::new(0) };
+}
+
+/// A new slide of `window` takes over: the one running stops at its next frame,
+/// without its `done`. So when two decide (the intro, the dock's hiding), the last wins.
+fn claim(window: &gtk::Window) -> u64 {
+    let id = NEXT_SLIDE.get() + 1;
+    NEXT_SLIDE.set(id);
+    SLIDES.with_borrow_mut(|slides| {
+        slides.retain(|(w, _)| w.upgrade().is_some_and(|w| &w != window));
+        slides.push((window.downgrade(), id));
+    });
+    id
+}
+
+/// Whether the slide `id` is still its window's latest.
+fn latest(id: u64) -> bool {
+    SLIDES.with_borrow(|slides| slides.iter().any(|(_, i)| *i == id))
+}
+
 /// Login intro: `window` starts past the screen's `edge`, then slides in to its
 /// place after `delay_ms`, with a small overshoot. It starts when the window shows.
 pub fn slide_in(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: u32) -> gtk::TickCallbackId {
@@ -99,30 +131,42 @@ pub fn slide_in_for(window: &gtk::Window, edge: Edge, attached: bool, delay_ms: 
     // Off screen until the first frame tells the window's real size.
     window.set_margin(edge, -1000);
     let (to, delay) = (margin(edge, attached), f64::from(delay_ms) * 1000.0);
-    let start = Cell::new(None);
+    let (start, placed, id) = (Cell::new(None), Cell::new(false), claim(window));
     window.add_tick_callback(move |w, clock| {
-        let now = clock.frame_time();
-        let first = *start.get().get_or_insert(now);
-        start.set(Some(first));
+        if !latest(id) {
+            return glib::ControlFlow::Break;
+        }
         let size = match edge {
             Edge::Left | Edge::Right => w.width(),
             _ => w.height(),
         };
         let from = -size;
+        // niri slows the frames of a window fully off screen: the next one could come
+        // after the slide's end. One pixel in, they come at once. The slide starts then.
+        if !placed.replace(true) {
+            w.set_margin(edge, from + 1);
+            return glib::ControlFlow::Continue;
+        }
+        let now = clock.frame_time();
+        let first = *start.get().get_or_insert(now);
+        start.set(Some(first));
         let t = (((now - first) as f64 - delay) / us).clamp(0.0, 1.0);
         // Ease out with a slight overshoot ("back"), so the pane settles in place.
         // Attached, an overshoot would lift it off the edge: no overshoot then.
         let (c1, u) = (if attached { 0.0 } else { 1.2 }, t - 1.0);
         let ease = 1.0 + (c1 + 1.0) * u.powi(3) + c1 * u.powi(2);
-        w.set_margin(edge, from + ((to - from) as f64 * ease).round() as i32);
+        // At least one pixel in, so the frames keep coming (see above).
+        w.set_margin(edge, (from + ((to - from) as f64 * ease).round() as i32).max(from + 1));
         if t < 1.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
     })
 }
 
 /// Runs `step(t)` on each frame for `us`, with `t` from 0 to 1, then `done`.
-/// A hidden window gets no frames: it jumps to the end.
+/// A hidden window gets no frames: it jumps to the end. `slide`: the id from
+/// [`claim`]; a newer slide stops it.
 fn animate(
     window: &gtk::Window,
+    slide: Option<u64>,
     us: f64,
     step: impl Fn(&gtk::Window, f64) + 'static,
     done: impl FnOnce(&gtk::Window) + 'static,
@@ -134,6 +178,9 @@ fn animate(
     }
     let (start, done) = (Cell::new(None), RefCell::new(Some(done)));
     Some(window.add_tick_callback(move |w, clock| {
+        if slide.is_some_and(|id| !latest(id)) {
+            return glib::ControlFlow::Break;
+        }
         let now = clock.frame_time();
         let first = *start.get().get_or_insert(now);
         start.set(Some(first));
@@ -165,13 +212,13 @@ pub fn slide_out(
         let to = -size;
         w.set_margin(edge, from + ((to - from) as f64 * t.powi(3)).round() as i32);
     };
-    animate(window, OUT_US, step, done)
+    animate(window, Some(claim(window)), OUT_US, step, done)
 }
 
 /// Fades a full-screen window in (`true`) or out, then `done`.
 pub fn fade(window: &gtk::Window, show: bool, done: impl FnOnce(&gtk::Window) + 'static) {
     let step = move |w: &gtk::Window, t: f64| w.set_opacity(if show { t } else { 1.0 - t });
-    animate(window, OUT_US, step, done);
+    animate(window, None, OUT_US, step, done);
 }
 
 /// Where an attached glass pane touches the screen.
