@@ -161,21 +161,9 @@ window.shell {
 .tile {
   border-radius: 99px;
 }
+/* The colors and states are libadwaita's: a plain button, or .suggested-action when on. */
 .tile > button {
   min-height: 44px;
-  background: alpha(currentColor, 0.1);
-  transition: background-color 150ms ease-out;
-}
-/* Our background hides libadwaita's hover and press: set them again. */
-.tile > button:hover {
-  background: alpha(currentColor, 0.15);
-}
-.tile > button:active {
-  background: alpha(currentColor, 0.2);
-}
-.tile > button:focus-visible {
-  outline: 2px solid alpha(var(--accent-color), 0.5);
-  outline-offset: -2px;
 }
 .tile > button:first-child {
   border-radius: 99px 0 0 99px;
@@ -187,20 +175,6 @@ window.shell {
 .tile > button:last-child:not(:only-child) {
   border-radius: 0 99px 99px 0;
   padding: 0 10px;
-}
-.tile.active > button {
-  background: var(--accent-bg-color);
-  color: var(--accent-fg-color);
-}
-.tile.active > button:hover {
-  background: color-mix(in srgb, var(--accent-bg-color), currentColor 10%);
-}
-.tile.active > button:active {
-  background: color-mix(in srgb, var(--accent-bg-color), currentColor 20%);
-}
-/* An accent ring is lost on the accent background. */
-.tile.active > button:focus-visible {
-  outline-color: alpha(currentColor, 0.6);
 }
 .tile .subtitle {
   font-size: smaller;

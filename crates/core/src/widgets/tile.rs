@@ -42,10 +42,13 @@ impl Tile {
     }
 
     pub fn set(&self, active: bool, subtitle: &str) {
-        if active {
-            self.root.add_css_class("active");
-        } else {
-            self.root.remove_css_class("active");
+        // libadwaita's accent button, with its hover, press and focus states.
+        for b in std::iter::once(&self.button).chain(&self.arrow) {
+            if active {
+                b.add_css_class("suggested-action");
+            } else {
+                b.remove_css_class("suggested-action");
+            }
         }
         self.subtitle.set_label(subtitle);
         self.subtitle.set_visible(!subtitle.is_empty());
@@ -56,7 +59,7 @@ impl Tile {
     }
 
     pub fn is_active(&self) -> bool {
-        self.root.has_css_class("active")
+        self.button.has_css_class("suggested-action")
     }
 
     /// `f` gets the state the user asks for (the opposite of the current one).
