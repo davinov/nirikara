@@ -30,7 +30,7 @@ ears = true                  # curved corners where attached panes meet the edge
 always_dark = true           # keep the shell dark in the light style, like GNOME
 glass_light = true           # a faint light and rim on the glass
 
-[background]
+[background]                 # see the Background page
 mode = "image"               # "image" or "generative"
 image = ""
 fit = "zoom"                 # "zoom", "fit", "stretch" or "center"
@@ -38,13 +38,14 @@ color = "#241f31"            # behind the image, and around it with "fit"
 overview_blur = true
 
 [background.generative]
-pattern = "fold"             # "fold" or "glass"
+pattern = "fold"             # "fold", "glass" or "custom"
 colors = ["#f8c825", "#f77f0c", "#e3242b", "#c051c8", "#3d82e0"]
 colors_dark = ["#c64fcf", "#d51a25", "#2a3fb5", "#6a2ca0", "#2f6ee0"]
 speed = 1.0
 swirl = 1.0                  # fold only
 hexagons = 5                 # glass only
 size = 1.0                   # glass only
+shader = ""                  # custom only: a GLSL fragment shader file
 
 [notifications]
 timeout_secs = 5
@@ -75,3 +76,6 @@ island_button = false        # an app grid button in the island
 
 [plugins.updates]            # each plugin's options, under its name
 ```
+
+The [Background](../background/) page explains the `[background]` keys, and how
+to write a custom shader.

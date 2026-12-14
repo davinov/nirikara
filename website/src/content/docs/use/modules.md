@@ -46,6 +46,6 @@ The change is immediate: the shell does not restart.
 | Workspaces | The workspaces of each screen, in a wing on the left edge. Scroll on it to switch. |
 | System Tray | The apps' tray icons, in a wing on the right. |
 | Dock | Pinned and running apps at the bottom of the screen. Right-click an app to pin it. |
-| Background | The wallpaper: an image, a color, or an animated background drawn on the GPU. |
+| [Background](../background/) | The wallpaper: an image, a color, or an animated background drawn on the GPU. |
 | Sound Glow | A soft light at the bottom of the screen that moves with the sound. |
 | Screen Lock | The lock screen, and locking when the computer is idle. |
