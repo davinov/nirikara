@@ -22,5 +22,8 @@ window.shell,
   --active-toggle-fg-color: white;
   --standalone-color-oklab: max(l, 0.85) a b;
   --accent-color: oklab(from var(--accent-bg-color) var(--standalone-color-oklab));
+  --warning-color: oklab(from var(--warning-bg-color) var(--standalone-color-oklab));
+  --error-color: oklab(from var(--error-bg-color) var(--standalone-color-oklab));
+  --success-color: oklab(from var(--success-bg-color) var(--standalone-color-oklab));
   color: var(--window-fg-color);
 }

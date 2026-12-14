@@ -42,7 +42,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.status_zone(Some(PAGE), move |_| {
         let row = gtk::Box::builder().spacing(8).build();
         let icons = KINDS.map(|(_, name)| {
-            let i = gtk::Image::from_icon_name(name);
+            let i = gtk::Image::builder().icon_name(name).css_classes(["warning"]).build();
             row.append(&i);
             i
         });
