@@ -1,11 +1,12 @@
 name: Arch package
 
 on:
+  # Only what the package build reads.
   push:
     branches: [main]
-    paths-ignore: [website/**]
+    paths: &paths [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, .github/workflows/arch.yml]
   pull_request:
-    paths-ignore: [website/**]
+    paths: *paths
   workflow_dispatch:
 
 jobs:
@@ -15,7 +16,9 @@ jobs:
     steps:
       - run: pacman -Syu --noconfirm git namcap
       # Not actions/checkout: it cannot fetch from a SHA-256 repository. Full history for pkgver.
+      # The container runs as root, but the runner user owns the workspace.
       - run: |
+          git config --global --add safe.directory '*'
           git clone "https://github.com/$GITHUB_REPOSITORY" .
           git fetch origin "$GITHUB_REF"
           git checkout FETCH_HEAD
@@ -23,7 +26,6 @@ jobs:
       - run: |
           useradd -m builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          git config --global --add safe.directory '*'
           cp -r contrib/arch /tmp/arch
           sed -i "s|git+\$url.git|git+file://$GITHUB_WORKSPACE#commit=$GITHUB_SHA|" /tmp/arch/PKGBUILD
           chown -R builder /tmp/arch
