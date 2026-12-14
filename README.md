@@ -29,6 +29,16 @@ dynamic island.
 
 ## Install
 
+On Arch Linux, from the AUR:
+
+```sh
+paru -S nirikara-git
+```
+
+The package prints the last steps when it installs.
+
+Elsewhere, from a clone:
+
 ```sh
 scripts/install.sh
 ```

@@ -1,0 +1,72 @@
+# Maintainer: nirikara contributors <https://github.com/davinov/nirikara>
+# The AUR's nirikara-git. Build it locally from a clone with: makepkg -si
+pkgname=nirikara-git
+pkgver=r50.2592c51
+pkgrel=1
+pkgdesc='A discreet desktop shell for niri, with GTK4 and libadwaita, built around a dynamic island'
+arch=(x86_64 aarch64)
+url='https://github.com/davinov/nirikara'
+license=(GPL-3.0-or-later)
+depends=(
+  niri gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
+  networkmanager pipewire-pulse libpulse wireplumber upower bluez power-profiles-daemon
+)
+makedepends=(cargo git clang)
+optdepends=(
+  'wl-clipboard: clipboard history'
+  'gst-plugin-pipewire: screen and sound recording'
+  'gst-plugins-good: screen and sound recording'
+  'gst-plugins-bad: screen and sound recording'
+  'xdg-desktop-portal-gnome: recording one window or one screen'
+  'fprintd: fingerprint unlock'
+  'pacman-contrib: the System Updates plugin'
+  'kdeconnect: the KDE Connect plugin'
+)
+provides=(nirikara)
+conflicts=(nirikara)
+install=nirikara.install
+backup=(etc/pam.d/nirikara-lock)
+source=("git+$url.git")
+sha256sums=(SKIP)
+
+pkgver() {
+  cd nirikara
+  printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd nirikara
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd nirikara
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+package() {
+  cd nirikara
+  local f module
+  for f in nirikara nirikara-settings nirikara-lock; do
+    install -Dm755 "target/release/$f" "$pkgdir/usr/bin/$f"
+  done
+  # Each plugin in its own folder, as libpeas wants: the .plugin file and its library.
+  for f in plugins/*/*.plugin; do
+    module=$(sed -n 's/^Module=//p' "$f")
+    install -Dm644 "$f" -t "$pkgdir/usr/lib/nirikara/plugins/$module"
+    install -Dm755 "target/release/lib$module.so" -t "$pkgdir/usr/lib/nirikara/plugins/$module"
+  done
+  sed 's|%h/.local/bin/|/usr/bin/|' contrib/nirikara.service |
+    install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/nirikara.service"
+  install -Dm644 contrib/dev.nirikara.Settings.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 contrib/icons/hicolor/scalable/apps/dev.nirikara.Shell.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  install -Dm644 contrib/icons/hicolor/symbolic/apps/dev.nirikara.Shell-symbolic.svg -t "$pkgdir/usr/share/icons/hicolor/symbolic/apps"
+  # The password service only includes "login": safe for everyone. The fingerprint
+  # one needs fprintd and a reader, so it stays opt-in (see the install docs).
+  install -Dm644 contrib/pam.d/nirikara-lock -t "$pkgdir/etc/pam.d"
+  install -Dm644 contrib/pam.d/nirikara-lock-fingerprint -t "$pkgdir/usr/share/nirikara/pam.d"
+  install -Dm644 contrib/niri.kdl "$pkgdir/usr/share/nirikara/niri.kdl"
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/nirikara"
+}

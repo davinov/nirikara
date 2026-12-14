@@ -1,0 +1,31 @@
+name: Arch package
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: [website/**]
+  pull_request:
+    paths-ignore: [website/**]
+  workflow_dispatch:
+
+jobs:
+  makepkg:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm git namcap
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # makepkg refuses root: build as a plain user, from this checkout and commit.
+      - run: |
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          git config --global --add safe.directory '*'
+          cp -r contrib/arch /tmp/arch
+          sed -i "s|git+\$url.git|git+file://$GITHUB_WORKSPACE#commit=$GITHUB_SHA|" /tmp/arch/PKGBUILD
+          chown -R builder /tmp/arch
+      - working-directory: /tmp/arch
+        run: |
+          su builder -c 'git config --global --add safe.directory "*" && makepkg -s --noconfirm'
+          namcap PKGBUILD *.pkg.tar.zst

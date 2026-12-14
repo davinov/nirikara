@@ -5,8 +5,9 @@ sidebar:
   order: 1
 ---
 
-nirikara installs for your user, in `~/.local`. It never needs sudo to install,
-and you can remove it in one minute.
+On Arch Linux, install the `nirikara-git` package. Elsewhere, the install script
+builds nirikara for your user, in `~/.local`: it never needs sudo, and you can
+remove it in one minute.
 
 ## Requirements
 
@@ -38,7 +39,37 @@ sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager \
   pipewire-pulse wireplumber upower bluez power-profiles-daemon wl-clipboard
 ```
 
+## Arch Linux
+
+Install [`nirikara-git`](https://aur.archlinux.org/packages/nirikara-git) from
+the AUR, with your AUR helper:
+
+```sh
+paru -S nirikara-git
+```
+
+Or build it from a clone, without a helper:
+
+```sh
+cd contrib/arch
+makepkg -si
+```
+
+It installs the shell, the settings app, the lock screen, both plugins, the
+systemd unit and the PAM service of the lock screen. Then add these lines at
+the end of your niri config (`~/.config/niri/config.kdl`):
+
+```kdl
+include "/usr/share/nirikara/niri.kdl"
+include optional=true "nirikara-binds.kdl"
+```
+
+and follow steps 3 and 4 below. The package updates with your system: no script
+to run again. For fingerprint unlock, see [below](#lock-screen-and-fingerprint).
+
 ## Quick start
+
+To build from source on any distribution.
 
 **1. Clone the repository, and run the install script from it.**
 
@@ -99,7 +130,23 @@ sudo install -m644 contrib/pam.d/nirikara-lock /etc/pam.d/
 sudo install -m644 contrib/pam.d/nirikara-lock-fingerprint /etc/pam.d/
 ```
 
+The Arch package installs the first one. For the fingerprint, install `fprintd`
+and run:
+
+```sh
+sudo install -m644 /usr/share/nirikara/pam.d/nirikara-lock-fingerprint /etc/pam.d/
+```
+
 ## Uninstall
+
+With the Arch package:
+
+```sh
+systemctl --user disable --now nirikara
+sudo pacman -R nirikara-git
+```
+
+With the install script:
 
 ```sh
 systemctl --user disable --now nirikara
@@ -113,6 +160,6 @@ rm ~/.config/niri/nirikara.kdl ~/.config/niri/nirikara-binds.kdl
 systemctl --user daemon-reload
 ```
 
-Then remove the two `include` lines from your niri config. Your settings stay in
+In both cases, remove the two `include` lines from your niri config. Your settings stay in
 `~/.config/nirikara/`: delete that folder too to remove them. If you copied the
 PAM files, remove `/etc/pam.d/nirikara-lock*` with sudo.

@@ -1,0 +1,11 @@
+post_install() {
+  cat <<'MSG'
+==> nirikara: add to the end of ~/.config/niri/config.kdl:
+      include "/usr/share/nirikara/niri.kdl"
+      include optional=true "nirikara-binds.kdl"
+    stop your other bar, notification daemon and polkit agent, then:
+      systemctl --user enable --now nirikara
+    Fingerprint unlock (with fprintd):
+      sudo install -m644 /usr/share/nirikara/pam.d/nirikara-lock-fingerprint /etc/pam.d/
+MSG
+}
