@@ -12,6 +12,8 @@ use std::rc::Rc;
 
 const PATH: &str = "/org/freedesktop/Notifications";
 const IFACE: &str = "org.freedesktop.Notifications";
+/// The list keeps the newest ones: images make old notifications heavy.
+const MAX_KEPT: usize = 100;
 const XML: &str = r#"<node><interface name="org.freedesktop.Notifications">
   <method name="GetCapabilities"><arg direction="out" type="as"/></method>
   <method name="Notify">
@@ -243,6 +245,9 @@ impl Notifications {
             let mut list = self.list.get();
             list.retain(|old| old.id != n.id);
             list.insert(0, n.clone());
+            for old in list.drain(MAX_KEPT.min(list.len())..) {
+                self.own.borrow_mut().remove(&old.id);
+            }
             self.list.set(list);
         }
         self.popup.set(Some(n));
