@@ -123,13 +123,15 @@ async fn sync(weak: &Weak<Events>, sources: &gio::DBusProxy) {
 
 /// The calendars that are on, from the source manager's objects.
 fn calendar_uids(objects: &Variant) -> Vec<String> {
-    let dict = |v: Variant| VariantDict::new(Some(&v));
-    let source =
-        |entry: Variant| dict(entry.child_value(1)).lookup_value("org.gnome.evolution.dataserver.Source", None);
+    // Each entry: (path, {interface: {property: value}}). Only the inner level is an a{sv}.
+    let source = |entry: Variant| {
+        let ifaces = entry.child_value(1);
+        ifaces.iter().find(|i| i.child_value(0).str() == Some("org.gnome.evolution.dataserver.Source")).map(|i| i.child_value(1))
+    };
     objects
         .iter()
         .filter_map(source)
-        .map(dict)
+        .map(|v| VariantDict::new(Some(&v)))
         .filter_map(|s| {
             let uid = s.lookup_value("UID", None)?.get::<String>()?;
             let data = s.lookup_value("Data", None)?.get::<String>()?;
@@ -156,4 +158,24 @@ async fn open(uid: &str) -> Result<gio::DBusProxy, gtk::glib::Error> {
     let cal = dbus::proxy(gio::BusType::Session, &name, &path, IFACE).await?;
     cal.call_future("Open", None, gio::DBusCallFlags::NONE, -1).await?;
     Ok(cal)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_the_calendars_that_are_on() {
+        // GVariant text: one object per calendar, with a second interface around the Source one.
+        let source = |uid: &str, data: &str| {
+            let props = format!("{{'UID': <'{uid}'>, 'Data': <'{data}'>}}");
+            format!("objectpath '/{uid}': {{'org.gnome.evolution.dataserver.Source': {props}, 'org.freedesktop.DBus.Peer': @a{{sv}} {{}}}}")
+        };
+        let text = format!(
+            "{{{}, {}, {}}}",
+            source("on", "[Data Source]\\nEnabled=true\\n[Calendar]\\nSelected=true\\n"),
+            source("off", "[Data Source]\\nEnabled=false\\n[Calendar]\\n"),
+            source("book", "[Data Source]\\nEnabled=true\\n[Address Book]\\n"),
+        );
+        let objects = gtk::glib::Variant::parse(None, &text).unwrap();
+        assert_eq!(super::calendar_uids(&objects), ["on"]);
+    }
 }
