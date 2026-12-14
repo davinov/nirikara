@@ -7,12 +7,15 @@ use gtk::glib::{DateTime, KeyFile, Variant, VariantDict};
 use gtk::prelude::*;
 use nirikara_core::{Observable, dbus};
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 const IFACE: &str = "org.gnome.evolution.dataserver.Calendar";
 
+const SOURCES: &str = "org.gnome.evolution.dataserver.Sources5";
+
 pub struct Events {
-    calendars: RefCell<Vec<gio::DBusProxy>>,
+    /// By source uid. `None` while it opens.
+    calendars: RefCell<Vec<(String, Option<gio::DBusProxy>)>>,
     /// Goes up when a calendar changes: the pages fetch again.
     pub changed: Rc<Observable<u32>>,
     /// Gallery only: shown in place of the real calendars.
@@ -28,7 +31,7 @@ impl Events {
             // No EDS: no calendars, and nothing to log.
             let Ok(sources) = dbus::proxy(
                 gio::BusType::Session,
-                "org.gnome.evolution.dataserver.Sources5",
+                SOURCES,
                 "/org/gnome/evolution/dataserver/SourceManager",
                 "org.freedesktop.DBus.ObjectManager",
             )
@@ -36,28 +39,22 @@ impl Events {
             else {
                 return;
             };
-            let Ok(objects) = sources.call_future("GetManagedObjects", None, gio::DBusCallFlags::NONE, -1).await else {
-                return;
-            };
-            // shortcut: sources are read once; a calendar added later shows after a restart.
-            for uid in calendar_uids(&objects.child_value(0)) {
-                let weak = weak.clone();
-                nirikara_core::spawn(async move {
-                    match open(&uid).await {
-                        Ok(cal) => {
-                            let Some(this) = weak.upgrade() else { return };
-                            // The Revision property changes with the calendar's content.
-                            let changed = this.changed.clone();
-                            dbus::on_props_changed(&cal, move |_| changed.update(changed.get() + 1));
-                            this.calendars.borrow_mut().push(cal);
-                            this.changed.update(this.changed.get() + 1);
-                        }
-                        Err(e) => eprintln!("events: calendar {uid}: {e}"),
-                    }
+            sync(&weak, &sources).await;
+            // A calendar added, removed, turned on or off: read the list again.
+            let (w, s) = (weak.clone(), sources.clone());
+            let flags = gio::DBusSignalFlags::NONE;
+            let sub =
+                sources.connection().subscribe_to_signal(Some(SOURCES), None, None, None, None, flags, move |_| {
+                    let (w, s) = (w.clone(), s.clone());
+                    nirikara_core::spawn(async move { sync(&w, &s).await });
                 });
-            }
+            nirikara_core::on_drop(move || drop(sub));
         });
         this
+    }
+
+    fn bump(&self) {
+        self.changed.update(self.changed.get() + 1);
     }
 
     /// Every event that overlaps `[from, to)`, sorted by start.
@@ -65,7 +62,7 @@ impl Events {
         let mut out: Vec<Event> = self.fake.borrow().clone();
         let utc = |d: &DateTime| d.to_utc().unwrap().format("%Y%m%dT%H%M%SZ").unwrap();
         let query = format!(r#"(occur-in-time-range? (make-time "{}") (make-time "{}"))"#, utc(from), utc(to));
-        let calendars = self.calendars.borrow().clone();
+        let calendars: Vec<_> = self.calendars.borrow().iter().filter_map(|c| c.1.clone()).collect();
         for cal in calendars {
             let reply = cal.call_future("GetObjectList", Some(&(&query,).to_variant()), gio::DBusCallFlags::NONE, -1);
             match reply.await.map(|r| r.get::<(Vec<String>,)>()) {
@@ -77,6 +74,50 @@ impl Events {
         out.retain(|e| e.start < *to && (e.end > *from || e.start >= *from));
         out.sort_by(|a, b| (!a.all_day, &a.start).cmp(&(!b.all_day, &b.start)));
         out
+    }
+}
+
+/// Opens the calendars that are new, and drops those removed or turned off.
+async fn sync(weak: &Weak<Events>, sources: &gio::DBusProxy) {
+    let Ok(objects) = sources.call_future("GetManagedObjects", None, gio::DBusCallFlags::NONE, -1).await else {
+        return;
+    };
+    let Some(this) = weak.upgrade() else { return };
+    let uids = calendar_uids(&objects.child_value(0));
+    let mut cals = this.calendars.borrow_mut();
+    let before = cals.len();
+    cals.retain(|(uid, _)| uids.contains(uid));
+    if cals.len() != before {
+        drop(cals);
+        this.bump();
+        cals = this.calendars.borrow_mut();
+    }
+    let new: Vec<String> = uids.into_iter().filter(|u| !cals.iter().any(|c| c.0 == *u)).collect();
+    for uid in new {
+        cals.push((uid.clone(), None));
+        let weak = weak.clone();
+        nirikara_core::spawn(async move {
+            let opened = open(&uid).await;
+            let Some(this) = weak.upgrade() else { return };
+            let mut cals = this.calendars.borrow_mut();
+            // Removed while it opened.
+            let Some(i) = cals.iter().position(|c| c.0 == uid) else { return };
+            match opened {
+                Ok(cal) => {
+                    // The Revision property changes with the calendar's content.
+                    let changed = this.changed.clone();
+                    dbus::on_props_changed(&cal, move |_| changed.update(changed.get() + 1));
+                    cals[i].1 = Some(cal);
+                    drop(cals);
+                    this.bump();
+                }
+                Err(e) => {
+                    // The next sync tries again.
+                    cals.remove(i);
+                    eprintln!("events: calendar {uid}: {e}");
+                }
+            }
+        });
     }
 }
 
