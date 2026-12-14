@@ -2,11 +2,15 @@
 //! supports wlr-data-control), keeps the last entries in memory, and copies
 //! one back with `wl-copy`. Nothing is written to disk.
 
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, gdk_pixbuf, gio, glib, prelude::*};
 use nirikara_core::{Observable, cmd};
 use std::rc::Rc;
 
 const MAX_ENTRIES: usize = 50;
+/// Images cost much more than text: only the last ones are kept.
+const MAX_IMAGES: usize = 10;
+/// Height of the list thumbnail: 72 px, twice for HiDPI.
+const THUMB_HEIGHT: i32 = 144;
 /// Bigger copies are not kept.
 const MAX_BYTES: usize = 5 * 1024 * 1024;
 /// Password managers (KeePassXC, Bitwarden…) mark secrets with this type.
@@ -15,6 +19,7 @@ const SECRET_HINT: &str = "x-kde-passwordManagerHint";
 #[derive(Clone, Debug)]
 pub enum Entry {
     Text(String),
+    /// `bytes` is the copy as is; `texture` is only a small thumbnail of it.
     Image { mime: String, bytes: glib::Bytes, texture: gdk::Texture },
 }
 
@@ -83,7 +88,7 @@ impl History {
             }
         } else if let Some(mime) = types.iter().find(|t| t.starts_with("image/")) {
             match read_bytes(&["wl-paste", "--type", mime]).await {
-                Some(bytes) if bytes.len() <= MAX_BYTES => match gdk::Texture::from_bytes(&bytes) {
+                Some(bytes) if bytes.len() <= MAX_BYTES => match thumbnail(&bytes) {
                     Ok(texture) => Entry::Image { mime: mime.to_string(), bytes, texture },
                     Err(_) => return,
                 },
@@ -105,6 +110,12 @@ impl History {
         list.retain(|e| *e != entry);
         list.insert(0, entry);
         list.truncate(MAX_ENTRIES);
+        let mut images = 0;
+        list.retain(|e| {
+            let Entry::Image { .. } = e else { return true };
+            images += 1;
+            images <= MAX_IMAGES
+        });
         self.entries.set(list);
     }
 
@@ -161,6 +172,14 @@ impl History {
     }
 }
 
+/// A small texture for the list. A full decoded screenshot weighs tens of MB.
+fn thumbnail(bytes: &glib::Bytes) -> Result<gdk::Texture, glib::Error> {
+    let stream = gio::MemoryInputStream::from_bytes(bytes);
+    let pb = gdk_pixbuf::Pixbuf::from_stream_at_scale(&stream, -1, THUMB_HEIGHT, true, gio::Cancellable::NONE)?;
+    let format = if pb.has_alpha() { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
+    Ok(gdk::MemoryTexture::new(pb.width(), pb.height(), format, &pb.read_pixel_bytes(), pb.rowstride() as usize).upcast())
+}
+
 /// Stdout as bytes, for images.
 async fn read_bytes(args: &[&str]) -> Option<glib::Bytes> {
     let argv: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
@@ -198,5 +217,20 @@ mod tests {
         h.push(b.clone());
         h.remove(&a);
         assert_eq!(h.entries.get(), vec![b]);
+    }
+
+    #[test]
+    fn keeps_only_the_last_images() {
+        use gtk::{gdk, glib, prelude::*};
+        let h = history();
+        for i in 0..super::MAX_IMAGES + 3 {
+            let bytes = glib::Bytes::from_owned(vec![i as u8; 3]);
+            let texture = gdk::MemoryTexture::new(1, 1, gdk::MemoryFormat::R8g8b8, &bytes, 3).upcast();
+            h.push(Entry::Image { mime: "image/png".into(), bytes, texture });
+            h.push(Entry::Text(i.to_string()));
+        }
+        let images = h.entries.get().iter().filter(|e| matches!(e, Entry::Image { .. })).count();
+        assert_eq!(images, super::MAX_IMAGES);
+        assert_eq!(h.entries.get().len(), 2 * super::MAX_IMAGES + 3);
     }
 }
