@@ -26,6 +26,7 @@ optdepends=(
 )
 provides=(nirikara)
 conflicts=(nirikara)
+options=(!debug)
 install=nirikara.install
 backup=(etc/pam.d/nirikara-lock)
 source=("git+$url.git")

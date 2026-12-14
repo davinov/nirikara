@@ -41,8 +41,23 @@ sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager \
 
 ## Arch Linux
 
-nirikara is not on the AUR yet. Build its package from a clone of the
-repository (it builds the latest main branch):
+nirikara is not on the AUR yet, but paru can install its package straight
+from GitHub. Add this to `/etc/paru.conf`:
+
+```ini
+[nirikara]
+Url = https://github.com/davinov/nirikara
+Path = contrib/arch
+```
+
+Then install it (it builds the latest main branch):
+
+```sh
+paru -Sy --pkgbuilds
+paru -S nirikara-git
+```
+
+Without paru, build the package from a clone of the repository:
 
 ```sh
 cd contrib/arch
@@ -58,7 +73,7 @@ include "/usr/share/nirikara/niri.kdl"
 include optional=true "nirikara-binds.kdl"
 ```
 
-and follow steps 3 and 4 below. To update, run `makepkg -si` again. For fingerprint unlock, see [below](#lock-screen-and-fingerprint).
+and follow steps 3 and 4 below. To update, run `paru -Syu --devel`, or `makepkg -si` again. For fingerprint unlock, see [below](#lock-screen-and-fingerprint).
 
 ## Quick start
 

@@ -2,7 +2,17 @@
 
 `PKGBUILD` builds `nirikara-git` from the repository's main branch.
 
-Build and install it from a clone:
+paru can install it straight from GitHub. Add this to `/etc/paru.conf`:
+
+```ini
+[nirikara]
+Url = https://github.com/davinov/nirikara
+Path = contrib/arch
+```
+
+Then `paru -Sy --pkgbuilds`, and `paru -S nirikara-git`. Update with `paru -Syu --devel`.
+
+Or build and install it from a clone:
 
 ```sh
 cd contrib/arch

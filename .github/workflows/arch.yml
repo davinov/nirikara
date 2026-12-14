@@ -33,3 +33,9 @@ jobs:
         run: |
           su builder -c 'git config --global --add safe.directory "*" && makepkg -s --noconfirm'
           namcap PKGBUILD *.pkg.tar.zst
+      # Install it with: gh run download <run id> && sudo pacman -U nirikara-arch-package/*.pkg.tar.zst
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nirikara-arch-package
+          path: /tmp/arch/*.pkg.tar.zst
+          if-no-files-found: error
