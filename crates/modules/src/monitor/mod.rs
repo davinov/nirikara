@@ -23,8 +23,8 @@ pub const MODULE: Module = Module { id: "monitor", title: "System Monitor", icon
 const PAGE: &str = "monitor";
 
 /// Each kind of alert (the start of its key) and its status icon. Adwaita has
-/// no memory or heat icon: install.sh installs ours from contrib/icons.
-const KINDS: [(&str, &str); 4] = [("memory", "nirikara-memory-symbolic"), ("temperature", "nirikara-hot-symbolic"), ("disk", "drive-harddisk-symbolic"), ("app", "system-run-symbolic")];
+/// no memory, heat or busy icon: install.sh installs ours from contrib/icons.
+const KINDS: [(&str, &str); 4] = [("memory", "nirikara-memory-symbolic"), ("temperature", "nirikara-hot-symbolic"), ("disk", "drive-harddisk-symbolic"), ("app", "nirikara-busy-symbolic")];
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("monitor/style.css"));

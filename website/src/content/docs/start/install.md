@@ -110,6 +110,7 @@ rm ~/.local/share/icons/hicolor/scalable/apps/dev.nirikara.Shell.svg
 rm ~/.local/share/icons/hicolor/symbolic/apps/dev.nirikara.Shell-symbolic.svg
 rm ~/.local/share/icons/hicolor/scalable/status/nirikara-memory-symbolic.svg
 rm ~/.local/share/icons/hicolor/scalable/status/nirikara-hot-symbolic.svg
+rm ~/.local/share/icons/hicolor/scalable/status/nirikara-busy-symbolic.svg
 rm -r ~/.local/share/nirikara
 rm ~/.config/niri/nirikara.kdl ~/.config/niri/nirikara-binds.kdl
 systemctl --user daemon-reload
