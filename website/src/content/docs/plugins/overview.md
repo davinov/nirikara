@@ -16,7 +16,7 @@ rebuilding the shell. Plugins are loaded with [libpeas](https://gitlab.gnome.org
 | System Updates | An island badge with the number of pending updates. A click runs an update command, by default `sudo pacman -Syu` in GNOME Console. | `checkupdates` (pacman-contrib) |
 | KDE Connect | Your phone in quick settings, and a page to ring it, send it the clipboard or browse its files. Its battery shows in the island when it is low. | `kdeconnectd`, with a paired phone |
 
-`scripts/install.sh` installs both.
+`scripts/install.sh` and the Arch package install both.
 
 ## Install a plugin
 
