@@ -1,0 +1,5 @@
+/* The screenshot page: round buttons, like the power menu. */
+.screenshot-button {
+  min-width: 56px;
+  min-height: 56px;
+}

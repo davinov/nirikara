@@ -6,7 +6,7 @@ pub mod background;
 pub mod battery;
 pub mod bluetooth;
 pub mod brightness;
-pub mod capture;
+pub mod screenshots;
 pub mod clipboard;
 pub mod dark_style;
 pub mod drives;
@@ -75,7 +75,7 @@ pub fn all() -> Vec<Module> {
         notifications::MODULE,
         events::MODULE,
         clipboard::MODULE,
-        capture::MODULE,
+        screenshots::MODULE,
         // Before the other status zones: its icons come right after the clock.
         privacy::MODULE,
         monitor::MODULE,

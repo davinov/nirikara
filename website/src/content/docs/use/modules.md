@@ -22,7 +22,7 @@ The change is immediate: the shell does not restart.
 | System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. While an alert holds, its icon stays in the island: memory, heat, disk or a busy app. Click it to open the page. |
 | Keyboard Layout | The keyboard layout, like "EN", when niri has more than one. A click switches to the next one. The layouts are set in niri's config. |
 | Battery | The battery icon and level. |
-| Privacy | An icon while an app uses the microphone, a camera or a screen share. Point at it to see which apps. Your own recordings from Screen Capture are not counted: they show their own red item. |
+| Privacy | An icon after the clock while an app uses the microphone, a camera or a screen share. Point at it to see which apps. |
 | Authentication Agent | Asks for your password in the island when an app needs admin rights. |
 | Removable Drives | When you plug in a USB drive or SD card: a notification to open or eject it. An eject button while one is mounted. Needs UDisks2. |
 
@@ -38,7 +38,7 @@ The change is immediate: the shell does not restart.
 | Brightness | The brightness slider and popup. |
 | Power Profiles | Switch between power saver, balanced and performance. |
 | Dark Style | A Dark Style tile. |
-| Screen Capture | Screenshots, and screen or sound recordings. |
+| Screenshots | A screenshot of a region, the screen or a window, through niri. |
 | Power Menu | Lock, suspend, restart, log out and power off. |
 
 ![The quick settings: sliders for sound and brightness, and tiles.](../../../assets/shots/quick-settings.png)

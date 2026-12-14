@@ -16,7 +16,7 @@ pub const ACTIONS: &[Action] = &[
     ("quick-settings", "Quick Settings", None, "Mod+S", &["gapplication", "action", "dev.nirikara.Shell", "quick-settings"]),
     ("calendar", "Calendar and Notifications", Some("notifications"), "Mod+N", &["gapplication", "action", "dev.nirikara.Shell", "calendar"]),
     // niri's own screenshot binds (Print) already cover most of it.
-    ("capture", "Screen Capture", Some("capture"), "", &["gapplication", "action", "dev.nirikara.Shell", "capture"]),
+    ("screenshots", "Screenshots", Some("screenshots"), "", &["gapplication", "action", "dev.nirikara.Shell", "screenshots"]),
     ("monitor", "System Monitor", Some("monitor"), "Ctrl+Shift+Escape", &["gapplication", "action", "dev.nirikara.Shell", "monitor"]),
     // No default: niri's own config binds Mod+Escape (keyboard shortcuts inhibit).
     ("power-menu", "Power Menu", Some("power"), "", &["gapplication", "action", "dev.nirikara.Shell", "power-menu"]),
@@ -220,7 +220,7 @@ mod tests {
         let binds = BTreeMap::from([("lock".to_string(), String::new())]);
         assert_eq!(keys(&binds, "lock"), None);
         assert_eq!(keys(&binds, "launcher").as_deref(), Some("Mod+Space"));
-        assert_eq!(keys(&binds, "capture"), None);
+        assert_eq!(keys(&binds, "screenshots"), None);
     }
 
     #[test]

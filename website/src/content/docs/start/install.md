@@ -27,8 +27,6 @@ Optional:
 | Install | To get |
 | --- | --- |
 | `wl-clipboard` | Clipboard history |
-| GStreamer, its PipeWire plugin and the "good" and "bad" plugins | Screen recording |
-| `xdg-desktop-portal-gnome` | Recording one window or one screen |
 | `fprintd` | Fingerprint unlock |
 | `evolution-data-server` | Calendar events |
 | `udisks2` | Removable drives |

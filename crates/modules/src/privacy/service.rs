@@ -43,7 +43,7 @@ impl Privacy {
                     false => objects.insert(id, o),
                 };
             }
-            st.update(in_use(&objects, ours));
+            st.update(in_use(&objects));
             true
         });
         Rc::new(Self { state })
@@ -51,7 +51,7 @@ impl Privacy {
 }
 
 /// The apps linked to a microphone, a camera or a screen cast node.
-fn in_use(objects: &HashMap<u64, Value>, ours: impl Fn(u64) -> bool) -> InUse {
+fn in_use(objects: &HashMap<u64, Value>) -> InUse {
     let mut used = InUse::default();
     let props = |id: &Value| id.as_u64().and_then(|id| objects.get(&id)).map(|o| &o["info"]["props"]);
     for link in objects.values().filter(|o| o["type"] == "PipeWire:Interface:Link") {
@@ -65,10 +65,6 @@ fn in_use(objects: &HashMap<u64, Value>, ours: impl Fn(u64) -> bool) -> InUse {
             Some("Video/Source" | "Stream/Output/Video") => &mut used.screen,
             _ => continue,
         };
-        // The shell's own recorder: the capture module already shows it.
-        if to["application.process.id"].as_u64().is_some_and(&ours) {
-            continue;
-        }
         let Some(app) = to["application.name"].as_str().or(to["node.name"].as_str()) else { continue };
         if !list.iter().any(|a| a == app) {
             list.push(app.into());
@@ -78,14 +74,6 @@ fn in_use(objects: &HashMap<u64, Value>, ours: impl Fn(u64) -> bool) -> InUse {
         list.sort();
     }
     used
-}
-
-/// The process is a child of the shell.
-fn ours(pid: u64) -> bool {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
-    // "pid (name) state ppid ...": the name can hold spaces.
-    let ppid = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse::<u32>().ok());
-    ppid == Some(std::process::id())
 }
 
 #[cfg(test)]
@@ -106,7 +94,7 @@ mod tests {
             node(4, json!({"media.class": "Audio/Sink"})),
             node(10, json!({"application.name": "Firefox"})),
             node(11, json!({"node.name": "zoom"})),
-            node(12, json!({"application.name": "gst-launch-1.0", "application.process.id": 42})),
+            node(12, json!({"application.name": "OBS Studio"})),
             node(13, json!({"application.name": "parec"})),
             link(20, 1, 10),
             link(21, 1, 10),
@@ -116,10 +104,9 @@ mod tests {
             link(25, 1, 11),
         ]
         .into();
-        let used = in_use(&objects, |pid| pid == 42);
+        let used = in_use(&objects);
         assert_eq!(used.mic, ["Firefox", "zoom"]);
         assert_eq!(used.camera, ["zoom"]);
-        assert!(used.screen.is_empty(), "the shell's own recording is skipped");
-        assert!(!ours(u64::MAX));
+        assert_eq!(used.screen, ["OBS Studio"]);
     }
 }
