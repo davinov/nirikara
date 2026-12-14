@@ -49,6 +49,13 @@ impl Pause {
     }
 }
 
+/// Experiment: how the main generative background draws. `NIRIKARA_BACKGROUND`:
+/// "raw" (own layer surface and EGL), "offload" (own dmabufs, offloaded by GTK),
+/// or unset (a GTK `GLArea`).
+fn renderer() -> String {
+    std::env::var("NIRIKARA_BACKGROUND").unwrap_or_default()
+}
+
 pub struct Background {
     pub look: Rc<Observable<Look>>,
     pub pause: Rc<RefCell<Pause>>,
@@ -167,7 +174,13 @@ impl Background {
         root.add_overlay(&front);
         let params = Rc::new(RefCell::new(None));
         let pause = self.pause.clone();
-        let area = shader::area(params.clone(), move || pause.borrow().moving(connector.as_deref(), backdrop));
+        let offload = !backdrop && connector.is_some() && renderer() == "offload";
+        let moving = move || pause.borrow().moving(connector.as_deref(), backdrop);
+        let area: gtk::Widget = if offload {
+            super::offload::widget(params.clone(), moving)
+        } else {
+            shader::area(params.clone(), moving).upcast()
+        };
         root.add_overlay(&area);
         let f = front.clone();
         let fade = adw::TimedAnimation::builder()
@@ -183,7 +196,9 @@ impl Background {
             let (Some(back), Some(front), Some(area)) = (b.upgrade(), f.upgrade(), a.upgrade()) else { return };
             area.set_visible(look.generative.is_some());
             params.replace(look.generative.clone());
-            area.queue_render();
+            if let Some(a) = area.downcast_ref::<gtk::GLArea>() {
+                a.queue_render();
+            }
             // The old image goes on top, then fades out.
             front.set_paintable(back.paintable().as_ref());
             front.set_content_fit(back.content_fit());
@@ -213,7 +228,54 @@ impl Background {
             w.set_anchor(edge, true);
         }
         w.set_exclusive_zone(-1);
+        if !backdrop && renderer() == "raw" {
+            self.raw(&w, monitor.connector().map(String::from).unwrap_or_default());
+        }
         w
+    }
+
+    /// Experiment: the generative background draws on its own surface, and this
+    /// window hides while it shows.
+    fn raw(&self, window: &gtk::Window, connector: String) {
+        let handle: Rc<RefCell<Option<super::raw::Handle>>> = Rc::default();
+        let active = Rc::new(std::cell::Cell::new(false));
+        // `present()` comes after: hide again once mapped.
+        let a = active.clone();
+        window.connect_map(move |w| {
+            if a.get() {
+                let w = w.downgrade();
+                gtk::glib::idle_add_local_once(move || w.upgrade().into_iter().for_each(|w| w.set_visible(false)));
+            }
+        });
+        let (h, a, w) = (handle.clone(), active.clone(), window.downgrade());
+        let c = connector.clone();
+        self.look.subscribe(move |look| {
+            let Some(w) = w.upgrade() else { return };
+            a.set(look.generative.is_some());
+            let mut h = h.borrow_mut();
+            match &look.generative {
+                Some(p) => {
+                    h.get_or_insert_with(|| super::raw::Handle::start(c.clone(), NAMESPACE)).set(Some(p.clone()));
+                    w.set_visible(false);
+                }
+                None => {
+                    w.set_visible(true);
+                    *h = None;
+                }
+            }
+        });
+        // shortcut: polls the pause state, as the GLArea does; a pause signal would be cleaner.
+        let (pause, w) = (self.pause.clone(), window.downgrade());
+        gtk::glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
+            if w.upgrade().is_none() {
+                handle.take();
+                return gtk::glib::ControlFlow::Break;
+            }
+            if let Some(h) = &*handle.borrow() {
+                h.set_moving(pause.borrow().moving(Some(&connector), false));
+            }
+            gtk::glib::ControlFlow::Continue
+        });
     }
 }
 

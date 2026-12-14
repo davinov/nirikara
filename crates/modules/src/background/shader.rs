@@ -7,17 +7,17 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-/// The motion is slow: 30 frames a second look smooth and save power.
-const FRAME: Duration = Duration::from_millis(33);
+/// The motion is slow: 15 frames a second look smooth and save power.
+const FRAME: Duration = Duration::from_millis(66);
 
 const FRAGMENT: &str = concat!("#version 330 core\n", include_str!("generative.frag"));
 
-struct Program {
+pub(super) struct Program {
     id: u32,
     vao: u32,
     uniforms: [i32; 11],
     /// The custom shader asked for, even when it failed and the built-in one runs.
-    custom: Option<String>,
+    pub(super) custom: Option<String>,
 }
 
 const UNIFORMS: [&str; 11] =
@@ -26,7 +26,7 @@ const UNIFORMS: [&str; 11] =
 impl Program {
     /// The custom shader, or the built-in one if there is none or it does not build.
     /// SAFETY (all methods): the area's GL context is current.
-    unsafe fn new(custom: Option<&str>) -> Result<Self, String> {
+    pub(super) unsafe fn new(custom: Option<&str>) -> Result<Self, String> {
         unsafe {
             let built = custom.map(|c| crate::gl::program(c));
             if let Some(Err(e)) = &built {
@@ -41,7 +41,7 @@ impl Program {
         }
     }
 
-    unsafe fn draw(&self, p: &Params, width: i32, height: i32) {
+    pub(super) unsafe fn draw(&self, p: &Params, width: i32, height: i32) {
         let f = generative::now(p);
         let n = p.colors.len() as i32;
         let [size, count, colors, top, bottom, swirl, phase, wave, glass, hex, time] = self.uniforms;
@@ -64,7 +64,7 @@ impl Program {
         }
     }
 
-    unsafe fn delete(&self) {
+    pub(super) unsafe fn delete(&self) {
         unsafe {
             gl::DeleteVertexArrays(1, &self.vao);
             gl::DeleteProgram(self.id);
