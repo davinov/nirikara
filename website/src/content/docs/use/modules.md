@@ -21,6 +21,7 @@ The change is immediate: the shell does not restart.
 | System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. |
 | Keyboard Layout | The keyboard layout, like "EN", when niri has more than one. A click switches to the next one. The layouts are set in niri's config. |
 | Battery | The battery icon and level. |
+| Privacy | An icon while an app uses the microphone, a camera or a screen share. Point at it to see which apps. Your own recordings from Screen Capture are not counted: they show their own red item. |
 | Authentication Agent | Asks for your password in the island when an app needs admin rights. |
 
 ![The calendar and notifications page of the island.](../../../assets/shots/calendar.png)

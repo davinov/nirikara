@@ -23,6 +23,7 @@ pub mod polkit;
 pub mod power;
 pub mod plugins;
 pub mod power_profiles;
+pub mod privacy;
 pub mod sound;
 pub mod tray;
 pub mod workspaces;
@@ -40,6 +41,8 @@ pub fn with_plugins() -> Vec<Module> {
 /// Every built-in module, in the order their pieces appear.
 pub fn all() -> Vec<Module> {
     vec![
+        // First: its icons come before the other status icons.
+        privacy::MODULE,
         network::MODULE,
         bluetooth::MODULE,
         sound::MODULE,
