@@ -1,8 +1,10 @@
 //! Network: Wi-Fi, wired and VPN, through NetworkManager.
-//! Status icon, Wi-Fi and VPN tiles, and their sub-pages.
+//! Status icon, Wi-Fi and VPN tiles, and their sub-pages, and the Wi-Fi password prompt.
 
+mod agent;
 mod gallery;
 mod icons;
+mod secret_page;
 mod service;
 mod vpn_page;
 mod wifi_page;
@@ -12,16 +14,23 @@ pub use service::*;
 
 use gtk::prelude::*;
 use nirikara_core::widgets::tile::Tile;
-use nirikara_core::{Module, Registry, Shell};
+use nirikara_core::{Module, Registry, Shell, css};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "network", title: "Network", icon: "network-wireless-symbolic", description: "Wi-Fi, Ethernet and VPN: an icon in the island, tiles in quick settings, and a page to pick a network.", start, prefs: |_| {} };
 
-fn start(_: &Rc<Shell>, reg: &mut Registry) {
+fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let net = Network::new();
+    reg.css(css!("network/style.css"));
+    let agent = agent::Agent::new(shell);
     if nirikara_core::is_fake() {
         gallery::add(&net, reg);
+        let a = agent.clone();
+        reg.gallery_story("Wi-Fi Password", move |_| a.fake_request());
+    } else {
+        agent::register(&agent);
     }
+    reg.modal_page(agent::PAGE, move |_| secret_page::build(&agent));
 
     let n = net.clone();
     reg.status_icon(move |_| {
