@@ -13,7 +13,7 @@ and you can remove it in one minute.
 | You need | For |
 | --- | --- |
 | niri 26.04 or newer | Everything |
-| GTK 4.20+, libadwaita 1.9+, gtk4-layer-shell 1.3+ | Everything |
+| GTK 4.22+, libadwaita 1.9+, gtk4-layer-shell 1.3+ | Everything |
 | A Rust toolchain | Building nirikara |
 | NetworkManager | Wi-Fi, VPN |
 | PipeWire with its PulseAudio server, WirePlumber | Sound, media, the sound glow |

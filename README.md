@@ -23,7 +23,7 @@ dynamic island.
 ## Requirements
 
 - niri 26.04 or newer
-- GTK 4.20+, libadwaita 1.9+, gtk4-layer-shell
+- GTK 4.22+, libadwaita 1.9+, gtk4-layer-shell
 - NetworkManager, PipeWire, UPower, BlueZ, power-profiles-daemon
 - Optional: `wl-clipboard` (clipboard history), GStreamer (recording)
 
