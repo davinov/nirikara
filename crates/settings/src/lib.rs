@@ -82,9 +82,11 @@ pub(crate) fn add_groups(page: &adw::PreferencesPage, rows: &[(&'static str, &'s
     }
 }
 
-/// Shows module `id`'s page.
+/// Shows module `id`'s page, or the Modules page when it has none or is off.
 pub fn show_module(id: &str) {
-    sidebar::select(&format!("module:{id}"));
+    if !sidebar::select(&format!("module:{id}")) {
+        sidebar::select("page:modules");
+    }
 }
 
 pub fn window(app: &adw::Application, backend: Backend) -> adw::ApplicationWindow {
@@ -196,17 +198,14 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
 
     // GNOME Settings' layout: every page in one sidebar, with search.
     let shortcuts = keyboard::Shortcuts::new(c, e, backend.niri_binds);
-    let mut panels = vec![Panel::main("appearance", "Appearance", "preferences-desktop-appearance-symbolic", &page)];
+    let (list, pages) = modules::panels(&modules, &prefs, &shortcuts, c, e);
+    let mut panels = vec![Panel::main("appearance", "Appearance", "preferences-desktop-appearance-symbolic", &page), list];
     let keys = shortcuts.page();
     panels.push(Panel::main("keyboard", "Keyboard", "input-keyboard-symbolic", &keys));
     if nirikara_core::is_fake() || nirikara_core::cmd::has_gnome_settings() {
         panels.push(Panel::main("system", "System", "org.gnome.Settings-system-symbolic", &system::page()));
     }
     panels.push(Panel::main("about", "About", "help-about-symbolic", &about));
-    // A module with a page of its own (Background) shows it, switch first.
-    panels.extend(modules.iter().map(|m| {
-        let own = prefs.pages.iter().find(|p| p.0 == m.id).map(|p| (p.2, p.3, &p.4));
-        modules::panel(m, &prefs.rows, own, &shortcuts, c, e)
-    }));
+    panels.extend(pages);
     sidebar::build(panels, in_window)
 }

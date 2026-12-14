@@ -1,5 +1,5 @@
 //! GNOME Settings' layout: one sidebar with every page, a search button in
-//! its header, and headings for the modules and the plugins. The chosen page
+//! its header, and a heading for the modules' pages. The chosen page
 //! shows on the right; a narrow window shows one side at a time.
 
 use adw::prelude::*;
@@ -8,8 +8,8 @@ use std::rc::Rc;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Section {
     Main,
+    /// The modules' and plugins' own pages.
     Modules,
-    Plugins,
 }
 
 pub struct Panel {
@@ -19,13 +19,13 @@ pub struct Panel {
     pub icon: String,
     pub section: Section,
     pub page: gtk::Widget,
-    /// Shown at the end of the sidebar row (the module switch).
-    pub suffix: Option<gtk::Widget>,
+    /// The module's switch: the row shows while it is on.
+    pub shown_by: Option<adw::SwitchRow>,
 }
 
 impl Panel {
     pub fn main(name: &str, title: &str, icon: &str, page: &impl IsA<gtk::Widget>) -> Self {
-        Panel { id: format!("page:{name}"), title: title.into(), icon: icon.into(), section: Section::Main, page: page.clone().upcast(), suffix: None }
+        Panel { id: format!("page:{name}"), title: title.into(), icon: icon.into(), section: Section::Main, page: page.clone().upcast(), shown_by: None }
     }
 }
 
@@ -45,6 +45,10 @@ pub fn select(id: &str) -> bool {
         s.set_text("");
     }
     let Some(i) = IDS.with(|ids| ids.borrow().iter().position(|x| x == id)) else { return false };
+    // A module that is off hides its page.
+    if sidebar.item(i as u32).is_none_or(|item| !item.is_visible()) {
+        return false;
+    }
     sidebar.set_selected(i as u32);
     // In a narrow window, selecting alone does not move to the page.
     if let Some(split) = SPLIT.with(|s| s.upgrade()) {
@@ -58,19 +62,27 @@ pub fn build(panels: Vec<Panel>, in_window: bool) -> adw::NavigationSplitView {
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
     // Each item, with its panel's id, title and search words.
     let mut items: Vec<(adw::SidebarItem, String, String, String)> = Vec::new();
-    for (section, heading) in [(Section::Main, None), (Section::Modules, Some("Modules")), (Section::Plugins, Some("Plugins"))] {
-        let s = adw::SidebarSection::new();
-        s.set_title(heading);
-        for p in panels.iter().filter(|p| p.section == section) {
-            let item = adw::SidebarItem::new(&p.title);
-            item.set_icon_name(Some(&p.icon));
-            if let Some(suffix) = &p.suffix {
-                item.set_suffix(Some(suffix));
+    // `panels` come sorted by section: a new section starts a new heading.
+    let mut current: Option<(Section, adw::SidebarSection)> = None;
+    for p in &panels {
+        if current.as_ref().map(|c| c.0) != Some(p.section) {
+            if let Some((_, s)) = current.take() {
+                sidebar.append(s);
             }
-            s.append(item.clone());
-            stack.add_named(&p.page, Some(&p.id));
-            items.push((item, p.id.clone(), p.title.clone(), keywords(&p.title, &p.page)));
+            let s = adw::SidebarSection::new();
+            s.set_title((p.section == Section::Modules).then_some("Modules"));
+            current = Some((p.section, s));
         }
+        let item = adw::SidebarItem::new(&p.title);
+        item.set_icon_name(Some(&p.icon));
+        if let Some(switch) = &p.shown_by {
+            switch.bind_property("active", &item, "visible").sync_create().build();
+        }
+        current.as_ref().unwrap().1.append(item.clone());
+        stack.add_named(&p.page, Some(&p.id));
+        items.push((item, p.id.clone(), p.title.clone(), keywords(&p.title, &p.page)));
+    }
+    if let Some((_, s)) = current {
         sidebar.append(s);
     }
     IDS.with(|ids| *ids.borrow_mut() = items.iter().map(|i| i.1.clone()).collect());

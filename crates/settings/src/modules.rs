@@ -1,26 +1,71 @@
-//! A module's page: its switch, then its own options.
+//! The Modules page: one switch per module, by group. And the pages of the
+//! modules that have options, shown in the sidebar while the module is on.
 
 use crate::add_groups;
+use crate::keyboard::Shortcuts;
 use crate::sidebar::{Panel, Section};
 use adw::prelude::*;
 use nirikara_config::Config;
 use nirikara_core::Module;
-use crate::keyboard::Shortcuts;
-use nirikara_core::prefs::{Edit, set, switch_row};
+use nirikara_core::prefs::{Edit, Prefs, set, switch_row};
 use std::rc::Rc;
 
 type Row = (&'static str, &'static str, &'static str, gtk::Widget);
 
-/// `own`: (title, icon, page) of a page of the module's own (Background). The
-/// switch goes on top of it.
-pub fn panel(
-    m: &Module,
-    rows: &[Row],
-    own: Option<(&str, &str, &adw::PreferencesPage)>,
-    shortcuts: &Rc<Shortcuts>,
-    c: &Config,
-    e: &Edit,
-) -> Panel {
+/// The module groups on the Modules page, in order. Inside a group, modules
+/// keep the shell's order. A module missing here goes under "Other".
+const GROUPS: &[(&str, &[&str])] = &[
+    ("Connections", &["network", "bluetooth", "drives"]),
+    ("Sound & Media", &["sound", "media", "capture", "glow"]),
+    ("Display", &["brightness", "dark_style", "background"]),
+    ("Desktop", &["launcher", "clipboard", "monitor", "keyboard", "dock", "window-title", "tray", "workspaces"]),
+    ("Notifications", &["notifications", "events"]),
+    ("Power", &["power_profiles", "power", "battery"]),
+    ("Privacy & Security", &["lock", "polkit", "privacy"]),
+];
+
+fn group(id: &str) -> &'static str {
+    if id.starts_with("plugin.") {
+        return "Plugins";
+    }
+    GROUPS.iter().find(|g| g.1.contains(&id)).map_or("Other", |g| g.0)
+}
+
+/// The group's place: GROUPS, then "Other", then "Plugins".
+fn rank(group: &str) -> usize {
+    GROUPS.iter().position(|g| g.0 == group).unwrap_or(if group == "Plugins" { GROUPS.len() + 1 } else { GROUPS.len() })
+}
+
+/// The Modules page, and the pages of the modules with options.
+pub fn panels(modules: &[Module], prefs: &Prefs, shortcuts: &Rc<Shortcuts>, c: &Config, e: &Edit) -> (Panel, Vec<Panel>) {
+    let mut modules: Vec<&Module> = modules.iter().collect();
+    // Stable: a group keeps the shell's order.
+    modules.sort_by_key(|m| rank(group(m.id)));
+
+    let list = adw::PreferencesPage::new();
+    let mut panels = Vec::new();
+    let mut current: Option<(&str, adw::PreferencesGroup)> = None;
+    for m in modules {
+        let g = group(m.id);
+        if current.as_ref().map(|c| c.0) != Some(g) {
+            // Titles are markup: "Sound & Media" needs escaping.
+            let pg = adw::PreferencesGroup::builder().title(gtk::glib::markup_escape_text(g)).build();
+            list.add(&pg);
+            current = Some((g, pg));
+        }
+        let switch = toggle(m, shortcuts, c, e);
+        current.as_ref().unwrap().1.add(&switch);
+        let own = prefs.pages.iter().find(|p| p.0 == m.id).map(|p| (p.2, p.3, &p.4));
+        if let Some(mut p) = page(m, &prefs.rows, own, shortcuts) {
+            p.shown_by = Some(switch);
+            panels.push(p);
+        }
+    }
+    (Panel::main("modules", "Modules", "application-x-addon-symbolic", &list), panels)
+}
+
+/// The module's switch on the Modules page.
+fn toggle(m: &Module, shortcuts: &Rc<Shortcuts>, c: &Config, e: &Edit) -> adw::SwitchRow {
     let on = !c.modules.disabled.iter().any(|d| d == m.id);
     let id = m.id;
     let save = set(e, move |c, on: bool| {
@@ -30,34 +75,57 @@ pub fn panel(
         }
     });
     let sc = shortcuts.clone();
-    let switch = switch_row("Enabled", on, move |on| {
+    let row = switch_row(m.title, on, move |on| {
         save(on);
         sc.module_toggled(id, on);
     });
-    switch.set_subtitle("A module that is off does not run at all");
+    row.set_subtitle(m.description);
+    row.add_prefix(&gtk::Image::from_icon_name(m.icon));
+    row
+}
 
+/// The module's own page, or `None` when it has no options.
+/// `own`: (title, icon, page) of a page of the module's own (Background).
+fn page(m: &Module, rows: &[Row], own: Option<(&str, &str, &adw::PreferencesPage)>, shortcuts: &Rc<Shortcuts>) -> Option<Panel> {
     let first = adw::PreferencesGroup::builder().description(m.description).build();
-    first.add(&switch);
     let (title, icon, page) = match own {
         Some((title, icon, page)) => {
             page.insert(&first, 0);
             (title, icon, page.clone())
         }
         None => {
+            let own_rows: Vec<Row> = rows.iter().filter(|r| r.0 == m.id && r.1 == "shell").cloned().collect();
+            let keys = shortcuts.group(m.id);
+            if own_rows.is_empty() && keys.is_none() {
+                return None;
+            }
             let page = adw::PreferencesPage::new();
             page.add(&first);
-            let own_rows: Vec<Row> = rows.iter().filter(|r| r.0 == m.id && r.1 == "shell").cloned().collect();
             add_groups(&page, &own_rows);
-            if let Some(keys) = shortcuts.group(m.id) {
+            if let Some(keys) = keys {
                 page.add(&keys);
             }
             (m.title, m.icon, page)
         }
     };
+    Some(Panel { id: format!("module:{}", m.id), title: title.into(), icon: icon.into(), section: Section::Modules, page: page.upcast(), shown_by: None })
+}
 
-    // The sidebar switch drives the page's switch, which saves.
-    let toggle = gtk::Switch::builder().valign(gtk::Align::Center).tooltip_text("Enabled").build();
-    switch.bind_property("active", &toggle, "active").bidirectional().sync_create().build();
-    let section = if m.id.starts_with("plugin.") { Section::Plugins } else { Section::Modules };
-    Panel { id: format!("module:{}", m.id), title: title.into(), icon: icon.into(), section, page: page.upcast(), suffix: Some(toggle.upcast()) }
+#[cfg(test)]
+mod tests {
+    use super::GROUPS;
+
+    #[test]
+    fn every_module_has_one_group() {
+        let ids: Vec<&str> = nirikara_modules::all().iter().map(|m| m.id).collect();
+        for id in &ids {
+            let n = GROUPS.iter().filter(|g| g.1.contains(id)).count();
+            assert_eq!(n, 1, "module {id} is in {n} groups");
+        }
+        for g in GROUPS {
+            for id in g.1 {
+                assert!(ids.contains(id), "group {} names an unknown module {id}", g.0);
+            }
+        }
+    }
 }
