@@ -11,6 +11,11 @@
   padding: 10px;
   background: alpha(currentColor, 0.06);
 }
+/* In the popup the island is the card: no second frame. */
+.island-page.panel > .notification {
+  background: none;
+  padding: 0;
+}
 .notification .summary {
   font-weight: 600;
 }
