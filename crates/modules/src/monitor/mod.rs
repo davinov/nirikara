@@ -22,17 +22,43 @@ pub const MODULE: Module = Module { id: "monitor", title: "System Monitor", icon
 
 const PAGE: &str = "monitor";
 
+/// Each kind of alert (the start of its key) and its status icon.
+const KINDS: [(&str, &str); 4] = [("memory", "computer-fail-symbolic"), ("temperature", "power-profile-performance-symbolic"), ("disk", "drive-harddisk-symbolic"), ("app", "system-run-symbolic")];
+
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("monitor/style.css"));
     let reading = Observable::new(Reading::default());
+    let held = Observable::new(Vec::<Alert>::new());
     let open = Rc::new(Cell::new(false));
     match nirikara_core::is_fake() {
         true => {
             reading.update(gallery::reading());
-            gallery::add(&reading, reg);
+            gallery::add(&reading, &held, reg);
         }
-        false => nirikara_core::spawn(run(Rc::downgrade(shell), reading.clone(), open.clone())),
+        false => nirikara_core::spawn(run(Rc::downgrade(shell), reading.clone(), held.clone(), open.clone())),
     }
+
+    // One icon per kind of alert that holds. A click opens the page.
+    reg.status_zone(Some(PAGE), move |_| {
+        let row = gtk::Box::builder().spacing(8).build();
+        let icons = KINDS.map(|(_, name)| {
+            let i = gtk::Image::from_icon_name(name);
+            row.append(&i);
+            i
+        });
+        let r = row.clone();
+        held.subscribe(move |held| {
+            for ((kind, _), icon) in KINDS.iter().zip(&icons) {
+                let mine: Vec<_> = held.iter().filter(|a| a.key.split(':').next() == Some(kind)).collect();
+                icon.set_visible(!mine.is_empty());
+                let tip: Vec<_> = mine.iter().map(|a| format!("{}\n{}", a.title, a.body)).collect();
+                icon.set_tooltip_text(Some(&tip.join("\n\n")));
+            }
+            r.set_visible(!held.is_empty());
+        });
+        nirikara_core::widgets::name(&row, "System Monitor Alerts");
+        row.upcast()
+    });
 
     reg.quick_button(|ctx| {
         // GNOME System Monitor's icon when installed: Adwaita has no gauge icon.
@@ -57,7 +83,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 }
 
 /// Reads, checks the alerts, and waits: 1 s while the page shows, else 5 s.
-async fn run(shell: Weak<Shell>, reading: Rc<Observable<Reading>>, open: Rc<Cell<bool>>) {
+async fn run(shell: Weak<Shell>, reading: Rc<Observable<Reading>>, held: Rc<Observable<Vec<Alert>>>, open: Rc<Cell<bool>>) {
     let mut sampler = Sampler::new();
     let mut watch = Watch::default();
     let mut last = Instant::now();
@@ -66,11 +92,13 @@ async fn run(shell: Weak<Shell>, reading: Rc<Observable<Reading>>, open: Rc<Cell
         gtk::glib::timeout_future(Duration::from_secs(wait)).await;
         let Some(s) = shell.upgrade() else { return };
         let r = sampler.read();
-        for a in watch.check(&r, &s.config.get().monitor, last.elapsed().as_secs_f64()) {
+        let (new, now) = watch.check(&r, &s.config.get().monitor, last.elapsed().as_secs_f64());
+        for a in new {
             if let Some(i) = s.focused_island() {
                 i.show_popup(&card(&a, &shell), 0);
             }
         }
+        held.update(now);
         last = Instant::now();
         reading.update(r);
     }

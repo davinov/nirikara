@@ -25,8 +25,9 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// New alerts after a reading `secs` after the last one.
-    pub fn check(&mut self, r: &Reading, c: &Monitor, secs: f64) -> Vec<Alert> {
+    /// After a reading `secs` after the last one: the new alerts, and all the
+    /// alerts that hold (past their time), shown or not.
+    pub fn check(&mut self, r: &Reading, c: &Monitor, secs: f64) -> (Vec<Alert>, Vec<Alert>) {
         let mut holding = Vec::new();
         let gb = |b: u64| b as f64 / 1e9;
         if c.app_cpu.on {
@@ -54,15 +55,18 @@ impl Watch {
         let keys: HashSet<String> = holding.iter().map(|(a, _)| a.key.clone()).collect();
         self.over.retain(|k, _| keys.contains(k));
         self.done.retain(|k| keys.contains(k));
-        let mut new = Vec::new();
+        let (mut new, mut held) = (Vec::new(), Vec::new());
         for (a, rule) in holding {
-            let held = self.over.entry(a.key.clone()).or_insert(0.0);
-            *held += secs;
-            if *held >= f64::from(rule.minutes) * 60.0 && self.done.insert(a.key.clone()) {
-                new.push(a);
+            let secs_held = self.over.entry(a.key.clone()).or_insert(0.0);
+            *secs_held += secs;
+            if *secs_held >= f64::from(rule.minutes) * 60.0 {
+                if self.done.insert(a.key.clone()) {
+                    new.push(a.clone());
+                }
+                held.push(a);
             }
         }
-        new
+        (new, held)
     }
 }
 
@@ -94,24 +98,28 @@ mod tests {
         let c = Monitor::default(); // 90 % of a core for 2 minutes
         let mut w = Watch::default();
         let r = busy(25.0); // 100 % of one core out of 4
-        assert!(w.check(&r, &c, 60.0).is_empty());
-        assert_eq!(w.check(&r, &c, 60.0).len(), 1);
-        assert!(w.check(&r, &c, 60.0).is_empty(), "shown once");
+        assert_eq!(w.check(&r, &c, 60.0), (vec![], vec![]));
+        let (new, held) = w.check(&r, &c, 60.0);
+        assert_eq!((new.len(), held.len()), (1, 1));
+        let (new, held) = w.check(&r, &c, 60.0);
+        assert!(new.is_empty(), "shown once");
+        assert_eq!(held[0].key, "app:Firefox", "but it still holds");
         // Calm again, then busy again: it starts over.
-        w.check(&busy(1.0), &c, 5.0);
-        assert!(w.check(&r, &c, 60.0).is_empty());
+        assert_eq!(w.check(&busy(1.0), &c, 5.0), (vec![], vec![]));
+        assert_eq!(w.check(&r, &c, 60.0), (vec![], vec![]));
     }
 
     #[test]
     fn ignored_apps_and_rules_that_are_off_stay_quiet() {
         let mut c = Monitor::default();
         c.ignored_apps.push("Firefox".into());
-        assert!(Watch::default().check(&busy(25.0), &c, 600.0).is_empty());
+        assert_eq!(Watch::default().check(&busy(25.0), &c, 600.0), (vec![], vec![]));
         let mut c = Monitor::default();
         c.disk.on = false;
         let r = Reading { disk_total: 100_000_000_000, disk_free: 1_000_000_000, ..Reading::default() };
-        assert!(Watch::default().check(&r, &c, 1.0).is_empty());
+        assert_eq!(Watch::default().check(&r, &c, 1.0), (vec![], vec![]));
         c.disk.on = true;
-        assert_eq!(Watch::default().check(&r, &c, 1.0)[0].key, "disk");
+        let (new, held) = Watch::default().check(&r, &c, 1.0);
+        assert_eq!((new[0].key.as_str(), held[0].key.as_str()), ("disk", "disk"));
     }
 }
