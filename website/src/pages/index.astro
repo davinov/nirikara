@@ -34,15 +34,6 @@ const more = [
     {og && <meta name="twitter:card" content="summary_large_image" />}
   </head>
   <body>
-    <header>
-      <a class="brand" href={base}><img src={`${base}favicon.svg`} alt="" width="26" height="26" />nirikara</a>
-      <nav>
-        <a href={`${base}start/install/`}>Docs</a>
-        <a href={`${base}plugins/overview/`}>Plugins</a>
-        {repo && <a href={repo}>GitHub</a>}
-      </nav>
-    </header>
-
     <main>
       <Showcase />
 
@@ -93,45 +84,6 @@ const more = [
 </style>
 
 <style>
-  header {
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 4;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 46px;
-    padding: 0 max(2vw, 16px);
-    font-size: 15px;
-    text-shadow: 0 1px 12px rgb(0 0 0 / 35%);
-  }
-  header a {
-    color: #fff;
-    text-decoration: none;
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 700;
-  }
-  nav {
-    display: flex;
-    gap: 20px;
-  }
-  nav a {
-    opacity: 0.9;
-  }
-  nav a:hover {
-    opacity: 1;
-  }
-  /* On phones the island fills the top: the hero's buttons lead to the docs instead. */
-  @media (max-width: 860px) {
-    header {
-      display: none;
-    }
-  }
-
   .after {
     max-width: 1040px;
     margin: 0 auto;
@@ -207,8 +159,7 @@ const more = [
     background: #fff;
     color: #1d1d20;
   }
-  .btn:focus-visible,
-  header a:focus-visible {
+  .btn:focus-visible {
     outline: 2px solid #78aeed;
     outline-offset: 2px;
   }

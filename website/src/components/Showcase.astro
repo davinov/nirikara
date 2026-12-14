@@ -52,6 +52,8 @@ const tour = [
   ['background', 'Living background', 'Animated GPU wallpaper. Pick its pattern, colors and speed. Pauses when hidden.'],
 ]
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+// Set by GitHub Actions; see astro.config.mjs.
+const repo = process.env.GITHUB_REPOSITORY && `https://github.com/${process.env.GITHUB_REPOSITORY}`
 ---
 
 <section class="showcase">
@@ -172,6 +174,18 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
       </div>
     </div>
   </div>
+
+  <!-- The site's links, in the top corner wings. Outside the stage, so they stay clickable. -->
+  <div class="wing corner c-left glass">
+    <span class="ear e-end"></span>
+    <a class="brand" href={base}><img src={`${base}favicon.svg`} alt="" width="20" height="20" />nirikara</a>
+  </div>
+  <nav class="wing corner c-right glass">
+    <span class="ear e-start"></span>
+    <a href={`${base}start/install/`}>Docs</a>
+    <a href={`${base}plugins/overview/`}>Plugins</a>
+    {repo && <a href={repo}>GitHub</a>}
+  </nav>
 
   <!-- The dock: the look controls. Outside the stage, so it stays clickable. -->
   <div class="looks glass" role="group" aria-label="Try the looks">
@@ -526,7 +540,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
         if (look[key] === shown[key]) continue
         const value = look[key]
         if (key === 'accent') desk.style.setProperty('--accent', value)
-        if (key === 'attached') desk.dataset.attached = value
+        if (key === 'attached') desk.dataset.attached = root.dataset.attached = value
         if (key === 'theme') {
           desk.dataset.theme = value
           root.dataset.theme = value
@@ -1288,6 +1302,78 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
     left: 0;
     mask: radial-gradient(circle at 100% 100%, transparent 15.5px, #000 16.5px);
   }
+  /* The site's links: the top corner wings, as in crates/core/src/style.css. They
+     sit outside the desk, so they take its look from the showcase. */
+  .corner {
+    --win-bg: #222226;
+    --glass: color-mix(in srgb, var(--win-bg) 35%, transparent);
+    --gap: 6px;
+    position: fixed;
+    top: var(--gap);
+    z-index: 3;
+    gap: 2px;
+    height: 34px;
+    color: #fff;
+    font-size: 14.5px;
+    transition: opacity 250ms ease-out, top 150ms ease-out, left 150ms ease-out, right 150ms ease-out,
+      border-radius 150ms ease-out, background-color 200ms ease-out, color 200ms ease-out;
+  }
+  .c-left {
+    left: var(--gap);
+  }
+  .c-right {
+    right: var(--gap);
+  }
+  .corner a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: inherit;
+    text-decoration: none;
+    transition: background-color 150ms ease-out;
+  }
+  .corner a:hover {
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .corner a:focus-visible {
+    outline: 2px solid #78aeed;
+    outline-offset: -2px;
+  }
+  .corner .brand {
+    font-weight: 700;
+  }
+  .showcase[data-theme='light'] .corner {
+    --win-bg: #fafafb;
+    color: rgb(0 0 6 / 80%);
+  }
+  .showcase[data-attached='true'] .corner {
+    --gap: 0px;
+    background-image: linear-gradient(to top, rgb(255 255 255 / 7%), transparent 50%);
+    box-shadow: inset 0 -1px rgb(255 255 255 / 14%);
+  }
+  .showcase[data-attached='true'] .corner .ear {
+    opacity: 1;
+  }
+  /* Square on the side edge too. */
+  .showcase[data-attached='true'] .c-left {
+    border-radius: 0 0 16px 0;
+  }
+  .showcase[data-attached='true'] .c-right {
+    border-radius: 0 0 0 16px;
+  }
+  .showcase.done .corner {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* On phones the island fills the top: the hero's buttons lead to the docs instead. */
+  @media (max-width: 860px) {
+    .corner {
+      display: none;
+    }
+  }
+
   /* The look controls: a glass drawer on the right edge, closed at first. Its tab
      sticks out on the left. */
   .looks {
