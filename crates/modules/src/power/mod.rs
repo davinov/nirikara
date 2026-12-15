@@ -1,4 +1,4 @@
-//! Power: the power menu page (lock, suspend, log out, restart, power off),
+//! Power: the power menu page (suspend, log out, restart, power off),
 //! and the Lock and Power buttons in quick settings.
 
 mod page;
@@ -11,7 +11,7 @@ use nirikara_core::prefs::Prefs;
 use nirikara_core::{Module, Registry, Shell, css, widgets};
 use std::rc::Rc;
 
-pub const MODULE: Module = Module { id: "power", title: "Power Menu", icon: "system-shutdown-symbolic", description: "The power button in quick settings: lock, suspend, restart, log out and power off.", start, prefs };
+pub const MODULE: Module = Module { id: "power", title: "Power Menu", icon: "system-shutdown-symbolic", description: "The power button in quick settings: suspend, restart, log out and power off.", start, prefs };
 
 /// The island page, also the D-Bus action for keybinds.
 const PAGE: &str = "power-menu";
