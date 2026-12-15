@@ -1,0 +1,41 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+    paths: &paths [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, scripts/**, .github/workflows/check.yml]
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: >
+          pacman -Syu --noconfirm --needed base-devel git rust clang
+          gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
+          niri weston grim mesa dbus ttf-dejavu adwaita-icon-theme
+      # Not actions/checkout: it cannot fetch from a SHA-256 repository.
+      - run: |
+          git config --global --add safe.directory '*'
+          git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout FETCH_HEAD
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-
+      - run: cargo clippy --all-targets -- -D warnings -A clippy::type_complexity
+      - run: cargo test
+      # A real niri session, with no screen: weston gives it a fake one.
+      - run: scripts/headless.sh screenshot.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshot
+          path: screenshot.png
+          if-no-files-found: error
