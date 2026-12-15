@@ -47,7 +47,7 @@ scripts/headless.sh screenshot.png
   network, battery and Bluetooth show as missing. Use the gallery for those states.
 
 - Show them in the PR: once it is open, run `uploads attach shots/*.png`. It uploads the images and shows them in one comment on the PR. Run it again after new shots: it updates that comment.
-- The bar is the rest of the shell: it must look like it belongs in GNOME.
+- New UI must match the rest of the shell, and look like it belongs in GNOME.
   Compare with [the screenshots](website/src/assets/shots/) and with the closest page (media, screenshots, quick settings).
   - Use libadwaita widgets and style classes (`boxed-list`, `pill`, `suggested-action`…) before your own CSS.
   - Reuse `nirikara_core::widgets` (headers, tiles, sliders) and the same spacing as the other pages.
@@ -62,5 +62,4 @@ If the change depends on the tool, also add it to the package lists in [agent.ym
 
 ## Repository
 
-- The repository uses SHA-256 object IDs. `actions/checkout` cannot fetch it: workflows clone with git.
 - Never touch the user's real session: no `loginctl`, and no `niri msg` without a nested session.

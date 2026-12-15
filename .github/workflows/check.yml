@@ -17,12 +17,7 @@ jobs:
           pacman -Syu --noconfirm --needed base-devel git rust clang
           gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
           niri weston grim wtype mesa dbus ttf-dejavu adwaita-icon-theme
-      # Not actions/checkout: it cannot fetch from a SHA-256 repository.
-      - run: |
-          git config --global --add safe.directory '*'
-          git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY" .
-          git fetch --depth 1 origin "$GITHUB_REF"
-          git checkout FETCH_HEAD
+      - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
           path: |
