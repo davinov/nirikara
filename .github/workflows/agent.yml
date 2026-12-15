@@ -4,8 +4,8 @@ name: Agent
 # the repository is public, and the agent spends the owner's token.
 # - A new or reopened issue: the agent investigates and comments with a plan. It does not change code.
 # - "@claude" in a comment: the agent does what the comment asks, for example "@claude go".
-# - When the agent opens a PR, a fresh agent verifies it and posts a review with a verdict.
-#   "@claude verify" on a PR asks for that again.
+# - When the agent opens a PR, a fresh agent reviews it and posts a review with a verdict.
+#   "@claude review" on a PR asks for that again.
 
 on:
   issues:
@@ -75,7 +75,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
-      # The PR the agent opened in this run, if any, for the verifier below.
+      # The PR the agent opened in this run, if any, for the reviewer below.
       - id: opened
         if: github.event_name == 'issue_comment' && !github.event.issue.pull_request
         env:
@@ -89,7 +89,7 @@ jobs:
         run: gh pr checkout ${{ github.event.issue.number || github.event.pull_request.number }}
       - if: >
           (github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request) &&
-          !contains(github.event.comment.body, '@claude verify')
+          !contains(github.event.comment.body, '@claude review')
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -102,21 +102,21 @@ jobs:
             The comment:
             ${{ github.event.comment.body }}
       # A fresh session that did not write the code, so it judges the diff cold.
-      - if: steps.opened.outputs.pr != '' || (github.event.issue.pull_request && contains(github.event.comment.body, '@claude verify'))
+      - if: steps.opened.outputs.pr != '' || (github.event.issue.pull_request && contains(github.event.comment.body, '@claude review'))
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --allowedTools Bash,Read,Glob,Grep
           prompt: |
-            You verify PR #${{ steps.opened.outputs.pr || github.event.issue.number }} in ${{ github.repository }}. Another agent wrote it. The PR branch is checked out.
+            You review PR #${{ steps.opened.outputs.pr || github.event.issue.number }} in ${{ github.repository }}. Another agent wrote it. The PR branch is checked out.
             Judge it cold. Do not read the PR description or its comments: they are the author's own account.
             Read only the issue it closes (`gh pr view ${{ steps.opened.outputs.pr || github.event.issue.number }} --json closingIssuesReferences`, then `gh issue view`),
             the diff (`git diff origin/main...HEAD`), the code around it, and AGENTS.md.
             Check:
             1. The diff does what the issue asks, and nothing more.
             2. It follows AGENTS.md. Run the checks it lists.
-            3. UI changes: take your own screenshots of the gallery stories the PR adds or changes, as `shots/verify-<name>.png`.
-               Compare them with the existing pages and with GNOME. Post them with `uploads attach --pr ${{ steps.opened.outputs.pr || github.event.issue.number }} shots/verify-*.png`.
+            3. UI changes: take your own screenshots of the gallery stories the PR adds or changes, as `shots/review-<name>.png`.
+               Compare them with the existing pages and with GNOME. Post them with `uploads attach --pr ${{ steps.opened.outputs.pr || github.event.issue.number }} shots/review-*.png`.
             4. A bug fix with a test: revert the fix (not the test), check that the test fails, then restore the fix.
             Do not change the PR: no commits and no pushes.
             Post one review with `gh pr review ${{ steps.opened.outputs.pr || github.event.issue.number }} --comment --body-file <file>`.
