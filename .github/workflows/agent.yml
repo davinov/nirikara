@@ -1,0 +1,66 @@
+name: Agent
+
+# A Claude agent that works on issues. Only the repository owner can start it:
+# the repository is public, and the agent spends the owner's token.
+# - A new issue: the agent investigates and comments with a plan. It does not change code.
+# - "@claude" in a comment: the agent does what the comment asks, for example "@claude go".
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  agent:
+    if: >
+      github.actor == github.repository_owner &&
+      (github.event_name == 'issues' || contains(github.event.comment.body, '@claude'))
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 90
+    # One agent at a time per issue or PR.
+    concurrency: agent-${{ github.event.issue.number || github.event.pull_request.number }}
+    steps:
+      # The same packages as check.yml, so the agent can run the same checks.
+      - run: >
+          pacman -Syu --noconfirm --needed base-devel git rust clang nodejs github-cli
+          gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
+          niri weston grim mesa dbus ttf-dejavu adwaita-icon-theme
+      # Not actions/checkout: it cannot fetch from a SHA-256 repository.
+      - run: |
+          git config --global --add safe.directory '*'
+          git clone "https://github.com/$GITHUB_REPOSITORY" .
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-
+      - if: github.event_name == 'issues'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
+          prompt: |
+            Issue #${{ github.event.issue.number }} was just opened in ${{ github.repository }}.
+            Read it with `gh issue view ${{ github.event.issue.number }}`.
+            Follow AGENTS.md. Investigate: find the code involved and the root cause, or what is missing.
+            Do not change code and do not open a PR.
+            Post one comment on the issue with what you found and a short plan.
+            If something is unclear, or the plan needs a choice, ask in the comment and add the label "needs-david".
+            Otherwise add the label "ready".
+      - if: github.event_name != 'issues'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
