@@ -35,7 +35,7 @@ scripts/headless.sh screenshot.png
   scripts/headless.sh shots/<name>.png target/debug/nirikara-gallery --story "<story title>"
   ```
 
-- Show them in the PR: `gh pr create --attach shots/<name>.png` (one `--attach` per file) uploads each image and shows it in the description. Use `gh pr comment --attach` for later shots.
+- Show them in the PR: once it is open, run `uploads attach shots/*.png`. It uploads the images and shows them in one comment on the PR. Run it again after new shots: it updates that comment.
 - The bar is the rest of the shell: it must look like it belongs in GNOME.
   Compare with [the screenshots](website/src/assets/shots/) and with the closest page (media, screenshots, quick settings).
   - Use libadwaita widgets and style classes (`boxed-list`, `pill`, `suggested-action`…) before your own CSS.

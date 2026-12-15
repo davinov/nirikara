@@ -29,14 +29,21 @@ jobs:
     timeout-minutes: 90
     # One agent at a time per issue or PR.
     concurrency: agent-${{ github.event.issue.number || github.event.pull_request.number }}
+    # uploads.sh hosts the agent's screenshots and posts them on the PR. GitHub's own
+    # attachments refuse app tokens, and the agent gets no token of the owner's.
+    env:
+      UPLOADS_TOKEN: ${{ secrets.UPLOADS_TOKEN }}
+      UPLOADS_TELEMETRY_DISABLED: 1
+      UPLOADS_NO_UPDATE: 1
     steps:
       # The same packages as check.yml, so the agent can run the same checks.
       # unzip installs Bun. bubblewrap and socat isolate the agent's commands: the action
       # installs them with apt only.
       - run: >
-          pacman -Syu --noconfirm --needed base-devel git rust clang nodejs github-cli unzip bubblewrap socat
+          pacman -Syu --noconfirm --needed base-devel git rust clang nodejs npm github-cli unzip bubblewrap socat
           gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
           niri weston grim mesa dbus ttf-dejavu adwaita-icon-theme wl-mirror
+      - run: npm install --global @buildinternet/uploads@0.65.0
       # Not actions/checkout: it cannot fetch from a SHA-256 repository.
       - run: |
           git config --global --add safe.directory '*'
