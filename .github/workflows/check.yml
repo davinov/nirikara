@@ -3,9 +3,9 @@ name: Check
 on:
   push:
     branches: [main]
-    paths: &paths [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, scripts/**, .github/workflows/check.yml]
+    paths: [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, scripts/**, .github/workflows/check.yml]
+  # Every PR, even with no code change: main requires this check.
   pull_request:
-    paths: *paths
   workflow_dispatch:
 
 jobs:
