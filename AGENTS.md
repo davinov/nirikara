@@ -10,7 +10,7 @@ This file only adds what an agent needs on top of it.
 - The target is Arch Linux, rolling. Use recent GTK and libadwaita freely. No workarounds for old versions.
 - Most readers are not native English speakers. In comments, commits, issues and PRs, write short, plain sentences with common words.
 - Commit subjects: imperative and sentence case, with no prefix. For example, "Show the privacy icons right after the clock".
-- Keep PR descriptions short: what changes and why. Link the issue.
+- Keep PR descriptions short: what changes and why. Link the issue. No "Generated with" footer.
 - Open the PR yourself (`gh pr create`), after the checks below pass.
 
 ## Check your work
@@ -35,7 +35,7 @@ scripts/headless.sh screenshot.png
   scripts/headless.sh shots/<name>.png target/debug/nirikara-gallery --story "<story title>"
   ```
 
-  In CI, the files in `shots/` are uploaded with the run. Link the run in the PR.
+- Show them in the PR: `gh pr create --attach shots/<name>.png` (one `--attach` per file) uploads each image and shows it in the description. Use `gh pr comment --attach` for later shots.
 - The bar is the rest of the shell: it must look like it belongs in GNOME.
   Compare with [the screenshots](website/src/assets/shots/) and with the closest page (media, screenshots, quick settings).
   - Use libadwaita widgets and style classes (`boxed-list`, `pill`, `suggested-action`…) before your own CSS.

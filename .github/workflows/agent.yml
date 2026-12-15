@@ -66,10 +66,3 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
-      # The screenshots the agent took (see AGENTS.md), linked from its PR.
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: shots
-          path: shots/
-          if-no-files-found: ignore
