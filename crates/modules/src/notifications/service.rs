@@ -193,7 +193,7 @@ impl Notifications {
             image,
             summary,
             body,
-            actions: actions.chunks_exact(2).map(|c| (c[0].clone(), c[1].clone())).collect(),
+            actions: actions.as_chunks::<2>().0.iter().map(|[key, label]| (key.clone(), label.clone())).collect(),
             critical: hints.get("urgency").and_then(|v| v.get::<u8>()) == Some(2),
             timeout: u32::try_from(timeout).ok(),
             time: glib::DateTime::now_local().ok()?,
