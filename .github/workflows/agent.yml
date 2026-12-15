@@ -2,12 +2,12 @@ name: Agent
 
 # A Claude agent that works on issues. Only the repository owner can start it:
 # the repository is public, and the agent spends the owner's token.
-# - A new issue: the agent investigates and comments with a plan. It does not change code.
+# - A new or reopened issue: the agent investigates and comments with a plan. It does not change code.
 # - "@claude" in a comment: the agent does what the comment asks, for example "@claude go".
 
 on:
   issues:
-    types: [opened]
+    types: [opened, reopened]
   issue_comment:
     types: [created]
   pull_request_review_comment:
@@ -31,8 +31,10 @@ jobs:
     concurrency: agent-${{ github.event.issue.number || github.event.pull_request.number }}
     steps:
       # The same packages as check.yml, so the agent can run the same checks.
+      # unzip installs Bun. bubblewrap and socat isolate the agent's commands: the action
+      # installs them with apt only.
       - run: >
-          pacman -Syu --noconfirm --needed base-devel git rust clang nodejs github-cli
+          pacman -Syu --noconfirm --needed base-devel git rust clang nodejs github-cli unzip bubblewrap socat
           gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
           niri weston grim mesa dbus ttf-dejavu adwaita-icon-theme
       # Not actions/checkout: it cannot fetch from a SHA-256 repository.
@@ -52,7 +54,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
           prompt: |
-            Issue #${{ github.event.issue.number }} was just opened in ${{ github.repository }}.
+            Issue #${{ github.event.issue.number }} was just opened or reopened in ${{ github.repository }}.
             Read it with `gh issue view ${{ github.event.issue.number }}`.
             Follow AGENTS.md. Investigate: find the code involved and the root cause, or what is missing.
             Do not change code and do not open a PR.
