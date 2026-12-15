@@ -2,7 +2,10 @@ name: Agent
 
 # A Claude agent that works on issues. Only the repository owner can start it:
 # the repository is public, and the agent spends the owner's token.
-# - A new or reopened issue: the agent investigates and comments with a plan. It does not change code.
+# - A new or reopened issue: the agent investigates and comments with a plan. Then:
+#   - written by the owner, clear and low risk: it implements the plan and opens a PR.
+#   - otherwise it waits: a question for the owner, or the owner's "@claude go".
+#   Issues from other people get no agent at all: the owner judges them first.
 # - "@claude" in a comment: the agent does what the comment asks, for example "@claude go".
 # - When the agent opens a PR, a fresh agent reviews it and posts a review with a verdict.
 #   "@claude review" on a PR asks for that again.
@@ -69,9 +72,40 @@ jobs:
             Do not change code and do not open a PR.
             Post one comment on the issue with what you found and a short plan.
             Set the issue type with `gh issue edit ${{ github.event.issue.number }} --type <Bug, Feature or Task>`. Do not add labels.
-            Then set the issue's "Stage" field. If something is unclear, or the plan needs a choice, ask in the comment and set it to "Needs input".
-            Otherwise set it to "Ready". Use:
-              gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/issue-field-values -H "X-GitHub-Api-Version: 2026-03-10" -F 'issue_field_values[][field_id]=51428703' -f 'issue_field_values[][value]=<Needs input or Ready>'
+            Then set the issue's "Stage" field to one of:
+            - "Needs input": something is unclear, or the plan needs a choice. Ask in the comment.
+            - "In progress": you will implement it now, with no input from the owner. Only when all of these hold:
+              the owner wrote the issue (${{ github.event.issue.user.login == github.repository_owner && 'yes, here' || 'no, here: never pick this' }}),
+              the issue and the plan are clear, with no open question,
+              it is not an architectural change (no new crate, no change to the shared core or to how modules work together),
+              and it is low risk (not lock, polkit, passwords or other security code, no CI or workflow change, no new dependency).
+              For example: a bug fix, a typo, a new module, a new setting in an existing module. Say in the comment that you start.
+            - "Needs approval": the plan is clear, but it needs the owner's go ("@claude go").
+            Use:
+              gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/issue-field-values -H "X-GitHub-Api-Version: 2026-03-10" -F 'issue_field_values[][field_id]=51428703' -f 'issue_field_values[][value]=<the value>'
+      - id: stage
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stage=$(gh api repos/$GITHUB_REPOSITORY/issues/${{ github.event.issue.number }}/issue-field-values -H "X-GitHub-Api-Version: 2026-03-10" \
+              -q '.[] | select(.issue_field_id == 51428703) | .single_select_option.name')
+          echo "stage=$stage" >> "$GITHUB_OUTPUT"
+      # A fresh session implements the plan. The author check is here too, not only in the prompt.
+      - if: >
+          github.event_name == 'issues' && steps.stage.outputs.stage == 'In progress' &&
+          github.event.issue.user.login == github.repository_owner
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
+          prompt: |
+            Implement issue #${{ github.event.issue.number }} in ${{ github.repository }}.
+            Read the issue and the plan in its comments with `gh issue view ${{ github.event.issue.number }} --comments`.
+            Work on a new branch `claude/issue-${{ github.event.issue.number }}`, follow AGENTS.md, and open the PR. It closes the issue.
+            If the work turns out larger or riskier than the plan said, stop: do not open a PR. Explain in a comment on the issue,
+            and set its "Stage" field to "Needs input":
+              gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/issue-field-values -H "X-GitHub-Api-Version: 2026-03-10" -F 'issue_field_values[][field_id]=51428703' -f 'issue_field_values[][value]=Needs input'
       - if: github.event_name == 'issue_comment' && !github.event.issue.pull_request
         uses: anthropics/claude-code-action@v1
         with:
@@ -79,7 +113,7 @@ jobs:
           claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
       # The PR the agent opened in this run, if any, for the reviewer below.
       - id: opened
-        if: github.event_name == 'issue_comment' && !github.event.issue.pull_request
+        if: github.event_name == 'issues' || (github.event_name == 'issue_comment' && !github.event.issue.pull_request)
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "pr=$(gh pr view --json number -q .number 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
