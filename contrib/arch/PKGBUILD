@@ -20,6 +20,7 @@ optdepends=(
   'bluez: Bluetooth'
   'power-profiles-daemon: power modes'
   'wl-clipboard: clipboard history'
+  'wl-mirror: mirror an output on another one'
   'fprintd: fingerprint unlock'
   'pacman-contrib: the System Updates plugin'
   'kdeconnect: the KDE Connect plugin'

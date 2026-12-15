@@ -27,7 +27,7 @@ want a shell you can shape at will, other niri shells will suit you better.
 - niri 26.04 or newer
 - GTK 4.22+, libadwaita 1.9+, gtk4-layer-shell
 - NetworkManager, PipeWire, UPower, BlueZ, power-profiles-daemon
-- Optional: `wl-clipboard` (clipboard history), `evolution-data-server` (calendar events),
+- Optional: `wl-clipboard` (clipboard history), `wl-mirror` (mirror an output), `evolution-data-server` (calendar events),
   `udisks2` (removable drives)
 
 ## Install

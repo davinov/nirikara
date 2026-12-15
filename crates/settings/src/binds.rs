@@ -17,6 +17,8 @@ pub const ACTIONS: &[Action] = &[
     ("calendar", "Calendar and Notifications", Some("notifications"), "Mod+N", &["gapplication", "action", "dev.nirikara.Shell", "calendar"]),
     // niri's own screenshot binds (Print) already cover most of it.
     ("screenshots", "Screenshots", Some("screenshots"), "", &["gapplication", "action", "dev.nirikara.Shell", "screenshots"]),
+    // No default: it needs a second output, and the keys are for you to pick.
+    ("mirror", "Mirror an Output", Some("mirror"), "", &["gapplication", "action", "dev.nirikara.Shell", "mirror"]),
     ("monitor", "System Monitor", Some("monitor"), "Ctrl+Shift+Escape", &["gapplication", "action", "dev.nirikara.Shell", "monitor"]),
     // No default: niri's own config binds Mod+Escape (keyboard shortcuts inhibit).
     ("power-menu", "Power Menu", Some("power"), "", &["gapplication", "action", "dev.nirikara.Shell", "power-menu"]),

@@ -18,6 +18,7 @@ pub mod keyboard;
 pub mod launcher;
 pub mod lock;
 pub mod media;
+pub mod mirror;
 pub mod monitor;
 pub mod network;
 pub mod notifications;
@@ -76,6 +77,7 @@ pub fn all() -> Vec<Module> {
         events::MODULE,
         clipboard::MODULE,
         screenshots::MODULE,
+        mirror::MODULE,
         // Before the other status zones: its icons come right after the clock.
         privacy::MODULE,
         monitor::MODULE,
