@@ -66,7 +66,7 @@ jobs:
             Follow AGENTS.md. Investigate: find the code involved and the root cause, or what is missing.
             Do not change code and do not open a PR.
             Post one comment on the issue with what you found and a short plan.
-            If something is unclear, or the plan needs a choice, ask in the comment and add the label "needs-david".
+            If something is unclear, or the plan needs a choice, ask in the comment and add the label "need-input".
             Otherwise add the label "ready".
       - if: github.event_name == 'issue_comment' && !github.event.issue.pull_request
         uses: anthropics/claude-code-action@v1
