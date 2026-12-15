@@ -2,6 +2,7 @@
 //! The modules add theirs; the gallery adds the core ones and the settings window.
 
 use crate::stage::Stage;
+use gtk::glib;
 use gtk::prelude::*;
 use nirikara_core::island;
 use std::rc::Rc;
@@ -12,7 +13,8 @@ enum Story {
     Module(usize),
 }
 
-pub fn sidebar(stage: &Rc<Stage>) -> gtk::Widget {
+/// `first`: the title of a story to open at start (the --story option).
+pub fn sidebar(stage: &Rc<Stage>, first: Option<&str>) -> gtk::Widget {
     let mut stories: Vec<(&str, Story)> = vec![
         ("Island: idle", Story::Own(|_| {})),
         ("Quick settings", Story::Own(|s| s.island.show(island::QUICK_SETTINGS))),
@@ -25,6 +27,13 @@ pub fn sidebar(stage: &Rc<Stage>) -> gtk::Widget {
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).width_request(220).build();
     for (title, _) in &stories {
         list.append(&gtk::Label::builder().label(*title).xalign(0.0).build());
+    }
+    let first = first.and_then(|name| stories.iter().position(|(t, _)| *t == name));
+    if let Some(row) = first.and_then(|i| list.row_at_index(i as i32)) {
+        // After the window shows: the stage needs its size.
+        glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || {
+            row.activate();
+        });
     }
     let stories: Vec<Story> = stories.into_iter().map(|(_, s)| s).collect();
     let stage = stage.clone();

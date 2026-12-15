@@ -36,7 +36,7 @@ jobs:
       - run: >
           pacman -Syu --noconfirm --needed base-devel git rust clang nodejs github-cli unzip bubblewrap socat
           gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
-          niri weston grim mesa dbus ttf-dejavu adwaita-icon-theme
+          niri weston grim mesa dbus ttf-dejavu adwaita-icon-theme wl-mirror
       # Not actions/checkout: it cannot fetch from a SHA-256 repository.
       - run: |
           git config --global --add safe.directory '*'
@@ -66,3 +66,10 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
+      # The screenshots the agent took (see AGENTS.md), linked from its PR.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shots
+          path: shots/
+          if-no-files-found: ignore

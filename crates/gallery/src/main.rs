@@ -12,8 +12,10 @@ mod stories;
 use adw::prelude::*;
 use gtk::glib;
 use nirikara_core::Shell;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-fn build(app: &adw::Application) {
+fn build(app: &adw::Application, story: Option<&str>) {
     let shell = Shell::headless(app, &nirikara_modules::with_plugins());
     shell.style().watch_source();
 
@@ -27,7 +29,7 @@ fn build(app: &adw::Application) {
 
     let stage = stage::Stage::new(&shell);
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    content.append(&stories::sidebar(&stage));
+    content.append(&stories::sidebar(&stage, story));
     content.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     content.append(&stage.overlay);
     content.append(&gtk::Separator::new(gtk::Orientation::Vertical));
@@ -53,9 +55,17 @@ fn main() -> glib::ExitCode {
     // Plugins read it to show fake data. SAFETY: no other thread runs yet.
     unsafe { std::env::set_var(nirikara_plugin::GALLERY_ENV, "1") };
     let app = adw::Application::new(Some("dev.nirikara.Gallery"), Default::default());
-    app.connect_activate(|app| match app.active_window() {
+    // --story <title>: open that story at start, for screenshots.
+    app.add_main_option("story", glib::Char::from(b's'), glib::OptionFlags::NONE, glib::OptionArg::String, "Open this story at start", Some("TITLE"));
+    let story: Rc<RefCell<Option<String>>> = Rc::default();
+    let s = story.clone();
+    app.connect_handle_local_options(move |_, options| {
+        *s.borrow_mut() = options.lookup::<String>("story").ok().flatten();
+        std::ops::ControlFlow::Continue(())
+    });
+    app.connect_activate(move |app| match app.active_window() {
         Some(w) => w.present(),
-        None => build(app),
+        None => build(app, story.borrow().as_deref()),
     });
     app.run()
 }

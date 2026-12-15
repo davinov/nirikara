@@ -11,6 +11,7 @@ This file only adds what an agent needs on top of it.
 - Most readers are not native English speakers. In comments, commits, issues and PRs, write short, plain sentences with common words.
 - Commit subjects: imperative and sentence case, with no prefix. For example, "Show the privacy icons right after the clock".
 - Keep PR descriptions short: what changes and why. Link the issue.
+- Open the PR yourself (`gh pr create`), after the checks below pass.
 
 ## Check your work
 
@@ -23,8 +24,30 @@ scripts/headless.sh screenshot.png
 ```
 
 `scripts/headless.sh` starts the shell in a real niri session, with no screen and no GPU, and saves a screenshot.
-Look at the screenshot. For a visible change, attach it to the PR.
 `scripts/nested.sh` and the gallery open windows. Use them only when you run on a desktop.
+
+## UI changes
+
+- Each new page, popup or state gets a gallery story (`reg.gallery_story`), on fake data.
+- Take a screenshot of each story, and look at it:
+
+  ```sh
+  scripts/headless.sh shots/<name>.png target/debug/nirikara-gallery --story "<story title>"
+  ```
+
+  In CI, the files in `shots/` are uploaded with the run. Link the run in the PR.
+- The bar is the rest of the shell: it must look like it belongs in GNOME.
+  Compare with [the screenshots](website/src/assets/shots/) and with the closest page (media, screenshots, quick settings).
+  - Use libadwaita widgets and style classes (`boxed-list`, `pill`, `suggested-action`…) before your own CSS.
+  - Reuse `nirikara_core::widgets` (headers, tiles, sliders) and the same spacing as the other pages.
+  - Icons over raw names: show what a user knows (a model name, an icon), not only `eDP-1`.
+- Fix what looks wrong in your screenshot before you open the PR. Say in the PR what still looks off.
+
+## Tools
+
+You may install a tool with `pacman` to test your change, when it is small and comes from Arch's official repositories (core, extra).
+Never use the AUR or a script from the web.
+If the change depends on the tool, also add it to the package lists in [agent.yml](.github/workflows/agent.yml) and [check.yml](.github/workflows/check.yml).
 
 ## Repository
 
