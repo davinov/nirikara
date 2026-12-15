@@ -16,7 +16,7 @@ jobs:
       - run: >
           pacman -Syu --noconfirm --needed base-devel git rust clang
           gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
-          niri weston grim mesa dbus ttf-dejavu adwaita-icon-theme
+          niri weston grim wtype mesa dbus ttf-dejavu adwaita-icon-theme
       # Not actions/checkout: it cannot fetch from a SHA-256 repository.
       - run: |
           git config --global --add safe.directory '*'

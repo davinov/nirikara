@@ -44,7 +44,7 @@ jobs:
       - run: >
           pacman -Syu --noconfirm --needed base-devel git rust clang nodejs npm github-cli unzip bubblewrap socat
           gtk4 libadwaita gtk4-layer-shell libpeas-2 polkit pam libglvnd
-          niri weston grim mesa dbus ttf-dejavu adwaita-icon-theme wl-mirror
+          niri weston grim wtype mesa dbus ttf-dejavu adwaita-icon-theme wl-mirror
       - run: npm install --global @buildinternet/uploads@0.65.0
       # Not actions/checkout: it cannot fetch from a SHA-256 repository.
       - run: |

@@ -35,6 +35,17 @@ scripts/headless.sh screenshot.png
   scripts/headless.sh shots/<name>.png target/debug/nirikara-gallery --story "<story title>"
   ```
 
+- Also test it in the real shell. Open the page and drive it with steps, then take shots.
+  The script's header lists the steps. For example:
+
+  ```sh
+  scripts/headless.sh shots/qs-down.png --do 'gapplication action dev.nirikara.Shell quick-settings' \
+      --shot shots/qs.png --do 'wtype -k Down'
+  ```
+
+  The page actions are in `crates/settings/src/binds.rs`. The real session has no system bus in CI:
+  network, battery and Bluetooth show as missing. Use the gallery for those states.
+
 - Show them in the PR: once it is open, run `uploads attach shots/*.png`. It uploads the images and shows them in one comment on the PR. Run it again after new shots: it updates that comment.
 - The bar is the rest of the shell: it must look like it belongs in GNOME.
   Compare with [the screenshots](website/src/assets/shots/) and with the closest page (media, screenshots, quick settings).
