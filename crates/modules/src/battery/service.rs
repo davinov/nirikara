@@ -1,52 +1,139 @@
-//! Battery through UPower's display device.
+//! Battery through UPower: the display device for the level and the power,
+//! and the battery itself for its health and its history.
 
 use gtk::gio;
+use gtk::prelude::*;
 use nirikara_core::{Observable, dbus};
+use std::cell::RefCell;
 use std::rc::Rc;
+
+/// The time span of the history.
+pub const HISTORY_SECS: u32 = 6 * 3600;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct BatteryState {
     pub present: bool,
     pub percent: f64,
     pub charging: bool,
+    /// Plugged in and full, or no longer charging.
+    pub full: bool,
     /// Symbolic icon name chosen by UPower.
     pub icon: String,
+    /// Power in or out of the battery, in watts. 0 when unknown.
+    pub rate: f64,
+    /// Seconds left, 0 when unknown.
+    pub time_to_empty: i64,
+    pub time_to_full: i64,
+    /// Health: the full charge now, as a percent of the design. 0 when unknown.
+    pub capacity: f64,
 }
+
+/// A level in the history: unix time in seconds and percent.
+pub type Point = (i64, f64);
 
 pub struct Battery {
     pub state: Rc<Observable<BatteryState>>,
+    /// The level over the last [`HISTORY_SECS`], oldest first.
+    pub history: Rc<Observable<Vec<Point>>>,
+    /// The battery itself: the display device has no health or history.
+    device: Rc<RefCell<Option<gio::DBusProxy>>>,
 }
 
 impl Battery {
     pub fn new() -> Rc<Self> {
         let state = Observable::new(BatteryState::default());
-        let s = state.clone();
+        let history = Observable::new(Vec::new());
+        let device = Rc::new(RefCell::new(None));
+        let (s, d) = (state.clone(), device.clone());
         nirikara_core::spawn(async move {
-            let proxy = match dbus::proxy(
-                gio::BusType::System,
-                "org.freedesktop.UPower",
-                "/org/freedesktop/UPower/devices/DisplayDevice",
-                "org.freedesktop.UPower.Device",
-            )
-            .await
-            {
+            let proxy = match upower_device("/org/freedesktop/UPower/devices/DisplayDevice").await {
                 Ok(p) => p,
                 Err(e) => return eprintln!("battery: {e}"),
             };
+            let st = s.clone();
             let read = move |p: &gio::DBusProxy| {
                 // UPower states: 1 charging, 4 fully charged, 5 pending charge.
-                let st: u32 = dbus::prop(p, "State").unwrap_or(0);
-                s.update(BatteryState {
+                let state: u32 = dbus::prop(p, "State").unwrap_or(0);
+                st.update(BatteryState {
                     present: dbus::prop(p, "IsPresent").unwrap_or(false),
                     percent: dbus::prop(p, "Percentage").unwrap_or(0.0),
-                    charging: matches!(st, 1 | 4 | 5),
+                    charging: matches!(state, 1 | 4 | 5),
+                    full: matches!(state, 4 | 5),
                     icon: dbus::prop(p, "IconName").unwrap_or_default(),
+                    rate: dbus::prop(p, "EnergyRate").unwrap_or(0.0),
+                    time_to_empty: dbus::prop(p, "TimeToEmpty").unwrap_or(0),
+                    time_to_full: dbus::prop(p, "TimeToFull").unwrap_or(0),
+                    capacity: st.get().capacity,
                 });
             };
             read(&proxy);
             dbus::on_props_changed(&proxy, read);
             std::mem::forget(proxy); // lives as long as the shell
+
+            let Some(battery) = find_battery().await else { return };
+            let read = move |p: &gio::DBusProxy| {
+                let mut b = s.get();
+                b.capacity = dbus::prop(p, "Capacity").unwrap_or(0.0);
+                s.update(b);
+            };
+            read(&battery);
+            dbus::on_props_changed(&battery, read);
+            d.replace(Some(battery));
         });
-        Rc::new(Self { state })
+        Rc::new(Self { state, history, device })
+    }
+
+    /// Reads the history again. UPower keeps it, so it survives a restart of the shell.
+    pub fn load_history(&self) {
+        let Some(device) = self.device.borrow().clone() else { return };
+        let history = self.history.clone();
+        nirikara_core::spawn(async move {
+            let args = ("charge", HISTORY_SECS, 200u32).to_variant();
+            match device.call_future("GetHistory", Some(&args), gio::DBusCallFlags::NONE, -1).await {
+                Ok(v) => match v.get::<(Vec<(u32, f64, u32)>,)>() {
+                    Some((points,)) => history.update(clean(points)),
+                    None => eprintln!("battery: unexpected history {v}"),
+                },
+                Err(e) => eprintln!("battery: history: {e}"),
+            }
+        });
+    }
+}
+
+async fn upower_device(path: &str) -> Result<gio::DBusProxy, gtk::glib::Error> {
+    dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", path, "org.freedesktop.UPower.Device").await
+}
+
+/// The first battery that powers the computer (not a mouse or a phone).
+async fn find_battery() -> Option<gio::DBusProxy> {
+    let upower = dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower").await.ok()?;
+    let reply = upower.call_future("EnumerateDevices", None, gio::DBusCallFlags::NONE, -1).await.ok()?;
+    let (paths,) = reply.get::<(Vec<gtk::glib::variant::ObjectPath>,)>()?;
+    for path in paths {
+        let Ok(p) = upower_device(path.as_str()).await else { continue };
+        // Type 2 is a battery.
+        if dbus::prop::<u32>(&p, "Type") == Some(2) && dbus::prop(&p, "PowerSupply").unwrap_or(false) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// UPower's history, newest first, with unknown states (0) and empty levels:
+/// keeps the known levels, oldest first.
+fn clean(points: Vec<(u32, f64, u32)>) -> Vec<Point> {
+    let mut out: Vec<Point> = points.into_iter().filter(|&(t, v, state)| t > 0 && v > 0.0 && state != 0).map(|(t, v, _)| (i64::from(t), v)).collect();
+    out.sort_by_key(|p| p.0);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_is_oldest_first_without_unknown_points() {
+        let raw = vec![(300, 70.0, 2), (200, 0.0, 0), (100, 80.0, 2), (150, 75.0, 0)];
+        assert_eq!(clean(raw), vec![(100, 80.0), (300, 70.0)]);
     }
 }
