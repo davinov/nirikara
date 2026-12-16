@@ -11,8 +11,6 @@ name: Agent
 # - "@claude" in a comment: the agent does what the comment asks, for example "@claude go".
 # - When the agent opens a PR, a fresh agent reviews it and posts a review with a verdict.
 #   "@claude review" on a PR asks for that again.
-# - Codex then reviews it too, as a second opinion from another model and another account.
-#   "@codex review" on a PR asks for that again.
 
 on:
   issues:
@@ -47,8 +45,6 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 90
-    outputs:
-      pr: ${{ steps.opened.outputs.pr }}
     # One agent at a time per issue or PR.
     concurrency: agent-${{ github.event.issue.number || github.event.pull_request.number }}
     # uploads.sh hosts the agent's screenshots and posts them on the PR. GitHub's own
@@ -200,46 +196,3 @@ jobs:
             Post one review with `gh pr review ${{ steps.opened.outputs.pr || github.event.issue.number }} --comment --body-file <file>`.
             Say what you checked, and what is wrong with file:line. Keep it short.
             End with one line: "Verdict: pass", "Verdict: changes needed" or "Verdict: unsure". When in doubt, say unsure.
-
-  # Codex holds no GitHub token and runs read-only: it only reads the code and writes its
-  # review to a file. The next step posts it as github-actions[bot], not as claude[bot], so it
-  # can request changes on the agent's PRs. It never approves: the owner does.
-  codex-review:
-    needs: agent
-    if: >
-      always() && (needs.agent.outputs.pr != '' ||
-      (github.actor == github.repository_owner && github.event.issue.pull_request && contains(github.event.comment.body, '@codex review')))
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
-      PR: ${{ needs.agent.outputs.pr || github.event.issue.number }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: refs/pull/${{ needs.agent.outputs.pr || github.event.issue.number }}/head
-          fetch-depth: 0
-      # Codex has no token, so it gets the issue here.
-      - run: |
-          git fetch -q origin main
-          for n in $(gh pr view "$PR" --json closingIssuesReferences -q '.closingIssuesReferences[].number'); do
-            gh issue view "$n"
-          done > "$RUNNER_TEMP/issue.md"
-      - uses: openai/codex-action@v1
-        with:
-          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-          sandbox: read-only
-          output-file: ${{ runner.temp }}/review.md
-          prompt: |
-            Review the change on this branch: `git diff origin/main...HEAD`. Another agent wrote it.
-            The issue it closes is in ${{ runner.temp }}/issue.md (empty if it closes none).
-            Read AGENTS.md: it has the project's rules. Read the code around the diff.
-            Check that the diff does what the issue asks and nothing more, that it is correct, and that it follows AGENTS.md.
-            You cannot build or run anything. Another reviewer already ran the checks.
-            Write the review in Markdown: what is wrong, with file:line, in short and plain sentences.
-            End with one line: "Verdict: pass", "Verdict: changes needed" or "Verdict: unsure". When in doubt, say unsure.
-      - run: |
-          flag=--comment
-          grep -qi 'Verdict:\*\* *changes needed\|Verdict: *changes needed' "$RUNNER_TEMP/review.md" && flag=--request-changes
-          gh pr review "$PR" $flag --body-file "$RUNNER_TEMP/review.md" ||
-              gh pr review "$PR" --comment --body-file "$RUNNER_TEMP/review.md"
