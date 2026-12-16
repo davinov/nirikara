@@ -45,7 +45,7 @@ impl Battery {
         let state = Observable::new(BatteryState::default());
         let history = Observable::new(Vec::new());
         let device = Rc::new(RefCell::new(None));
-        let (s, d) = (state.clone(), device.clone());
+        let (s, d, h) = (state.clone(), device.clone(), history.clone());
         nirikara_core::spawn(async move {
             let proxy = match upower_device("/org/freedesktop/UPower/devices/DisplayDevice").await {
                 Ok(p) => p,
@@ -71,23 +71,15 @@ impl Battery {
             dbus::on_props_changed(&proxy, read);
             std::mem::forget(proxy); // lives as long as the shell
 
-            let batteries = Rc::new(find_batteries().await);
-            let all = batteries.clone();
-            let read = move |_: &gio::DBusProxy| {
-                let mut b = s.get();
-                b.capacity = health(all.iter().map(|p| (dbus::prop(p, "EnergyFull").unwrap_or(0.0), dbus::prop(p, "EnergyFullDesign").unwrap_or(0.0))));
-                s.update(b);
-            };
-            for p in batteries.iter() {
-                dbus::on_props_changed(p, read.clone());
-            }
-            if let Some(p) = batteries.first() {
-                read(p);
-            }
-            // shortcut: no graph with several batteries. UPower keeps one history per battery,
-            // and adding them up needs weights and shared timestamps. Do it if users ask.
-            if let [battery] = batteries.as_slice() {
-                d.replace(Some(battery.clone()));
+            let Ok(upower) = dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower").await else { return };
+            let list: Rc<RefCell<Vec<gio::DBusProxy>>> = Rc::default();
+            // A battery can be plugged in or pulled out while the shell runs.
+            let u = upower.clone(); // lives as long as the shell, like the display device
+            let refresh = Rc::new(move || nirikara_core::spawn(watch_batteries(u.clone(), list.clone(), s.clone(), d.clone(), h.clone())));
+            refresh();
+            for signal in ["DeviceAdded", "DeviceRemoved"] {
+                let r = refresh.clone();
+                dbus::on_signal(&upower, signal, move |_| r());
             }
         });
         Rc::new(Self { state, history, device })
@@ -95,19 +87,50 @@ impl Battery {
 
     /// Reads the history again. UPower keeps it, so it survives a restart of the shell.
     pub fn load_history(&self) {
-        let Some(device) = self.device.borrow().clone() else { return };
-        let history = self.history.clone();
-        nirikara_core::spawn(async move {
-            let args = ("charge", HISTORY_SECS, 200u32).to_variant();
-            match device.call_future("GetHistory", Some(&args), gio::DBusCallFlags::NONE, -1).await {
-                Ok(v) => match v.get::<(Vec<(u32, f64, u32)>,)>() {
-                    Some((points,)) => history.update(clean(points)),
-                    None => eprintln!("battery: unexpected history {v}"),
-                },
-                Err(e) => eprintln!("battery: history: {e}"),
-            }
-        });
+        if let Some(device) = self.device.borrow().clone() {
+            load_history(device, self.history.clone());
+        }
     }
+}
+
+fn load_history(device: gio::DBusProxy, history: Rc<Observable<Vec<Point>>>) {
+    nirikara_core::spawn(async move {
+        let args = ("charge", HISTORY_SECS, 200u32).to_variant();
+        match device.call_future("GetHistory", Some(&args), gio::DBusCallFlags::NONE, -1).await {
+            Ok(v) => match v.get::<(Vec<(u32, f64, u32)>,)>() {
+                Some((points,)) => history.update(clean(points)),
+                None => eprintln!("battery: unexpected history {v}"),
+            },
+            Err(e) => eprintln!("battery: history: {e}"),
+        }
+    });
+}
+
+/// Finds the batteries again, and follows their health. Keeps a history only
+/// with one battery.
+async fn watch_batteries(upower: gio::DBusProxy, list: Rc<RefCell<Vec<gio::DBusProxy>>>, state: Rc<Observable<BatteryState>>, device: Rc<RefCell<Option<gio::DBusProxy>>>, history: Rc<Observable<Vec<Point>>>) {
+    let found = find_batteries(&upower).await;
+    for p in &found {
+        // The handler reads the shared list: an old proxy that is dropped takes its handler with it.
+        let (l, st) = (list.clone(), state.clone());
+        dbus::on_props_changed(p, move |_| read_health(&l.borrow(), &st));
+    }
+    read_health(&found, &state);
+    // shortcut: no graph with several batteries. UPower keeps one history per battery,
+    // and adding them up needs weights and shared timestamps. Do it if users ask.
+    let one = if let [battery] = found.as_slice() { Some(battery.clone()) } else { None };
+    match &one {
+        Some(battery) => load_history(battery.clone(), history),
+        None => history.update(Vec::new()),
+    }
+    device.replace(one);
+    list.replace(found);
+}
+
+fn read_health(batteries: &[gio::DBusProxy], state: &Observable<BatteryState>) {
+    let mut b = state.get();
+    b.capacity = health(batteries.iter().map(|p| (dbus::prop(p, "EnergyFull").unwrap_or(0.0), dbus::prop(p, "EnergyFullDesign").unwrap_or(0.0))));
+    state.update(b);
 }
 
 async fn upower_device(path: &str) -> Result<gio::DBusProxy, gtk::glib::Error> {
@@ -115,9 +138,8 @@ async fn upower_device(path: &str) -> Result<gio::DBusProxy, gtk::glib::Error> {
 }
 
 /// The batteries that power the computer (not a mouse or a phone).
-async fn find_batteries() -> Vec<gio::DBusProxy> {
+async fn find_batteries(upower: &gio::DBusProxy) -> Vec<gio::DBusProxy> {
     let mut out = Vec::new();
-    let Ok(upower) = dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower").await else { return out };
     let Ok(reply) = upower.call_future("EnumerateDevices", None, gio::DBusCallFlags::NONE, -1).await else { return out };
     let Some((paths,)) = reply.get::<(Vec<gtk::glib::variant::ObjectPath>,)>() else { return out };
     for path in paths {
