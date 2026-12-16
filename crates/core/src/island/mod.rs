@@ -42,8 +42,15 @@ pub fn zone(content: &impl IsA<gtk::Widget>, island: Weak<Island>, page: &'stati
 /// The layer windows of an island on a real output.
 pub struct Surface {
     pub window: gtk::Window,
-    /// Invisible full-screen surface under an open panel: a click on it closes the panel.
+    /// The shade under a modal page. Always mapped, and mapped before the island,
+    /// so it stays under the island on the overlay layer. Idle: 1x1, invisible,
+    /// on the background layer.
     pub(crate) catcher: gtk::Window,
+    /// A 1x1 window that holds an empty popover with a popup grab: niri closes
+    /// it on a click in another app. Used instead of the catcher for pages that
+    /// are not modal. It takes no keyboard, so niri leaves the keys to the island.
+    pub(crate) grabber: gtk::Window,
+    popover: gtk::Popover,
 }
 
 struct ModulePage {
@@ -84,6 +91,8 @@ pub struct Island {
     osd_flash: Cell<u64>,
     popup: gtk::Box,
     connector: Option<String>,
+    /// The popup grab is ours: its close means a click in another app.
+    grabbing: Cell<bool>,
     /// The parts the modules fill: rebuilt in place when a module starts or stops.
     quick: RefCell<gtk::Stack>,
     pages: RefCell<HashMap<&'static str, ModulePage>>,
@@ -98,17 +107,33 @@ impl Island {
         let window = layer::window(&shell.app, monitor, &[Edge::Top], attached);
         window.set_exclusive_zone(layer::GLASS_HEIGHT);
 
-        let catcher = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right], false);
-        catcher.set_namespace(Some(layer::CATCHER_NAMESPACE));
+        let catcher = layer::window(&shell.app, monitor, &[], false);
+        catcher.set_namespace(Some(layer::MODAL_NAMESPACE));
         // Resizable, so it takes the full output size niri gives it.
         catcher.set_resizable(true);
-        catcher.add_css_class("catcher");
+        catcher.set_default_size(1, 1);
+        catcher.set_layer(Layer::Background);
+        catcher.set_css_classes(&["shell", "catcher", "leaving"]);
         for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             catcher.set_margin(edge, 0);
         }
 
+        let grabber = layer::window(&shell.app, monitor, &[Edge::Top, Edge::Left], false);
+        grabber.set_namespace(Some(layer::CATCHER_NAMESPACE));
+        grabber.set_layer(Layer::Overlay);
+        grabber.add_css_class("grabber");
+        let anchor = gtk::Box::builder().width_request(1).height_request(1).build();
+        grabber.set_child(Some(&anchor));
+        let popover = gtk::Popover::builder()
+            .autohide(true)
+            .has_arrow(false)
+            .css_classes(["grabber"])
+            .child(&gtk::Box::builder().width_request(1).height_request(1).build())
+            .build();
+        popover.set_parent(&anchor);
+
         let connector = monitor.connector().map(|c| c.to_string());
-        let surface = Surface { window: window.clone(), catcher: catcher.clone() };
+        let surface = Surface { window: window.clone(), catcher: catcher.clone(), grabber: grabber.clone(), popover: popover.clone() };
         let this = Self::build(shell, Some(surface), connector);
         // Like `frame` in `build`: the surface grows one frame after the OSD pane.
         let fit = gtk::ScrolledWindow::builder()
@@ -149,18 +174,34 @@ impl Island {
         });
         window.add_controller(keys);
 
-        let click = gtk::GestureClick::new();
+        // An empty window takes no clicks; a box that fills it does. A modal page
+        // stays: a click on the shade does nothing, only Escape or its own buttons close it.
+        catcher.set_child(Some(&gtk::Box::builder().hexpand(true).vexpand(true).build()));
+
+        let p = popover.clone();
         let weak = this.me.clone();
-        click.connect_pressed(move |_, _, _, _| {
-            // A modal page stays: only Escape or its own buttons close it.
-            if let Some(this) = weak.upgrade().filter(|t| !t.modal()) {
-                this.collapse();
+        grabber.connect_map(move |_| {
+            if weak.upgrade().is_some_and(|t| t.grabbing.get()) {
+                p.popup();
             }
         });
-        // An empty window takes no clicks; a box that fills it does.
-        let area = gtk::Box::builder().hexpand(true).vexpand(true).build();
-        area.add_controller(click);
-        catcher.set_child(Some(&area));
+        // GTK closes the popover on a click in any other window of the shell,
+        // the island included. A click on the island keeps the page: grab again.
+        let on_island = gtk::EventControllerMotion::new();
+        window.add_controller(on_island.clone());
+        let weak = this.me.clone();
+        popover.connect_closed(move |p| {
+            let Some(this) = weak.upgrade() else { return };
+            if !this.grabbing.get() {
+                return;
+            }
+            if on_island.contains_pointer() {
+                let p = p.clone();
+                glib::idle_add_local_once(move || p.popup());
+                return;
+            }
+            this.collapse();
+        });
         this
     }
 
@@ -229,6 +270,7 @@ impl Island {
             generation: Cell::new(0),
             osd,
             osd_flash: Cell::new(0),
+            grabbing: Cell::new(false),
             popup,
             connector,
             quick: RefCell::new(gtk::Stack::new()),
@@ -345,7 +387,7 @@ impl Island {
         let Some(s) = &self.surface else { return };
         let page = self.page.borrow().clone();
         if self.interactive(&page) {
-            // Above the catcher (top layer), and owner of the keyboard.
+            // Above fullscreen windows and the modal shade, and owner of the keyboard.
             s.window.set_layer(Layer::Overlay);
             s.window.set_keyboard_mode(KeyboardMode::Exclusive);
         } else {
@@ -356,16 +398,20 @@ impl Island {
             s.window.set_layer(if over { Layer::Overlay } else { Layer::Top });
         }
         let modal = self.modal();
-        if modal != s.catcher.has_css_class("modal") {
-            // The namespace changes only while the surface is unmapped.
-            s.catcher.set_visible(false);
-            s.catcher.set_namespace(Some(if modal { layer::MODAL_NAMESPACE } else { layer::CATCHER_NAMESPACE }));
-            match modal {
-                true => s.catcher.add_css_class("modal"),
-                false => s.catcher.remove_css_class("modal"),
+        set_catcher(&s.catcher, modal);
+        let grab = !modal && self.interactive(&page);
+        if grab != self.grabbing.get() {
+            self.grabbing.set(grab);
+            if grab {
+                s.grabber.set_visible(true);
+                if s.grabber.is_mapped() {
+                    s.popover.popup();
+                }
+            } else {
+                s.popover.popdown();
+                s.grabber.set_visible(false);
             }
         }
-        set_catcher(&s.catcher, modal || self.interactive(&page));
     }
 
     fn sync_busy(&self) {
@@ -468,19 +514,23 @@ impl Island {
     }
 }
 
-/// Shows or hides the click catcher with a fade (style.css), so its faint shade
-/// does not change the screen's light at once. While it fades out, clicks go
-/// through it to the windows.
+/// Shows or hides the modal shade with a fade (style.css), so it does not change
+/// the screen's light at once. While it fades out, clicks go through it to the windows.
 fn set_catcher(catcher: &gtk::Window, show: bool) {
+    let edges = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
     if show {
         catcher.remove_css_class("leaving");
-        catcher.set_visible(true);
+        // A new layer or size keeps the map order: still under the island.
+        for edge in edges {
+            catcher.set_anchor(edge, true);
+        }
+        catcher.set_layer(Layer::Overlay);
         if let Some(surface) = catcher.surface() {
             surface.set_input_region(None); // the whole window
         }
         return;
     }
-    if !catcher.is_visible() || catcher.has_css_class("leaving") {
+    if catcher.has_css_class("leaving") {
         return;
     }
     catcher.add_css_class("leaving");
@@ -491,8 +541,11 @@ fn set_catcher(catcher: &gtk::Window, show: bool) {
     glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
         // Shown again meanwhile: "leaving" is gone, keep it.
         if let Some(c) = c.upgrade().filter(|c| c.has_css_class("leaving")) {
-            c.set_visible(false);
-            c.remove_css_class("leaving");
+            for edge in edges {
+                c.set_anchor(edge, false);
+            }
+            c.set_default_size(1, 1);
+            c.set_layer(Layer::Background);
         }
     });
 }

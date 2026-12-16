@@ -185,20 +185,14 @@ window.shell {
   background: none;
 }
 
-/* Not fully transparent: a fully transparent surface gets no clicks. It fades in
-   and out (see set_catcher), so its faint shade never changes the light at once. */
+/* A modal page shows: the screens behind it are dimmed (and blurred by niri).
+   It fades in and out (see set_catcher), so the light never changes at once. */
 window.shell.catcher {
-  background: rgba(0, 0, 0, 0.01);
-  animation: intro-fade 200ms ease-out;
+  background: rgba(0, 0, 0, 0.35);
   transition: opacity 200ms ease-in;
 }
 window.shell.catcher.leaving {
   opacity: 0;
-}
-/* A modal page shows: the screens behind it are dimmed (and blurred by niri). */
-window.shell.catcher.modal {
-  background: rgba(0, 0, 0, 0.35);
-  animation: intro-fade 200ms ease-out;
 }
 
 /* Login intro: the wallpaper fades in from niri's own backdrop. */
@@ -220,4 +214,17 @@ window.shell.catcher.modal {
    transparent: a fully transparent surface gets no pointer events. */
 .edge-strip {
   background: rgba(0, 0, 0, 0.01);
+}
+
+/* The empty popover that holds the popup grab: nothing to see. */
+window.shell.grabber,
+popover.grabber,
+popover.grabber > contents {
+  background: none;
+  box-shadow: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
 }

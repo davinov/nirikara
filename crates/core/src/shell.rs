@@ -69,6 +69,7 @@ impl Output {
         if let Some(s) = &self.island.surface {
             s.window.destroy();
             s.catcher.destroy();
+            s.grabber.destroy();
         }
         for m in &self.modules {
             m.windows.iter().for_each(|w| w.destroy());
@@ -484,6 +485,8 @@ impl Shell {
                 // After the wallpaper's fade, and once the start-up work is done.
                 layer::slide_in(&s.window, layer::Edge::Top, attached, 600);
             }
+            // Before the island: the catcher must stay under it.
+            s.catcher.present();
             s.window.present();
         }
         let output = Output { connector, monitor: Some(monitor.clone()), island, hider, modules, corners, _scope: scope };
