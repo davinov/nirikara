@@ -184,9 +184,6 @@ window.shell {
 .island-page list {
   background: none;
 }
-.island-page list > row {
-  border-radius: 10px;
-}
 
 /* Not fully transparent: a fully transparent surface gets no clicks. It fades in
    and out (see set_catcher), so its faint shade never changes the light at once. */
