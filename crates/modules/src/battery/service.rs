@@ -1,5 +1,6 @@
 //! Battery through UPower: the display device for the level and the power,
-//! and the battery itself for its health and its history.
+//! and the batteries themselves for their health and their history.
+//! With several batteries, all values are for all of them together.
 
 use gtk::gio;
 use gtk::prelude::*;
@@ -35,7 +36,7 @@ pub struct Battery {
     pub state: Rc<Observable<BatteryState>>,
     /// The level over the last [`HISTORY_SECS`], oldest first.
     pub history: Rc<Observable<Vec<Point>>>,
-    /// The battery itself: the display device has no health or history.
+    /// The battery, when there is only one: the display device has no history.
     device: Rc<RefCell<Option<gio::DBusProxy>>>,
 }
 
@@ -70,15 +71,24 @@ impl Battery {
             dbus::on_props_changed(&proxy, read);
             std::mem::forget(proxy); // lives as long as the shell
 
-            let Some(battery) = find_battery().await else { return };
-            let read = move |p: &gio::DBusProxy| {
+            let batteries = Rc::new(find_batteries().await);
+            let all = batteries.clone();
+            let read = move |_: &gio::DBusProxy| {
                 let mut b = s.get();
-                b.capacity = dbus::prop(p, "Capacity").unwrap_or(0.0);
+                b.capacity = health(all.iter().map(|p| (dbus::prop(p, "EnergyFull").unwrap_or(0.0), dbus::prop(p, "EnergyFullDesign").unwrap_or(0.0))));
                 s.update(b);
             };
-            read(&battery);
-            dbus::on_props_changed(&battery, read);
-            d.replace(Some(battery));
+            for p in batteries.iter() {
+                dbus::on_props_changed(p, read.clone());
+            }
+            if let Some(p) = batteries.first() {
+                read(p);
+            }
+            // shortcut: no graph with several batteries. UPower keeps one history per battery,
+            // and adding them up needs weights and shared timestamps. Do it if users ask.
+            if let [battery] = batteries.as_slice() {
+                d.replace(Some(battery.clone()));
+            }
         });
         Rc::new(Self { state, history, device })
     }
@@ -104,19 +114,27 @@ async fn upower_device(path: &str) -> Result<gio::DBusProxy, gtk::glib::Error> {
     dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", path, "org.freedesktop.UPower.Device").await
 }
 
-/// The first battery that powers the computer (not a mouse or a phone).
-async fn find_battery() -> Option<gio::DBusProxy> {
-    let upower = dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower").await.ok()?;
-    let reply = upower.call_future("EnumerateDevices", None, gio::DBusCallFlags::NONE, -1).await.ok()?;
-    let (paths,) = reply.get::<(Vec<gtk::glib::variant::ObjectPath>,)>()?;
+/// The batteries that power the computer (not a mouse or a phone).
+async fn find_batteries() -> Vec<gio::DBusProxy> {
+    let mut out = Vec::new();
+    let Ok(upower) = dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower").await else { return out };
+    let Ok(reply) = upower.call_future("EnumerateDevices", None, gio::DBusCallFlags::NONE, -1).await else { return out };
+    let Some((paths,)) = reply.get::<(Vec<gtk::glib::variant::ObjectPath>,)>() else { return out };
     for path in paths {
         let Ok(p) = upower_device(path.as_str()).await else { continue };
         // Type 2 is a battery.
         if dbus::prop::<u32>(&p, "Type") == Some(2) && dbus::prop(&p, "PowerSupply").unwrap_or(false) {
-            return Some(p);
+            out.push(p);
         }
     }
-    None
+    out
+}
+
+/// Health of all batteries together: their full energy now, as a percent of
+/// their design. Takes (full, design) in Wh for each battery. 0 when unknown.
+fn health(energies: impl Iterator<Item = (f64, f64)>) -> f64 {
+    let (full, design) = energies.fold((0.0, 0.0), |(f, d), (full, design)| (f + full, d + design));
+    if design > 0.0 { full / design * 100.0 } else { 0.0 }
 }
 
 /// UPower's history, newest first, with unknown states (0) and empty levels:
@@ -135,5 +153,12 @@ mod tests {
     fn history_is_oldest_first_without_unknown_points() {
         let raw = vec![(300, 70.0, 2), (200, 0.0, 0), (100, 80.0, 2), (150, 75.0, 0)];
         assert_eq!(clean(raw), vec![(100, 80.0), (300, 70.0)]);
+    }
+
+    #[test]
+    fn health_weighs_each_battery_by_its_size() {
+        // 20 of 24 Wh and 60 of 72 Wh: 80 of 96 Wh.
+        assert_eq!(health([(20.0, 24.0), (60.0, 72.0)].into_iter()).round(), 83.0);
+        assert_eq!(health(std::iter::empty()), 0.0);
     }
 }
