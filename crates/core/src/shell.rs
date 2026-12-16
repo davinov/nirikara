@@ -422,18 +422,28 @@ impl Shell {
         island
     }
 
+    /// Builds the windows of new screens and drops those of gone ones. A screen
+    /// that stays keeps its windows, so it does not blink.
     fn rebuild_outputs(self: &Rc<Self>) {
-        self.outputs.take().into_iter().for_each(Output::destroy);
         let intro = self.intro();
         let attached = self.config.get().appearance.attached;
-        let monitors = gdk::Display::default().expect("a display").monitors();
-        let mut outputs = Vec::new();
-        for monitor in monitors.iter::<gdk::Monitor>().flatten() {
+        let monitors: Vec<gdk::Monitor> = gdk::Display::default().expect("a display").monitors().iter().flatten().collect();
+        let (mut kept, gone): (Vec<Output>, Vec<Output>) =
+            self.outputs.take().into_iter().partition(|o| {
+                // Built before its connector was known: build it again.
+                o.monitor.as_ref().is_none_or(|m| monitors.contains(m) && m.connector().map(|c| c.to_string()) == o.connector)
+            });
+        gone.into_iter().for_each(Output::destroy);
+        for monitor in monitors {
+            // shortcut: a new screen's windows go at the end. Fine while no code depends on their order.
+            if kept.iter().any(|o| o.monitor.as_ref() == Some(&monitor)) {
+                continue;
+            }
             let scope = Scope::new();
             let island = scope.run(|| Island::new(self, &monitor));
-            outputs.push(self.build_output(island, &monitor, intro, attached, scope));
+            kept.push(self.build_output(island, &monitor, intro, attached, scope));
         }
-        self.outputs.replace(outputs);
+        self.outputs.replace(kept);
     }
 
     /// The module windows of one screen around its `island`, which `scope` holds.
