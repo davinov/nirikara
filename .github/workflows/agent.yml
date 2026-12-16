@@ -11,6 +11,9 @@ name: Agent
 # - "@claude" in a comment: the agent does what the comment asks, for example "@claude go".
 # - Codex reviews every PR, from its own GitHub integration (set up in ChatGPT, not here).
 #   Its review guidelines are in AGENTS.md. "@codex review" on a PR asks for it again.
+# - A tester checks each PR the agent opens or changes, as a user would: from the issue only,
+#   in the real shell. "@claude test" on a PR asks for it. When it finds a failure, the
+#   implementer gets one automatic fix round per PR, then the tester checks again.
 
 on:
   issues:
@@ -156,7 +159,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr checkout ${{ github.event.issue.number || github.event.pull_request.number }}
-      - if: github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request
+      - if: >
+          (github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request) &&
+          !contains(github.event.comment.body, '@claude test')
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -168,3 +173,71 @@ jobs:
             When you are done, reply on the PR with `gh pr comment` and say what you did.
             The comment:
             ${{ github.event.comment.body }}
+      # The PR to test: the one on the branch the agent ended on, or the PR commented on.
+      # The tester's prompt goes to the environment, so both tester steps below share it.
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }}
+          [ -n "$pr" ] || pr=$(gh pr view --json number -q .number 2>/dev/null || true)
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          cat >> "$GITHUB_ENV" <<EOF_ENV
+          TEST_PROMPT<<END_OF_PROMPT
+          You test PR #$pr in $GITHUB_REPOSITORY as a user would. Its branch is checked out.
+          Black box: do not read the diff, the code, the PR text or the comments. They would bias you.
+          Read only the issue the PR closes, without its comments:
+          \`gh pr view $pr --json closingIssuesReferences -q '.closingIssuesReferences[].number'\`, then \`gh issue view <number>\`.
+          If it closes no issue, use the PR title.
+          1. From the issue, write 3 to 6 short scenarios: what a user does, and what they should see.
+          2. Run each one in the real shell with \`scripts/headless.sh\` steps (\`--do\`, \`--shot\`: see the script's header and AGENTS.md).
+             When a state needs what CI lacks (several outputs, a battery, network, Bluetooth), use the gallery stories instead,
+             or mark the scenario "can't test here". Save screenshots as \`shots/test-<name>.png\` and look at each one.
+          3. Upload them: \`uploads put --destination screenshots --format markdown shots/test-*.png\`.
+          Do not change code and do not commit.
+          Post one comment with \`gh pr comment $pr --body-file <file>\`. Its first line is exactly: <!-- nirikara-test -->
+          Then each scenario with "pass", "fail" or "can't test here", what you saw, and its screenshot.
+          Keep it short, in plain sentences. End with one line: "Result: pass" or "Result: fail".
+          Say fail only when a scenario that CI can test does not work.
+          END_OF_PROMPT
+          EOF_ENV
+      - id: test
+        if: steps.pr.outputs.pr != ''
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model sonnet --allowedTools Bash,Read,Write,Glob,Grep
+          prompt: ${{ env.TEST_PROMPT }}
+      # One automatic fix round per PR: only when the first test report on the PR failed.
+      # The workflow counts the reports, not the agent.
+      - id: verdict
+        if: steps.test.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.pr }}
+        run: |
+          reports='[.comments[] | select(.body | startswith("<!-- nirikara-test -->"))]'
+          count=$(gh pr view "$PR" --json comments -q "$reports | length")
+          last=$(gh pr view "$PR" --json comments -q "$reports | last | .body")
+          fix=false
+          if [ "$count" = 1 ] && printf '%s\n' "$last" | grep -qi '^\**Result:\** *fail'; then fix=true; fi
+          echo "reports: $count, fix: $fix"
+          echo "fix=$fix" >> "$GITHUB_OUTPUT"
+      - id: fix
+        if: steps.verdict.outputs.fix == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model opus --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
+          prompt: |
+            The tester found failures on PR #${{ steps.pr.outputs.pr }} in ${{ github.repository }}. The PR branch is checked out.
+            Read its report: the last comment that starts with "<!-- nirikara-test -->" in `gh pr view ${{ steps.pr.outputs.pr }} --comments`.
+            Fix what fails, follow AGENTS.md, and push to the PR branch.
+            If a failure comes from the test, not from the code, change nothing for it and say why.
+            Reply on the PR with `gh pr comment` and say what you did. The tester then checks again.
+      - if: steps.fix.outcome == 'success'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model sonnet --allowedTools Bash,Read,Write,Glob,Grep
+          prompt: ${{ env.TEST_PROMPT }}
