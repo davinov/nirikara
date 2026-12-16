@@ -46,7 +46,8 @@ scripts/headless.sh screenshot.png
   The page actions are in `crates/settings/src/binds.rs`. The real session has no system bus in CI:
   network, battery and Bluetooth show as missing. Use the gallery for those states.
 
-- Show them in the PR: once it is open, run `uploads attach shots/*.png`. It uploads the images and shows them in one comment on the PR. Run it again after new shots: it updates that comment.
+- Show them in the PR: run `uploads put --destination screenshots --format markdown shots/*.png`. It uploads the images and prints one `![name](url)` line per image.
+  Paste these lines in the PR description, or in the comment that talks about them, as if you had dropped the images in GitHub's editor.
 - New UI must match the rest of the shell, and look like it belongs in GNOME.
   Compare with [the screenshots](website/src/assets/shots/) and with the closest page (media, screenshots, quick settings).
   - Use libadwaita widgets and style classes (`boxed-list`, `pill`, `suggested-action`…) before your own CSS.
@@ -63,3 +64,14 @@ If the change depends on the tool, also add it to the package lists in [agent.ym
 ## Repository
 
 - Never touch the user's real session: no `loginctl`, and no `niri msg` without a nested session.
+
+## Review guidelines
+
+For reviewers of a PR (Codex reviews every PR):
+
+- The diff does what the linked issue asks, and nothing more.
+- It follows the rules above: no new setting the issue does not ask for, nothing that niri already owns.
+- Each new page, popup or state has a gallery story. The UI uses libadwaita and `nirikara_core::widgets`, and names a user knows.
+- Look for what breaks on real hardware: several outputs, batteries, devices that come and go while the shell runs.
+- Security code (lock, polkit, passwords) and CI changes need a careful read: say so when a PR touches them.
+- Comments, commits and the PR text use short, plain sentences.
