@@ -1,0 +1,22 @@
+[package]
+name = "nirikara-plugin-ai-usage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "nirikara plugin: AI plan usage (limits and what is left), from ai-usagebar"
+
+[lib]
+name = "aiusage"
+crate-type = ["cdylib"]
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+nirikara-plugin.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-channel.workspace = true
+tokio = { workspace = true, features = ["time"] }
+# Fetches the usage of every provider set up in ~/.config/ai-usagebar/config.toml.
+# No features: the "linux-tray" one pulls GTK 3 and WebKit.
+ai-usagebar = { version = "1.59", default-features = false }

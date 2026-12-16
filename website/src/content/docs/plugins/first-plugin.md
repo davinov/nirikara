@@ -271,6 +271,7 @@ shell.
 
 - Add a `QuickTile`: the `Tile` helper builds one like the shell's own.
 - Add `GalleryKnobs`, and show fake data in the gallery.
-- Read the two plugins that come with nirikara: `plugins/updates` runs a
-  command every hour; `plugins/kdeconnect` follows a D-Bus service.
+- Read the plugins that come with nirikara: `plugins/updates` runs a
+  command every hour; `plugins/kdeconnect` follows a D-Bus service;
+  `plugins/aiusage` runs a library on a thread of its own.
 - See the [API reference](../api/) for every extension point and helper.
