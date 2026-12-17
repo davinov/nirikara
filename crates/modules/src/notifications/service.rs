@@ -27,6 +27,7 @@ const XML: &str = r#"<node><interface name="org.freedesktop.Notifications">
   </method>
   <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
   <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+  <signal name="NotificationReplied"><arg type="u"/><arg type="s"/></signal>
 </interface></node>"#;
 
 /// Close reasons from the spec.
@@ -139,7 +140,15 @@ impl Notifications {
                 let Some(this) = weak.upgrade() else { return };
                 let reply = match method {
                     "GetCapabilities" => Some(
-                        (vec!["body", "body-markup", "body-hyperlinks", "actions", "icon-static", "persistence"],)
+                        (vec![
+                            "body",
+                            "body-markup",
+                            "body-hyperlinks",
+                            "actions",
+                            "icon-static",
+                            "persistence",
+                            "inline-reply",
+                        ],)
                             .to_variant(),
                     ),
                     "GetServerInformation" => {
@@ -278,6 +287,12 @@ impl Notifications {
             Some(f) => f(action),
             None => self.emit("ActionInvoked", (id, action).to_variant()),
         }
+        self.close(id, DISMISSED);
+    }
+
+    /// Sends a reply typed in the card, then dismisses the notification.
+    pub fn reply(&self, id: u32, text: &str) {
+        self.emit("NotificationReplied", (id, text).to_variant());
         self.close(id, DISMISSED);
     }
 

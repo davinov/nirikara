@@ -27,11 +27,20 @@ fn notification(summary: &str, body: &str, critical: bool) -> Notification {
     }
 }
 
+/// A chat message, with the freedesktop inline-reply field.
+fn chat(summary: &str, body: &str) -> Notification {
+    let mut n = notification(summary, body, false);
+    n.app_name = "Chat".into();
+    n.actions = vec![("inline-reply".into(), "Reply".into()), ("read".into(), "Mark as Read".into())];
+    n
+}
+
 pub fn add(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
     // Two old notifications in the list, with no popup.
     for (summary, body) in [("Build finished", "cargo build took 12 s"), ("Meeting", "Stand-up in 10 minutes")] {
         svc.add(notification(summary, body, false), false);
     }
+    svc.add(chat("Dana", "Lunch at noon?"), false);
     svc.popup.set(None);
 
     let config = shell.config.clone();
@@ -55,6 +64,10 @@ pub fn add(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
     let s = svc.clone();
     reg.gallery_story("Island: critical notification", move |_| {
         s.add(notification("Battery low", "10 % left. Plug in the charger.", true), false)
+    });
+    let s = svc.clone();
+    reg.gallery_story("Island: notification with reply", move |_| {
+        s.add(chat("Dana", "Are you free for a call?"), false)
     });
     reg.gallery_story("Calendar", |i| i.show("calendar"));
 }

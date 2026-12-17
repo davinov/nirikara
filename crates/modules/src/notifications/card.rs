@@ -20,6 +20,37 @@ fn set_body(label: &gtk::Label, body: &str) {
     }
 }
 
+/// The action key of the freedesktop inline-reply convention.
+const REPLY: &str = "inline-reply";
+
+/// A text field and a send button. The label is the app's hint, like "Reply".
+fn reply_row(label: &str, id: u32, svc: &Rc<Notifications>) -> gtk::Widget {
+    let entry = gtk::Entry::builder().placeholder_text(label).hexpand(true).build();
+    nirikara_core::widgets::name(&entry, label);
+    let send = gtk::Button::builder()
+        .icon_name("mail-send-symbolic")
+        .css_classes(["suggested-action", "circular"])
+        .sensitive(false)
+        .build();
+    nirikara_core::widgets::name(&send, "Send");
+    let e = send.clone();
+    entry.connect_changed(move |en| e.set_sensitive(!en.text().trim().is_empty()));
+    let svc = svc.clone();
+    let submit = move |en: &gtk::Entry| {
+        if !en.text().trim().is_empty() {
+            svc.reply(id, &en.text());
+        }
+    };
+    let s = submit.clone();
+    entry.connect_activate(move |en| s(en));
+    let en = entry.clone();
+    send.connect_clicked(move |_| submit(&en));
+    let row = gtk::Box::builder().spacing(6).build();
+    row.append(&entry);
+    row.append(&send);
+    row.upcast()
+}
+
 pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     let app_icon = match &n.app_icon {
         Some(icon) => gtk::Image::from_gicon(icon),
@@ -75,7 +106,12 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     root.append(&top);
     root.append(&middle);
 
-    let buttons: Vec<_> = n.actions.iter().filter(|(key, _)| key != "default").collect();
+    // The "inline-reply" action is a text field, not a button.
+    if let Some((_, label)) = n.actions.iter().find(|(key, _)| key == REPLY) {
+        root.append(&reply_row(label, n.id, svc));
+    }
+
+    let buttons: Vec<_> = n.actions.iter().filter(|(key, _)| key != "default" && key != REPLY).collect();
     if !buttons.is_empty() {
         let row = gtk::Box::builder().spacing(6).homogeneous(true).build();
         for (key, label) in buttons {
@@ -99,4 +135,3 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     }
     root.upcast()
 }
-
