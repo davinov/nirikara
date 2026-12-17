@@ -14,9 +14,14 @@ use std::rc::{Rc, Weak};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// How often to fetch again. ai-usagebar keeps its own cache, so a page that
-/// opens in between gets a cached answer, not a new request.
-const EVERY: Duration = Duration::from_secs(5 * 60);
+/// How often to fetch again: `[tray] refresh_minutes` in ai-usagebar's file, like
+/// its own tray (5 when not set). Read before each wait, so a change applies at
+/// once: the file's monitor wakes the thread. ai-usagebar keeps its own cache,
+/// so a page that opens in between gets a cached answer, not a new request.
+fn every() -> Duration {
+    let minutes = ai_usagebar::config::Config::load().map_or(5, |c| c.tray.refresh_minutes());
+    Duration::from_secs(minutes * 60)
+}
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum State {
@@ -154,7 +159,7 @@ fn worker(wake: mpsc::Receiver<()>, results: async_channel::Sender<State>) {
         if results.send_blocking(state).is_err() {
             return;
         }
-        match wake.recv_timeout(EVERY) {
+        match wake.recv_timeout(every()) {
             Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }

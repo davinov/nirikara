@@ -2,9 +2,12 @@
 //! [ai-usagebar](https://github.com/akitaonrails/ai-usagebar), which knows
 //! many providers (Claude, Codex, Copilot, Cursor, Z.ai, Mistral, DeepSeek…).
 //! - Wing item, next to the tray: the share left of the tightest limit. It turns
-//!   orange, then red, when a limit is nearly used up. A click opens the page.
-//! - Island page: each provider, each limit, and when it resets.
-//! - Settings: a link to ai-usagebar's config file, where you pick the providers.
+//!   orange, then red, when a limit is nearly used up. A hover shows each limit,
+//!   and a click opens the page.
+//! - Island page: each provider, each limit, and when it resets. It follows
+//!   each new fetch.
+//! - Settings: a link to ai-usagebar's config file, where you pick the
+//!   providers, and how often to fetch, saved in that same file.
 //!
 //! Built as `libaiusage.so`; install it next to `aiusage.plugin`. ai-usagebar
 //! is a library here, so it lives in this plugin, not in the shell.
@@ -63,23 +66,46 @@ fn left_text(left: u16) -> String {
     format!("{left} % left")
 }
 
-/// One line per provider: its tightest limit, or its error.
-fn tooltip(report: &Report) -> String {
+/// The hover preview: each provider and its limits, with a small bar each, so
+/// the page need not open. Built at each hover, so reset times are current.
+fn preview(report: &Report) -> gtk::Widget {
     let now = now();
-    let lines: Vec<String> = report
-        .entries
-        .iter()
-        .map(|p| match (&p.error, p.tightest()) {
-            (Some(e), _) => format!("{}: {e}", p.title()),
-            (None, Some(m)) => {
-                let reset = m.reset_text(now).to_lowercase();
-                let reset = if reset.is_empty() { String::new() } else { format!(", {reset}") };
-                format!("{}: {} ({}){reset}", p.title(), left_text(m.left()), m.label)
+    let grid = gtk::Grid::builder().column_spacing(8).row_spacing(4).margin_top(4).margin_bottom(4).build();
+    let mut y = 0;
+    for p in &report.entries {
+        let head = gtk::Label::builder().label(p.title()).css_classes(["heading"]).xalign(0.0).build();
+        // Some space above each provider but the first.
+        head.set_margin_top(if y == 0 { 0 } else { 6 });
+        grid.attach(&head, 0, y, 4, 1);
+        y += 1;
+        let limits = p.limits();
+        let note = match &p.error {
+            Some(e) => Some(e.as_str()),
+            None if limits.is_empty() => Some("No limits"),
+            None => None,
+        };
+        if let Some(note) = note {
+            let l = gtk::Label::builder().label(note).css_classes(["dim-label"]).xalign(0.0).wrap(true).max_width_chars(40).build();
+            grid.attach(&l, 0, y, 4, 1);
+            y += 1;
+            continue;
+        }
+        for m in limits {
+            let left = m.left();
+            let name = gtk::Label::builder().label(&m.label).xalign(0.0).build();
+            let bar = level_bar(left);
+            bar.set_size_request(80, -1);
+            bar.set_valign(gtk::Align::Center);
+            let value = gtk::Label::builder().label(format!("{left} %")).css_classes(["numeric"]).xalign(1.0).build();
+            set_level(&value, Level::of(left));
+            let reset = gtk::Label::builder().label(m.reset_text(now)).css_classes(["dim-label"]).xalign(0.0).build();
+            for (x, w) in [name.upcast_ref::<gtk::Widget>(), bar.upcast_ref(), value.upcast_ref(), reset.upcast_ref()].into_iter().enumerate() {
+                grid.attach(w, x as i32, y, 1, 1);
             }
-            (None, None) => format!("{}: no limits", p.title()),
-        })
-        .collect();
-    lines.join("\n")
+            y += 1;
+        }
+    }
+    grid.upcast()
 }
 
 /// Puts the level's style class on `w`, and takes off the others.
@@ -153,19 +179,28 @@ impl Extension for UsageWing {
             let (b, l) = (button.downgrade(), label.downgrade());
             usage.watch(move |s| {
                 let (Some(button), Some(label)) = (b.upgrade(), l.upgrade()) else { return };
-                let (visible, text, level, tip) = match s {
-                    State::Loading | State::NotSetUp => (false, None, Level::Ok, String::new()),
-                    State::Failed(e) => (true, None, Level::Ok, e.clone()),
+                let (visible, text, level) = match s {
+                    State::Loading | State::NotSetUp => (false, None, Level::Ok),
+                    State::Failed(_) => (true, None, Level::Ok),
                     State::Ready { report, .. } => match report.tightest() {
-                        Some((_, m)) => (true, Some(format!("{} %", m.left())), Level::of(m.left()), tooltip(report)),
-                        None => (!report.entries.is_empty(), None, Level::Ok, tooltip(report)),
+                        Some((_, m)) => (true, Some(format!("{} %", m.left())), Level::of(m.left())),
+                        None => (!report.entries.is_empty(), None, Level::Ok),
                     },
                 };
                 button.set_visible(visible);
                 label.set_visible(text.is_some());
                 label.set_label(text.as_deref().unwrap_or_default());
                 set_level(&button, level);
-                button.set_tooltip_text(Some(&tip));
+            });
+            button.set_has_tooltip(true);
+            let u = Rc::downgrade(&usage);
+            button.connect_query_tooltip(move |_, _, _, _, tip| {
+                match u.upgrade().map(|u| u.state()) {
+                    Some(State::Ready { report, .. }) => tip.set_custom(Some(&preview(&report))),
+                    Some(State::Failed(e)) => tip.set_text(Some(&e)),
+                    _ => return false,
+                }
+                true
             });
         }
         button.upcast()
@@ -190,15 +225,8 @@ fn add_style() {
     gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
 
-/// A limit: its name and share left, a bar, and when it resets.
-fn limit_row(m: &report::Metric, now: i64) -> gtk::ListBoxRow {
-    let left = m.left();
-    let name = gtk::Label::builder().label(&m.label).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
-    let value = gtk::Label::builder().label(left_text(left)).css_classes(["numeric", "dim-label"]).build();
-    let line = gtk::Box::builder().spacing(8).build();
-    line.append(&name);
-    line.append(&value);
-    // The bar shows what is left, like a battery: orange, then red, when low.
+/// A bar of what is left, like a battery: orange, then red, when low.
+fn level_bar(left: u16) -> gtk::LevelBar {
     let bar = gtk::LevelBar::builder().min_value(0.0).max_value(1.0).value(f64::from(left) / 100.0).build();
     // No color from GTK's offsets (green when nearly full): our own, below.
     for name in [gtk::LEVEL_BAR_OFFSET_LOW, gtk::LEVEL_BAR_OFFSET_HIGH, gtk::LEVEL_BAR_OFFSET_FULL] {
@@ -208,6 +236,18 @@ fn limit_row(m: &report::Metric, now: i64) -> gtk::ListBoxRow {
     if let Some(c) = Level::of(left).class() {
         bar.add_css_class(c);
     }
+    bar
+}
+
+/// A limit: its name and share left, a bar, and when it resets.
+fn limit_row(m: &report::Metric, now: i64) -> gtk::ListBoxRow {
+    let left = m.left();
+    let name = gtk::Label::builder().label(&m.label).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+    let value = gtk::Label::builder().label(left_text(left)).css_classes(["numeric", "dim-label"]).build();
+    let line = gtk::Box::builder().spacing(8).build();
+    line.append(&name);
+    line.append(&value);
+    let bar = level_bar(left);
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)
@@ -453,29 +493,68 @@ fn open_config() {
     }
 }
 
+/// The refresh periods ai-usagebar allows, in minutes.
+const PERIODS: [u64; 6] = ai_usagebar::config::TRAY_REFRESH_MINUTES;
+
+fn period_text(minutes: u64) -> String {
+    match minutes {
+        1 => "1 minute".into(),
+        60 => "1 hour".into(),
+        m => format!("{m} minutes"),
+    }
+}
+
+/// Saves the refresh period in ai-usagebar's file. The shell sees the file
+/// change and uses the new period at once.
+fn set_period(minutes: u64) {
+    let Some(path) = service::config_path() else { return };
+    if is_gallery() {
+        return eprintln!("aiusage: refresh every {minutes} min (gallery: not saved)");
+    }
+    if let Err(e) = ai_usagebar::config::set_tray_value(&path, "refresh_minutes", Some((minutes as i64).into())) {
+        eprintln!("aiusage: cannot save the refresh period: {}", e.user_message());
+    }
+}
+
 impl Extension for UsagePrefs {
     fn create(&self) -> gtk::Widget {
-        let row = adw::ActionRow::builder().title("Providers").build();
+        // One row for the plugin: its settings live in ai-usagebar's file.
+        let root = adw::ExpanderRow::builder().title("ai-usagebar").expanded(true).build();
+        let providers = adw::ActionRow::builder().title("Providers").subtitle("Turned on or off in the file").build();
         let button = gtk::Button::builder().valign(gtk::Align::Center).build();
+        providers.add_suffix(&button);
+        let labels: Vec<String> = PERIODS.iter().map(|&m| period_text(m)).collect();
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let period = adw::ComboRow::builder().title("Refresh Every").model(&gtk::StringList::new(&labels)).build();
+        root.add_row(&providers);
+        root.add_row(&period);
         let update = {
-            let (row, button) = (row.downgrade(), button.downgrade());
+            let (root, button, period) = (root.downgrade(), button.downgrade(), period.downgrade());
             move || {
-                let (Some(row), Some(button)) = (row.upgrade(), button.upgrade()) else { return };
+                let (Some(root), Some(button), Some(period)) = (root.upgrade(), button.upgrade(), period.upgrade()) else { return };
                 let exists = service::config_path().is_some_and(|p| p.exists());
-                row.set_subtitle(&match exists {
-                    true => format!("Picked in ai-usagebar's file, {}", config_display()),
-                    false => "Nothing is shown until ai-usagebar's file exists".into(),
+                root.set_subtitle(&match exists {
+                    true => format!("Settings in {}", config_display()),
+                    false => "Nothing is shown until its file exists".into(),
                 });
                 button.set_label(if exists { "Open" } else { "Create" });
+                period.set_sensitive(exists);
+                let minutes = ai_usagebar::config::Config::load().map_or(5, |c| c.tray.refresh_minutes());
+                period.set_selected(PERIODS.iter().position(|&m| m == minutes).unwrap_or(1) as u32);
             }
         };
         update();
+        // Connected after the first update: showing the saved value must not save it.
+        period.connect_selected_notify(|r| {
+            if let Some(&m) = PERIODS.get(r.selected() as usize) {
+                set_period(m);
+            }
+        });
         button.connect_clicked(move |_| {
             open_config();
             update();
         });
-        row.add_suffix(&button);
-        row.upcast()
+        root.upcast()
     }
 }
 
