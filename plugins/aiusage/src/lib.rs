@@ -446,7 +446,7 @@ impl Extension for UsageKnobs {
     }
 }
 
-/// The settings app's row. Not an `extension!`: it must not start the service.
+/// The settings app's page. Not an `extension!`: it must not start the service.
 mod prefs_imp {
     use super::*;
 
@@ -532,25 +532,25 @@ fn set_period(minutes: u64) {
 
 impl Extension for UsagePrefs {
     fn create(&self) -> gtk::Widget {
-        // One row for the plugin: its settings live in ai-usagebar's file.
-        let root = adw::ExpanderRow::builder().title("ai-usagebar").expanded(true).build();
+        // Its settings live in ai-usagebar's file: the group says so.
+        let group = adw::PreferencesGroup::builder().title("Options").build();
         let providers = adw::ActionRow::builder().title("Providers").subtitle("Turned on or off in the file").build();
         let button = gtk::Button::builder().valign(gtk::Align::Center).build();
         providers.add_suffix(&button);
         let labels: Vec<String> = PERIODS.iter().map(|&m| period_text(m)).collect();
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         let period = adw::ComboRow::builder().title("Refresh Every").model(&gtk::StringList::new(&labels)).build();
-        root.add_row(&providers);
-        root.add_row(&period);
+        group.add(&providers);
+        group.add(&period);
         let update = {
-            let (root, button, period) = (root.downgrade(), button.downgrade(), period.downgrade());
+            let (group, button, period) = (group.downgrade(), button.downgrade(), period.downgrade());
             move || {
-                let (Some(root), Some(button), Some(period)) = (root.upgrade(), button.upgrade(), period.upgrade()) else { return };
+                let (Some(group), Some(button), Some(period)) = (group.upgrade(), button.upgrade(), period.upgrade()) else { return };
                 let exists = service::config_path().is_some_and(|p| p.exists());
-                root.set_subtitle(&match exists {
-                    true => format!("Settings in {}", config_display()),
-                    false => "Nothing is shown until its file exists".into(),
-                });
+                group.set_description(Some(&match exists {
+                    true => format!("Saved in ai-usagebar's file, {}, which its own tools read too.", config_display()),
+                    false => "Nothing is shown until ai-usagebar's file exists.".into(),
+                }));
                 button.set_label(if exists { "Open" } else { "Create" });
                 period.set_sensitive(exists);
                 let minutes = ai_usagebar::config::Config::load().map_or(5, |c| c.tray.refresh_minutes());
@@ -568,7 +568,9 @@ impl Extension for UsagePrefs {
             open_config();
             update();
         });
-        root.upcast()
+        let page = adw::PreferencesPage::new();
+        page.add(&group);
+        page.upcast()
     }
 }
 

@@ -55,7 +55,7 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 | `NirikaraIslandPage` | A page in the island, opened by a click on the plugin's status icon. Give it the `island-page` and `panel` style classes. The shell's own pages are 340 to 380 px wide. It is also an app action named `plugin.<module>`: activate it again to close the page (after launching an app, for example). |
 | `NirikaraQuickTile` | In quick settings, with the other tiles. |
 | `NirikaraGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
-| `NirikaraPrefs` | One row (like an `AdwComboRow`) in an Options group of the plugin's page in the settings app. It is created in the settings app, not in the shell: its object must not start the plugin's service. |
+| `NirikaraPrefs` | The plugin's page in the settings app: an `AdwPreferencesPage`, with the groups and rows the plugin wants. The app adds the plugin's description on top. It is created in the settings app, not in the shell: its object must not start the plugin's service. |
 
 `create` is called once per screen, so keep the state in the object, and let
 each widget follow it (bind its properties).

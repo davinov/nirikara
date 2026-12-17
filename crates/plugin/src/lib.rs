@@ -18,9 +18,10 @@
 //! - `NirikaraQuickTile`: a tile in quick settings.
 //! - `NirikaraGalleryKnobs`: rows for the gallery's Hardware tab, which set the
 //!   plugin's fake state. Created once, and only in the gallery.
-//! - `NirikaraPrefs`: one row (an `AdwPreferencesRow`, like `AdwComboRow`) for the
-//!   plugin's page in the settings app. Created there, not in the shell, so its
-//!   object must not start the plugin's service. Store the value with [`options`].
+//! - `NirikaraPrefs`: the plugin's page in the settings app, an `AdwPreferencesPage`
+//!   with the groups and rows the plugin wants. The app adds the plugin's
+//!   description on top. Created there, not in the shell, so its object must not
+//!   start the plugin's service. Store the values with [`options`].
 //!
 //! In the gallery ([`is_gallery`]), a plugin must not touch the system: it shows
 //! fake data instead of running its service.
@@ -221,7 +222,7 @@ impl Tile {
 
 /// A plugin's own options, in the shell's config file, in its own table:
 /// `[plugins.<module>]` in `~/.config/nirikara/config.toml`. The settings app
-/// writes them (through the plugin's `NirikaraPrefs` row); the shell's copy of the
+/// writes them (through the plugin's `NirikaraPrefs` page); the shell's copy of the
 /// plugin [`watch`](options::watch)es the file. In the gallery they live in a file
 /// of the session's runtime folder, so the gallery never changes the real config.
 pub mod options {
