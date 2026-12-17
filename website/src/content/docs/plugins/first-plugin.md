@@ -168,8 +168,8 @@ impl Extension for HelloPage {
 
 ### The option
 
-A `Prefs` row shows on the plugin's page in the settings app. It runs in the
-settings app, not in the shell, so it only reads and writes the option.
+`Prefs` is the plugin's page in the settings app: an `AdwPreferencesPage`. It
+runs in the settings app, not in the shell, so it only reads and writes the option.
 
 ```rust
 // The option, on the plugin's page in the settings app.
@@ -194,7 +194,11 @@ impl Extension for HelloPrefs {
     fn create(&self) -> gtk::Widget {
         let row = adw::EntryRow::builder().title("Name").show_apply_button(true).text(name()).build();
         row.connect_apply(|r| options::set(MODULE, "name", r.text().trim()));
-        row.upcast()
+        let group = adw::PreferencesGroup::builder().title("Options").build();
+        group.add(&row);
+        let page = adw::PreferencesPage::new();
+        page.add(&group);
+        page.upcast()
     }
 }
 ```
@@ -271,6 +275,7 @@ shell.
 
 - Add a `QuickTile`: the `Tile` helper builds one like the shell's own.
 - Add `GalleryKnobs`, and show fake data in the gallery.
-- Read the two plugins that come with nirikara: `plugins/updates` runs a
-  command every hour; `plugins/kdeconnect` follows a D-Bus service.
+- Read the plugins that come with nirikara: `plugins/updates` runs a
+  command every hour; `plugins/kdeconnect` follows a D-Bus service;
+  `plugins/aiusage` runs a library on a thread of its own.
 - See the [API reference](../api/) for every extension point and helper.

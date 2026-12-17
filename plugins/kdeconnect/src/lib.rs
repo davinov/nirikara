@@ -396,7 +396,7 @@ impl Extension for PhoneTile {
     }
 }
 
-/// The settings app's row. Not an `extension!`: it must not start the D-Bus service.
+/// The settings app's page. Not an `extension!`: it must not start the D-Bus service.
 mod prefs_imp {
     use super::*;
 
@@ -431,7 +431,11 @@ impl Extension for PhonePrefs {
                 options::set(MODULE, "island", s.0);
             }
         });
-        row.upcast()
+        let group = adw::PreferencesGroup::builder().title("Options").build();
+        group.add(&row);
+        let page = adw::PreferencesPage::new();
+        page.add(&group);
+        page.upcast()
     }
 }
 

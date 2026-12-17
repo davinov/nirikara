@@ -154,11 +154,15 @@ fn extension(id: &str, point: Point) -> Option<glib::Object> {
     }
 }
 
-/// The settings app: the plugin's own row, in an Options group of its page.
+/// The settings app: the plugin's own page. The app adds the plugin's
+/// description on top, like on the shell's own pages.
 fn prefs(p: &mut nirikara_core::prefs::Prefs) {
-    if let Some(row) = extension(p.module, Point::Prefs).and_then(|obj| api::create(Point::Prefs, &obj)) {
-        p.row("shell", "Options", &row);
-    }
+    let Some(widget) = extension(p.module, Point::Prefs).and_then(|obj| api::create(Point::Prefs, &obj)) else { return };
+    let Ok(page) = widget.downcast::<adw::PreferencesPage>() else {
+        return eprintln!("{}: its settings are not an AdwPreferencesPage", p.module);
+    };
+    let title = FOUND.with(|f| f.borrow().get(p.module).map(|(_, t)| *t)).unwrap_or(p.module);
+    p.page(p.module, title, "application-x-addon-symbolic", page);
 }
 
 /// Loads the plugin (once), then creates its extension objects. They live in the
@@ -176,7 +180,7 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
     let mut objects = Vec::new();
     for point in Point::ALL {
         let Some(t) = point.type_() else { continue };
-        // The settings app makes the Prefs row (see `prefs`).
+        // The settings app makes the Prefs page (see `prefs`).
         if point == Point::Prefs || point == Point::GalleryKnobs && !api::is_gallery() {
             continue;
         }

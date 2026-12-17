@@ -217,7 +217,11 @@ impl Extension for UpdatesPrefs {
         let row = adw::EntryRow::builder().title("Update Command").show_apply_button(true).text(command()).build();
         // Saved on Enter or the apply button, not on each key.
         row.connect_apply(|r| options::set(MODULE, "command", r.text().trim()));
-        row.upcast()
+        let group = adw::PreferencesGroup::builder().title("Options").build();
+        group.add(&row);
+        let page = adw::PreferencesPage::new();
+        page.add(&group);
+        page.upcast()
     }
 }
 
