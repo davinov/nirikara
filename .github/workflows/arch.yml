@@ -4,9 +4,7 @@ on:
   # Only what the package build reads.
   push:
     branches: [main]
-    paths: &paths [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, .github/workflows/arch.yml]
-  pull_request:
-    paths: *paths
+    paths: [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, .github/workflows/arch.yml]
   workflow_dispatch:
 
 jobs:
