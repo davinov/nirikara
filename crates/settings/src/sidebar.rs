@@ -1,5 +1,5 @@
 //! GNOME Settings' layout: one sidebar with every page, a search button in
-//! its header, and a heading for the modules' pages. The chosen page
+//! its header, and headings for the modules' and the plugins' pages. The chosen page
 //! shows on the right; a narrow window shows one side at a time.
 
 use adw::prelude::*;
@@ -8,8 +8,20 @@ use std::rc::Rc;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Section {
     Main,
-    /// The modules' and plugins' own pages.
+    /// The modules' own pages.
     Modules,
+    /// The plugins' own pages, after the modules'.
+    Plugins,
+}
+
+impl Section {
+    fn title(self) -> Option<&'static str> {
+        match self {
+            Section::Main => None,
+            Section::Modules => Some("Modules"),
+            Section::Plugins => Some("Plugins"),
+        }
+    }
 }
 
 pub struct Panel {
@@ -70,7 +82,7 @@ pub fn build(panels: Vec<Panel>, in_window: bool) -> adw::NavigationSplitView {
                 sidebar.append(s);
             }
             let s = adw::SidebarSection::new();
-            s.set_title((p.section == Section::Modules).then_some("Modules"));
+            s.set_title(p.section.title());
             current = Some((p.section, s));
         }
         let item = adw::SidebarItem::new(&p.title);

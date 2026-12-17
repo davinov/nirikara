@@ -108,7 +108,8 @@ fn page(m: &Module, rows: &[Row], own: Option<(&str, &str, &adw::PreferencesPage
             (m.title, m.icon, page)
         }
     };
-    Some(Panel { id: format!("module:{}", m.id), title: title.into(), icon: icon.into(), section: Section::Modules, page: page.upcast(), shown_by: None })
+    let section = if m.id.starts_with("plugin.") { Section::Plugins } else { Section::Modules };
+    Some(Panel { id: format!("module:{}", m.id), title: title.into(), icon: icon.into(), section, page: page.upcast(), shown_by: None })
 }
 
 #[cfg(test)]
