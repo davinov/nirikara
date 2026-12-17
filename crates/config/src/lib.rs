@@ -60,6 +60,8 @@ pub struct Appearance {
     /// tray shows the island and wings, and on the bottom edge the dock. Off, they
     /// stay under the window.
     pub fullscreen_reveal: bool,
+    /// Night Light: warm colors on every screen. The quick settings tile turns it on and off.
+    pub night_light: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -302,6 +304,7 @@ impl Default for Appearance {
             always_dark: true,
             glass_light: true,
             fullscreen_reveal: true,
+            night_light: false,
         }
     }
 }

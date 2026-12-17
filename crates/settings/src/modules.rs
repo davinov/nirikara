@@ -17,7 +17,7 @@ type Row = (&'static str, &'static str, &'static str, gtk::Widget);
 const GROUPS: &[(&str, &[&str])] = &[
     ("Connections", &["network", "bluetooth", "drives"]),
     ("Sound & Media", &["sound", "media", "screenshots", "mirror", "glow"]),
-    ("Display", &["brightness", "dark_style", "background"]),
+    ("Display", &["brightness", "dark_style", "night_light", "background"]),
     ("Desktop", &["launcher", "clipboard", "monitor", "keyboard", "dock", "window-title", "tray", "workspaces"]),
     ("Notifications", &["notifications", "events"]),
     ("Power", &["power_profiles", "power", "battery"]),
