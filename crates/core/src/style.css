@@ -186,10 +186,9 @@ window.shell {
 }
 
 /* Not fully transparent: a fully transparent surface gets no clicks. It fades in
-   and out (see set_catcher), so its faint shade never changes the light at once. */
+   and out (see set_catcher), so its shade never changes the light at once. */
 window.shell.catcher {
   background: rgba(0, 0, 0, 0.01);
-  animation: intro-fade 200ms ease-out;
   transition: opacity 200ms ease-in;
 }
 window.shell.catcher.leaving {
@@ -198,7 +197,6 @@ window.shell.catcher.leaving {
 /* A modal page shows: the screens behind it are dimmed (and blurred by niri). */
 window.shell.catcher.modal {
   background: rgba(0, 0, 0, 0.35);
-  animation: intro-fade 200ms ease-out;
 }
 
 /* Login intro: the wallpaper fades in from niri's own backdrop. */
