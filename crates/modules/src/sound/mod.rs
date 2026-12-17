@@ -88,6 +88,8 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
             v.root.set_visible(a.is_some());
             v.icon.set_icon_name(icon(*a));
             if let Some(a) = a {
+                let muted = if a.muted { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False };
+                v.icon.update_state(&[gtk::accessible::State::Pressed(muted)]);
                 v.set(a.volume);
             }
         });

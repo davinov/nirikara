@@ -29,6 +29,9 @@ pub fn header(title: &str, on_back: impl Fn() + 'static, end: Option<&gtk::Widge
     row.append(&back);
     row.append(&label);
     if let Some(end) = end {
+        if end.is::<gtk::Switch>() {
+            name(end, title);
+        }
         row.append(end);
     }
     row
