@@ -568,16 +568,6 @@ impl Shell {
         if crate::is_fake() {
             return eprintln!("fake mode: settings app not opened");
         }
-        // Prefer the settings binary built next to this one.
-        let sibling = std::env::current_exe().ok().map(|p| p.with_file_name("nirikara-settings"));
-        let exe = match sibling.filter(|p| p.exists()) {
-            Some(p) => p.to_string_lossy().to_string(),
-            None => "nirikara-settings".to_string(),
-        };
-        let mut argv = vec![exe.as_str()];
-        if let Some(m) = module {
-            argv.extend(["--module", m]);
-        }
-        nirikara_plugin::launch::command(&argv);
+        nirikara_plugin::launch::settings(module);
     }
 }

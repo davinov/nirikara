@@ -330,6 +330,22 @@ pub mod launch {
         }
     }
 
+    /// Opens the settings app, on a module's page if given (a plugin's is
+    /// `plugin.<name>`). Prefers the settings binary next to the shell's own:
+    /// `~/.local/bin` is not always on the session's PATH.
+    pub fn settings(module: Option<&str>) {
+        let sibling = std::env::current_exe().ok().map(|p| p.with_file_name("nirikara-settings"));
+        let exe = match sibling.filter(|p| p.exists()) {
+            Some(p) => p.to_string_lossy().to_string(),
+            None => "nirikara-settings".to_string(),
+        };
+        let mut argv = vec![exe.as_str()];
+        if let Some(m) = module {
+            argv.extend(["--module", m]);
+        }
+        command(&argv);
+    }
+
     /// The scope's name, from the app's id: `app-nirikara-<id>-<pid>.scope`.
     pub(crate) fn unit(id: &str, pid: i32) -> String {
         let id = id.rsplit('/').next().unwrap_or(id).trim_end_matches(".desktop");

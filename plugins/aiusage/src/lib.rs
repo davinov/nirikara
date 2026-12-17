@@ -373,6 +373,20 @@ impl Extension for UsagePage {
         let updated = gtk::Label::builder().css_classes(["caption", "dim-label"]).xalign(0.0).visible(false).build();
         titles.append(&updated);
         head.append(&titles);
+        let settings = gtk::Button::builder()
+            .icon_name("preferences-system-symbolic")
+            .tooltip_text("Settings")
+            .css_classes(["round"])
+            .valign(gtk::Align::Center)
+            .build();
+        settings.connect_clicked(|_| {
+            toggle_page();
+            if is_gallery() {
+                return eprintln!("aiusage: open settings (gallery: not opened)");
+            }
+            nirikara_plugin::launch::settings(Some(PAGE));
+        });
+        head.append(&settings);
         let refresh = gtk::Button::builder()
             .icon_name("view-refresh-symbolic")
             .tooltip_text("Refresh")
