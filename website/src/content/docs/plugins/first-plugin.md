@@ -42,12 +42,14 @@ The crate is a `cdylib`: a C library that the shell loads at run time. Its
 [Plugin]
 Module=hello
 Name=Hello
+Icon=face-smile-symbolic
 Description=A smile in the island, and a page that greets you
 X-Niri-Shell-API=1
 ```
 
 - `Module` is the library's name, without `lib` and `.so`.
-- `Name` and `Description` show in the settings app.
+- `Name`, `Icon` and `Description` show in the settings app. `Icon` is a
+  symbolic icon from the theme, or an SVG file next to the `.plugin` file.
 - `X-Niri-Shell-API` is the API version. The shell skips plugins made for
   another version.
 

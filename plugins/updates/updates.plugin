@@ -1,5 +1,6 @@
 [Plugin]
 Module=updates
 Name=System Updates
+Icon=software-update-available-symbolic
 Description=The number of pending updates (checkupdates, Arch). A click runs the update command
 X-Niri-Shell-API=1

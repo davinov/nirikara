@@ -56,10 +56,12 @@ package() {
   for f in nirikara nirikara-settings nirikara-lock; do
     install -Dm755 "target/release/$f" "$pkgdir/usr/bin/$f"
   done
-  # Each plugin in its own folder, as libpeas wants: the .plugin file and its library.
+  # Each plugin in its own folder, as libpeas wants: the .plugin file, its
+  # icons (SVG files next to it) and its library.
   for f in plugins/*/*.plugin; do
     module=$(sed -n 's/^Module=//p' "$f")
     install -Dm644 "$f" -t "$pkgdir/usr/lib/nirikara/plugins/$module"
+    find "$(dirname "$f")" -maxdepth 1 -name '*.svg' -exec install -m644 -t "$pkgdir/usr/lib/nirikara/plugins/$module" {} +
     install -Dm755 "target/release/lib$module.so" -t "$pkgdir/usr/lib/nirikara/plugins/$module"
   done
   sed 's|%h/.local/bin/|/usr/bin/|' contrib/nirikara.service |

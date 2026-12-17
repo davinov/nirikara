@@ -30,13 +30,14 @@ unsafe extern "C" {
     fn peas_plugin_info_get_module_name(info: *mut c_void) -> *const c_char;
     fn peas_plugin_info_get_name(info: *mut c_void) -> *const c_char;
     fn peas_plugin_info_get_description(info: *mut c_void) -> *const c_char;
+    fn peas_plugin_info_get_icon_name(info: *mut c_void) -> *const c_char;
+    fn peas_plugin_info_get_data_dir(info: *mut c_void) -> *const c_char;
     fn peas_plugin_info_get_external_data(info: *mut c_void, key: *const c_char) -> *const c_char;
 }
 
 thread_local! {
-    /// Module id → the plugin's info (a PeasPluginInfo).
-    /// The plugins found, by module id: their info, and their title.
-    static FOUND: RefCell<HashMap<&'static str, (glib::Object, &'static str)>> = RefCell::default();
+    /// The plugins found, by module id: their info (a PeasPluginInfo), title and icon.
+    static FOUND: RefCell<HashMap<&'static str, (glib::Object, &'static str, &'static str)>> = RefCell::default();
 }
 
 /// Where plugins live: `$NIRIKARA_PLUGINS` (for development), the user's
@@ -60,7 +61,8 @@ pub fn user_dir() -> std::path::PathBuf {
 
 /// Debug builds (`cargo run`): the repository's plugins, built next to the binary,
 /// so they win over older installed copies. libpeas wants the `.plugin` file and
-/// the library in one folder, so this links both into `<target>/dev-plugins/<name>/`.
+/// the library in one folder, so this links both, and the plugin's icons (SVG
+/// files next to its `.plugin`), into `<target>/dev-plugins/<name>/`.
 fn dev_plugins() -> Option<std::path::PathBuf> {
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)?;
     let bin = std::env::current_exe().ok()?.parent()?.to_path_buf();
@@ -73,7 +75,11 @@ fn dev_plugins() -> Option<std::path::PathBuf> {
         }
         let dir = out.join(&name);
         let _ = std::fs::create_dir_all(&dir);
-        for (from, to) in [(info, format!("{name}.plugin")), (lib, format!("lib{name}.so"))] {
+        let icons = std::fs::read_dir(entry.path()).into_iter().flatten().flatten().map(|e| e.path());
+        let icons = icons.filter(|p| p.extension().is_some_and(|e| e == "svg"));
+        let icons = icons.filter_map(|p| Some((p.clone(), p.file_name()?.to_string_lossy().into_owned())));
+        let files = [(info, format!("{name}.plugin")), (lib, format!("lib{name}.so"))].into_iter().chain(icons);
+        for (from, to) in files {
             let link = dir.join(to);
             let _ = std::fs::remove_file(&link);
             if let Err(e) = std::os::unix::fs::symlink(&from, &link) {
@@ -112,12 +118,14 @@ pub fn all() -> Vec<Module> {
     for info in list.iter::<glib::Object>().flatten() {
         let ptr = info.as_ptr() as *mut c_void;
         // SAFETY: ptr is a PeasPluginInfo, alive while `info` is.
-        let (name, title, description, version) = unsafe {
+        let (name, title, description, version, icon, dir) = unsafe {
             (
                 text(peas_plugin_info_get_module_name(ptr)),
                 text(peas_plugin_info_get_name(ptr)),
                 text(peas_plugin_info_get_description(ptr)),
                 text(peas_plugin_info_get_external_data(ptr, key.as_ptr())),
+                text(peas_plugin_info_get_icon_name(ptr)),
+                text(peas_plugin_info_get_data_dir(ptr)),
             )
         };
         let Some(name) = name else { continue };
@@ -129,15 +137,20 @@ pub fn all() -> Vec<Module> {
         let id: &'static str = Box::leak(format!("plugin.{name}").into_boxed_str());
         let title: &'static str = Box::leak(title.unwrap_or(name).into_boxed_str());
         let description: &'static str = Box::leak(description.unwrap_or_default().into_boxed_str());
-        FOUND.with(|f| f.borrow_mut().insert(id, (info, title)));
-        modules.push(Module { id, title, icon: "application-x-addon-symbolic", description, start, prefs });
+        // The `Icon=` key: a theme icon, or an SVG next to the `.plugin` file.
+        let icon: &'static str = Box::leak(icon.unwrap_or_else(|| "application-x-addon-symbolic".into()).into_boxed_str());
+        if let (Some(dir), Some(display)) = (dir, gtk::gdk::Display::default()) {
+            gtk::IconTheme::for_display(&display).add_search_path(dir);
+        }
+        FOUND.with(|f| f.borrow_mut().insert(id, (info, title, icon)));
+        modules.push(Module { id, title, icon, description, start, prefs });
     }
     modules
 }
 
 /// Loads the plugin (once), and returns its object for `point`, if it has one.
 fn extension(id: &str, point: Point) -> Option<glib::Object> {
-    let (info, _) = FOUND.with(|f| f.borrow().get(id).cloned())?;
+    let (info, ..) = FOUND.with(|f| f.borrow().get(id).cloned())?;
     let (engine, ptr, t) = (engine(), info.as_ptr() as *mut c_void, point.type_()?);
     // SAFETY: ptr is the plugin's PeasPluginInfo, from this engine; the engine
     // returns a new object (transfer full) or NULL.
@@ -161,15 +174,15 @@ fn prefs(p: &mut nirikara_core::prefs::Prefs) {
     let Ok(page) = widget.downcast::<adw::PreferencesPage>() else {
         return eprintln!("{}: its settings are not an AdwPreferencesPage", p.module);
     };
-    let title = FOUND.with(|f| f.borrow().get(p.module).map(|(_, t)| *t)).unwrap_or(p.module);
-    p.page(p.module, title, "application-x-addon-symbolic", page);
+    let Some((_, title, icon)) = FOUND.with(|f| f.borrow().get(p.module).cloned()) else { return };
+    p.page(p.module, title, icon, page);
 }
 
 /// Loads the plugin (once), then creates its extension objects. They live in the
 /// module's registry, so turning the module off drops them.
 /// shortcut: a native plugin stays loaded once off (GLib can't unload its types); only its objects go.
 fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
-    let Some((info, title)) = FOUND.with(|f| f.borrow().get(reg.module()).cloned()) else { return };
+    let Some((info, title, _)) = FOUND.with(|f| f.borrow().get(reg.module()).cloned()) else { return };
     let (engine, ptr) = (engine(), info.as_ptr() as *mut c_void);
     // SAFETY: ptr is the plugin's PeasPluginInfo, from this engine.
     if unsafe { peas_engine_load_plugin(engine, ptr) } == 0 {

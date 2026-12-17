@@ -30,6 +30,7 @@ shell skips a plugin made for another version.
 [Plugin]
 Module=updates
 Name=System Updates
+Icon=software-update-available-symbolic
 Description=A badge with the number of pending updates
 X-Niri-Shell-API=1
 ```
@@ -37,7 +38,11 @@ X-Niri-Shell-API=1
 `Module` is the library's name: `updates` loads `libupdates.so`, next to the
 `.plugin` file. Use only letters and digits: it also names the page's action
 (`plugin.updates`), and an action name cannot hold `_`. `Name` and `Description` show on the plugin's page in the settings
-app.
+app. `Icon` shows next to the name, as for the shell's own modules: a symbolic
+icon from the theme, or the name of an SVG file next to the `.plugin` file
+(`ai-slop-symbolic` for `ai-slop-symbolic.svg`). The shell adds the plugin's
+folder to the icon theme, so the plugin's own widgets can use that name too.
+Without it, the plugin gets a generic add-on icon.
 
 ### Extension points
 

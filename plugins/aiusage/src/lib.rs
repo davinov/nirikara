@@ -31,24 +31,9 @@ use std::rc::Rc;
 const PAGE: &str = "plugin.aiusage";
 
 /// GNOME's "ai-slop" icon, from the Icon Library dev kit (CC0). It is not
-/// installed with Adwaita, so the plugin carries it.
-const ICON_SVG: &str = include_str!("ai-slop-symbolic.svg");
-
-/// The icon that follows the text color. GTK recolors an icon
-/// file whose name ends in `-symbolic.svg`, so it is written once to the
-/// session's runtime folder.
-fn icon() -> gio::Icon {
-    thread_local! {
-        static ICON: gio::Icon = {
-            let path = glib::user_runtime_dir().join("nirikara-ai-usage-symbolic.svg");
-            if std::fs::read_to_string(&path).ok().as_deref() != Some(ICON_SVG) {
-                let _ = std::fs::write(&path, ICON_SVG);
-            }
-            gio::FileIcon::new(&gio::File::for_path(path)).upcast()
-        };
-    }
-    ICON.with(Clone::clone)
-}
+/// installed with Adwaita: the plugin ships it next to its `.plugin` file, and
+/// the shell adds that folder to the icon theme.
+const ICON: &str = "ai-slop-symbolic";
 
 /// Opens (or closes) the page.
 fn toggle_page() {
@@ -167,7 +152,7 @@ extension!(UsageKnobs, knobs_imp, "NirikaraAiUsageKnobs");
 
 impl Extension for UsageWing {
     fn create(&self) -> gtk::Widget {
-        let image = gtk::Image::from_gicon(&icon());
+        let image = gtk::Image::from_icon_name(ICON);
         let label = gtk::Label::builder().css_classes(["numeric"]).build();
         let content = gtk::Box::builder().spacing(4).build();
         content.append(&image);

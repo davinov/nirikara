@@ -29,12 +29,14 @@ for f in scalable/apps/dev.nirikara.Shell.svg symbolic/apps/dev.nirikara.Shell-s
 done
 echo "Installed the icons in $icons"
 
-# Each plugin: its .plugin file, and the library its Module= line names.
+# Each plugin: its .plugin file, its icons (SVG files next to it), and the
+# library its Module= line names.
 for info in "$root"/plugins/*/*.plugin; do
     module=$(sed -n 's/^Module=//p' "$info")
     dir="$data/plugins/$module"
     mkdir -p "$dir"
     install -m644 "$info" "$dir/"
+    find "$(dirname "$info")" -maxdepth 1 -name '*.svg' -exec install -m644 -t "$dir" {} +
     install -m755 "$release/lib$module.so" "$dir/"
     echo "Installed the $module plugin in $dir"
 done
