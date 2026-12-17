@@ -27,10 +27,11 @@ use std::rc::Rc;
 /// The page's app action: the plugin's module id (see the plugin API).
 const PAGE: &str = "plugin.aiusage";
 
-/// A sparkle, the common mark for AI. Adwaita has none.
-const ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path fill="#222" d="M6.5 2c.4 2.9 2.1 4.6 5 5-2.9.4-4.6 2.1-5 5-.4-2.9-2.1-4.6-5-5 2.9-.4 4.6-2.1 5-5zm6-2c.2 1.4 1 2.3 2.5 2.5-1.5.2-2.3 1-2.5 2.5-.2-1.5-1-2.3-2.5-2.5 1.5-.2 2.3-1.1 2.5-2.5zm0 10c.2 1.2.8 1.8 2 2-1.2.2-1.8.8-2 2-.2-1.2-.8-1.8-2-2 1.2-.2 1.8-.8 2-2z"/></svg>"##;
+/// GNOME's "ai-slop" icon, from the Icon Library dev kit (CC0). It is not
+/// installed with Adwaita, so the plugin carries it.
+const ICON_SVG: &str = include_str!("ai-slop-symbolic.svg");
 
-/// The sparkle as an icon that follows the text color. GTK recolors an icon
+/// The icon that follows the text color. GTK recolors an icon
 /// file whose name ends in `-symbolic.svg`, so it is written once to the
 /// session's runtime folder.
 fn icon() -> gio::Icon {
