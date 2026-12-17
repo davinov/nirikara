@@ -1,0 +1,6 @@
+[Plugin]
+Module=weather
+Name=Weather
+Icon=weather-few-clouds-symbolic
+Description=The weather now and in the next hours, under the calendar. Data from Open-Meteo.com
+X-Niri-Shell-API=1

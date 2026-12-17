@@ -12,7 +12,12 @@ pub type UnderCalendar = Rc<dyn Fn(&gtk::Calendar) -> gtk::Widget>;
 thread_local! {
     /// Set by another module (events). A change rebuilds it in open pages.
     pub static UNDER_CALENDAR: Rc<Observable<Option<UnderCalendar>>> = Observable::new(None);
+    /// Plugins' widgets, below the events, by module id. A change rebuilds them in open pages.
+    pub static CALENDAR_ITEMS: Rc<Observable<Vec<(&'static str, CalendarItem)>>> = Observable::new(Vec::new());
 }
+
+/// Builds a plugin's widget for under the calendar.
+pub type CalendarItem = Rc<dyn Fn() -> gtk::Widget>;
 
 pub fn build(shell: &Rc<Shell>, svc: &Rc<Notifications>) -> gtk::Widget {
     let svc = svc.clone();
@@ -83,8 +88,10 @@ pub fn build(shell: &Rc<Shell>, svc: &Rc<Notifications>) -> gtk::Widget {
     let calendar = gtk::Calendar::new();
     let right =
         gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Start).build();
+    let items = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).visible(false).build();
     right.append(&today);
     right.append(&calendar);
+    right.append(&items);
     let under: RefCell<Option<gtk::Widget>> = RefCell::default();
     let (r, c) = (right.clone(), calendar.clone());
     UNDER_CALENDAR.with(|u| u.clone()).subscribe(move |make| {
@@ -93,9 +100,16 @@ pub fn build(shell: &Rc<Shell>, svc: &Rc<Notifications>) -> gtk::Widget {
         }
         if let Some(make) = make {
             let w = make(&c);
-            r.append(&w);
+            r.insert_child_after(&w, Some(&c));
             under.replace(Some(w));
         }
+    });
+    CALENDAR_ITEMS.with(|i| i.clone()).subscribe(move |list| {
+        widgets::clear(&items);
+        for (_, make) in list {
+            items.append(&make());
+        }
+        items.set_visible(!list.is_empty());
     });
 
     let root = gtk::Box::builder().spacing(16).css_classes(["island-page", "panel"]).build();

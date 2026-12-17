@@ -3179,6 +3179,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nirikara-plugin-weather"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-plugin",
+ "serde_json",
+]
+
+[[package]]
 name = "nirikara-settings"
 version = "0.1.0"
 dependencies = [

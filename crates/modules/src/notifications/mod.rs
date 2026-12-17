@@ -8,7 +8,7 @@ mod gallery;
 pub mod lock_screen;
 mod service;
 
-pub use calendar::{UNDER_CALENDAR, UnderCalendar};
+pub use calendar::{CALENDAR_ITEMS, CalendarItem, UNDER_CALENDAR, UnderCalendar};
 pub use service::*;
 
 use adw::prelude::*;

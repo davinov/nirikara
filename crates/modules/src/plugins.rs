@@ -218,6 +218,21 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
             nirikara_core::on_drop(move || drop(obj));
             continue;
         }
+        if point == Point::CalendarItem {
+            let item: crate::notifications::CalendarItem =
+                Rc::new(move || api::create(point, &obj).unwrap_or_else(|| gtk::Box::default().into()));
+            let items = crate::notifications::CALENDAR_ITEMS.with(|i| i.clone());
+            let mut list = items.get();
+            list.push((page, item));
+            items.set(list);
+            nirikara_core::on_drop(move || {
+                let mut list = items.get();
+                list.retain(|(m, _)| *m != page);
+                items.set(list);
+            });
+            reg.gallery_story(title, |i| i.show("calendar"));
+            continue;
+        }
         let make = move |_: &nirikara_core::Ctx| api::create(point, &obj).unwrap_or_else(|| gtk::Box::default().into());
         match point {
             // Between the clock and the shell's own icons: the battery stays last.
@@ -234,7 +249,7 @@ fn start(_shell: &Rc<Shell>, reg: &mut Registry) {
             Point::QuickTile => reg.quick_tile(make),
             Point::LeftWingItem => reg.wing_item(Side::TopLeft, make),
             Point::RightWingItem => reg.wing_item(Side::TopRight, make),
-            Point::GalleryKnobs | Point::Prefs => unreachable!(),
+            Point::CalendarItem | Point::GalleryKnobs | Point::Prefs => unreachable!(),
         }
     }
 }

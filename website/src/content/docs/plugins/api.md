@@ -59,6 +59,7 @@ GtkWidget *(*create) (GObject *self);  /* a new widget, transfer full */
 | `NirikaraRightWingItem` | The same, in the top-right wing, after the tray. |
 | `NirikaraIslandPage` | A page in the island, opened by a click on the plugin's status icon. Give it the `island-page` and `panel` style classes. The shell's own pages are 340 to 380 px wide. It is also an app action named `plugin.<module>`: activate it again to close the page (after launching an app, for example). |
 | `NirikaraQuickTile` | In quick settings, with the other tiles. |
+| `NirikaraCalendarItem` | Under the calendar, on the island's calendar page, below the day's events. It fits a 300 px column. Libadwaita's `card` class fits it. Its gallery story is the calendar page, under the plugin's name. |
 | `NirikaraGalleryKnobs` | Gallery only: rows in the Hardware tab that set the plugin's fake state (an `AdwExpanderRow` fits). Created once. |
 | `NirikaraPrefs` | The plugin's page in the settings app: an `AdwPreferencesPage`, with the groups and rows the plugin wants. The app adds the plugin's description on top. It is created in the settings app, not in the shell: its object must not start the plugin's service. |
 
@@ -95,7 +96,7 @@ The `nirikara-plugin` crate holds everything a Rust plugin needs. See
 |---|---|
 | `Extension` | The trait each extension type implements: `fn create(&self) -> gtk::Widget`. |
 | `implement::<T>(module, point)` | Registers `T` for an extension point. Call it from `peas_register_types`, once per point. |
-| `Point` | The extension points: `StatusIcon`, `LeftWingItem`, `RightWingItem`, `IslandPage`, `QuickTile`, `GalleryKnobs`, `Prefs`. |
+| `Point` | The extension points: `StatusIcon`, `LeftWingItem`, `RightWingItem`, `IslandPage`, `QuickTile`, `CalendarItem`, `GalleryKnobs`, `Prefs`. |
 | `is_gallery()` | True in the gallery: show fake data, and run no service. |
 | `Tile::new(icon, title)` | A quick-settings tile built like the shell's own. When it is on, add the `suggested-action` class to `button`. Set `subtitle`. |
 | `options::get(module, key)` | Reads an option from `[plugins.<module>]`. |
@@ -139,7 +140,7 @@ The gallery loads plugins too, so you can see them in every state. There, a
 plugin must not touch the system: `nirikara_plugin::is_gallery()` is
 true (from C: the `NIRIKARA_GALLERY` environment variable is set). Show
 fake data instead of starting your service, and add a `NirikaraGalleryKnobs`
-extension whose rows change that data. Both plugins of this repository do it.
+extension whose rows change that data. The plugins of this repository do it.
 A plugin's island page gets its own story in the gallery's list, under the
 plugin's name.
 
