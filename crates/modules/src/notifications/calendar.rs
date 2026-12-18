@@ -2,7 +2,7 @@
 
 use super::{Notification, Notifications, card};
 use adw::prelude::*;
-use nirikara_core::{Observable, Shell};
+use nirikara_core::{Observable, Shell, widgets};
 use std::cell::RefCell;
 use std::rc::Rc;
 
