@@ -12,8 +12,8 @@ name: Agent
 # - Codex reviews every PR, from its own GitHub integration (set up in ChatGPT, not here).
 #   Its review guidelines are in AGENTS.md. "@codex review" on a PR asks for it again.
 # - When Codex leaves comments on a PR from the owner or the agent, the agent judges each one,
-#   fixes the valid ones and replies in each thread. Then the workflow asks Codex to review again.
-#   At most 2 rounds per PR: the workflow counts them, not the agent.
+#   fixes the valid ones and replies in each thread. Codex reviews again only on the owner's
+#   pushes, not the agent's. At most 2 rounds per PR: the workflow counts them, not the agent.
 # - A tester checks each PR the agent opens or changes, as a user would: from the issue only,
 #   in the real shell. "@claude test" on a PR asks for it. When it finds a failure, the
 #   implementer gets one automatic fix round per PR, then the tester checks again.
@@ -200,7 +200,7 @@ jobs:
           if [ "$findings" -gt 0 ] && [ "$round" -le 2 ]; then
             fix=true
             gh pr comment "$PR" --body "<!-- nirikara-codex-round -->
-          Codex round $round of 2: the agent checks its $findings comments."
+          Codex round $round of 2: the agent checks the review ($findings comments)."
           fi
           echo "findings: $findings, round: $round, fix: $fix"
           echo "fix=$fix" >> "$GITHUB_OUTPUT"
@@ -222,12 +222,7 @@ jobs:
             Reply in each comment's thread, in one or two short sentences: what you fixed, or why not.
               gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments/<comment id>/replies -f body='...'
             Before you push, pull the PR branch: another agent may have pushed to it. Then push your commits.
-            Do not ask Codex for a new review: the workflow does it.
-      # One more Codex review after the first round. Its own review then starts round 2.
-      - if: steps.codexfix.outcome == 'success' && steps.codex.outputs.round == '1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --body "@codex review"
+            Do not ask Codex for a new review: it ignores requests from bots.
       # The PR to test: the one on the branch the agent ended on, or the PR commented on.
       # The tester's prompt goes to the environment, so both tester steps below share it.
       - id: pr
@@ -256,13 +251,15 @@ jobs:
           Say fail only when a scenario that CI can test does not work.
           END_OF_PROMPT
           EOF_ENV
-      # After a Codex review, test only after a fix round.
+      # After a Codex review, test only after a fix round. In that job Codex is the actor, so each
+      # action step below lists it in allowed_bots.
       - id: test
         if: steps.pr.outputs.pr != '' && (github.event_name != 'pull_request_review' || steps.codexfix.outcome == 'success')
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --model sonnet --allowedTools Bash,Read,Write,Glob,Grep
+          allowed_bots: chatgpt-codex-connector
           prompt: ${{ env.TEST_PROMPT }}
       # One automatic fix round per PR: only when the first test report on the PR failed.
       # The workflow counts the reports, not the agent.
@@ -285,6 +282,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --model opus --allowedTools Bash,Read,Edit,Write,Glob,Grep,WebFetch
+          allowed_bots: chatgpt-codex-connector
           prompt: |
             The tester found failures on PR #${{ steps.pr.outputs.pr }} in ${{ github.repository }}. The PR branch is checked out.
             Read its report: the last comment that starts with "<!-- nirikara-test -->" in `gh pr view ${{ steps.pr.outputs.pr }} --comments`.
@@ -296,4 +294,5 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --model sonnet --allowedTools Bash,Read,Write,Glob,Grep
+          allowed_bots: chatgpt-codex-connector
           prompt: ${{ env.TEST_PROMPT }}
