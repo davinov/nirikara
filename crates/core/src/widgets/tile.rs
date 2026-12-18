@@ -50,6 +50,12 @@ impl Tile {
                 b.remove_css_class("suggested-action");
             }
         }
+        // A button with a pressed state reads as a toggle button.
+        self.button.update_state(&[gtk::accessible::State::Pressed(if active {
+            gtk::AccessibleTristate::True
+        } else {
+            gtk::AccessibleTristate::False
+        })]);
         self.subtitle.set_label(subtitle);
         self.subtitle.set_visible(!subtitle.is_empty());
     }

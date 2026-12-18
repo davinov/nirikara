@@ -7,9 +7,10 @@
 
 use super::vpn_auth;
 use futures_lite::StreamExt;
+use futures_lite::stream::Boxed;
 use gtk::gio;
 use nirikara_core::{Observable, Shell};
-use nmrs::agent::{SecretAgent, SecretAgentFlags, SecretRequest, SecretResponder, SecretSetting};
+use nmrs::agent::{SecretAgent, SecretAgentFlags, SecretAgentHandle, SecretRequest, SecretResponder, SecretSetting};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::{Rc, Weak};
@@ -209,6 +210,16 @@ impl Agent {
         self.show_front();
     }
 
+    /// NetworkManager stopped: drops every request and closes the prompt.
+    fn withdraw_all(&self) {
+        self.dialogs.borrow().iter().for_each(|(_, child)| child.force_exit());
+        let had = !self.queue.borrow().is_empty();
+        self.queue.borrow_mut().clear();
+        if had {
+            self.show_front();
+        }
+    }
+
     /// NetworkManager withdrew a request. nmrs already answered it.
     fn withdraw(&self, path: &str) {
         self.dialogs.borrow().iter().filter(|(p, _)| p == path).for_each(|(_, child)| child.force_exit());
@@ -234,36 +245,69 @@ fn reply<F: Future<Output = nmrs::Result<()>> + 'static>(
     }
 }
 
-/// Registers the agent. nmrs needs tokio, so it runs in its own thread with its
-/// own runtime, like the tray. When the module stops, the thread ends and
-/// NetworkManager forgets the agent.
+/// Registers the agent each time NetworkManager's bus name appears: at start,
+/// and again after it restarts, since it then forgets every agent. nmrs needs
+/// tokio, so the agent runs in its own thread with its own runtime, like the
+/// tray. When the module stops, the thread ends and NetworkManager forgets the agent.
 pub fn register(agent: &Rc<Agent>) {
     let (tx, rx) = async_channel::unbounded::<Incoming>();
-    let (stop_tx, stop) = async_channel::bounded::<()>(1);
-    nirikara_core::on_drop(move || {
-        stop_tx.close();
-    });
+    let (appeared_tx, appeared) = async_channel::unbounded::<()>();
+    let weak = Rc::downgrade(agent);
+    let watch = gio::bus_watch_name(
+        gio::BusType::System,
+        "org.freedesktop.NetworkManager",
+        gio::BusNameWatcherFlags::NONE,
+        move |_, _, _| {
+            let _ = appeared_tx.try_send(());
+        },
+        // Requests from the old NetworkManager can no longer be answered.
+        move |_, _| weak.upgrade().into_iter().for_each(|a| a.withdraw_all()),
+    );
+    nirikara_core::on_drop(move || gio::bus_unwatch_name(watch));
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
         rt.block_on(async move {
-            // shortcut: no new registration after NetworkManager restarts; watch its bus name if that bites.
-            let (mut handle, mut requests) =
-                match SecretAgent::builder().with_identifier("dev.nirikara.Shell").register().await {
-                    Ok(a) => a,
-                    Err(e) => return eprintln!("network: cannot register the secret agent: {e}"),
-                };
+            let mut agent: Option<(SecretAgentHandle, Boxed<SecretRequest>)> = None;
             loop {
-                let msg = tokio::select! {
-                    Some(r) = requests.next() => Incoming::Ask(Box::new(r)),
-                    Some(c) = handle.cancellations().next() => Incoming::Withdraw(c.connection_path.to_string()),
-                    _ = stop.recv() => break,
-                    else => break,
+                let msg = match &mut agent {
+                    None => match appeared.recv().await {
+                        Ok(()) => None,
+                        Err(_) => break,
+                    },
+                    Some((handle, requests)) => tokio::select! {
+                        Some(r) = requests.next() => Some(Incoming::Ask(Box::new(r))),
+                        Some(c) = handle.cancellations().next() => Some(Incoming::Withdraw(c.connection_path.to_string())),
+                        r = appeared.recv() => match r {
+                            Ok(()) => None,
+                            Err(_) => break,
+                        },
+                    },
                 };
-                if tx.send(msg).await.is_err() {
-                    break;
+                match msg {
+                    Some(msg) => {
+                        if tx.send(msg).await.is_err() {
+                            break;
+                        }
+                    }
+                    // NetworkManager appeared: register, or register the same agent again.
+                    None => {
+                        let res = match &agent {
+                            Some((handle, _)) => handle.reregister().await,
+                            None => SecretAgent::builder()
+                                .with_identifier("dev.nirikara.Shell")
+                                .register()
+                                .await
+                                .map(|(h, r)| agent = Some((h, r.boxed()))),
+                        };
+                        if let Err(e) = res {
+                            eprintln!("network: cannot register the secret agent: {e}");
+                        }
+                    }
                 }
             }
-            let _ = handle.unregister().await;
+            if let Some((handle, _)) = agent {
+                let _ = handle.unregister().await;
+            }
         });
     });
     let weak = Rc::downgrade(agent);

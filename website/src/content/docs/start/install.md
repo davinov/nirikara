@@ -31,6 +31,7 @@ Optional:
 | `evolution-data-server` | Calendar events |
 | `udisks2` | Removable drives |
 | `pacman-contrib` (Arch) | The System Updates plugin |
+| `xdg-terminal-exec` | The System Updates plugin, to open your default terminal |
 
 On Arch Linux:
 

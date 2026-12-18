@@ -78,6 +78,7 @@ impl Page {
             .valign(gtk::Align::Center)
             .css_classes(["flat", "circular"])
             .build();
+        nirikara_core::widgets::name(&clear, "Clear History");
         let top = gtk::Box::builder().spacing(8).build();
         top.append(&entry);
         top.append(&clear);

@@ -10,6 +10,18 @@
 #                --do 'gapplication action dev.nirikara.Shell quick-settings'
 #                Keys: --do 'wtype -k Down'. niri: --do 'niri msg action focus-workspace 2'
 #   --shot FILE  take a screenshot now
+#   --mock NAME  before the session starts, run a fake system service from
+#                python-dbusmock, on a system bus of its own: upower,
+#                networkmanager, bluez5 or power_profiles_daemon. Repeat it for
+#                several. Then give them devices with steps, for example:
+#                --do 'gdbus call --system -d org.freedesktop.UPower -o /org/freedesktop/UPower
+#                      -m org.freedesktop.DBus.Mock.AddDischargingBattery BAT0 Battery 30.0 3600'
+#                --do 'gdbus call --system -d org.freedesktop.NetworkManager
+#                      -o /org/freedesktop/NetworkManager
+#                      -m org.freedesktop.DBus.Mock.AddWiFiDevice wlan0 wlan0 100'
+#                --do 'gdbus call --system -d org.bluez -o / -m org.bluez.Mock.AddAdapter hci0 laptop'
+#                The other mock methods are in dbusmock's templates.
+#                Notifications need no mock: --do 'notify-send Hello'.
 # For example, quick settings in the real shell:
 #   scripts/headless.sh shots/qs.png --do 'gapplication action dev.nirikara.Shell quick-settings'
 set -eu
@@ -19,8 +31,10 @@ out=$(realpath "${1:-screenshot.png}")
 [ $# -gt 0 ] && shift
 logs=$(mktemp -d)
 # Steps go to a file, one per line: POSIX sh has no arrays.
+mocks=
 while [ $# -gt 1 ]; do
     case $1 in
+    --mock) mocks="$mocks $2"; shift 2; continue ;;
     --do) printf 'do %s\n' "$2" ;;
     --shot) mkdir -p "$(dirname "$2")"; printf 'shot %s\n' "$(realpath "$2")" ;;
     *) break ;;
@@ -41,7 +55,9 @@ setsid weston --backend=headless --socket=headless-host --width=1920 --height=10
 weston=$!
 nested=
 app=
+mock_pids=
 cleanup() {
+    for pid in $mock_pids; do kill -- "-$pid" 2>/dev/null; done
     [ -n "$app" ] && kill -- "-$app" 2>/dev/null
     [ -n "$nested" ] && kill -- "-$nested" 2>/dev/null
     kill -- "-$weston" 2>/dev/null
@@ -62,6 +78,22 @@ wait_for() { # $1: what, $2: test
     done
 }
 wait_for weston '[ -S "$XDG_RUNTIME_DIR/headless-host" ]'
+
+if [ -n "$mocks" ]; then
+    # A bus of our own as the system bus: the mocks never meet the real services.
+    DBUS_SYSTEM_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/system-bus
+    export DBUS_SYSTEM_BUS_ADDRESS
+    setsid dbus-daemon --session --nofork --address="$DBUS_SYSTEM_BUS_ADDRESS" >"$logs/system-bus.log" 2>&1 &
+    mock_pids=$!
+    wait_for "the system bus" '[ -S "$XDG_RUNTIME_DIR/system-bus" ]'
+    for mock in $mocks; do
+        setsid python3 -m dbusmock --system --template "$mock" >"$logs/mock-$mock.log" 2>&1 &
+        mock_pids="$mock_pids $!"
+    done
+    # The shell must find the services when it starts.
+    sleep 2
+    for pid in $mock_pids; do kill -0 "$pid" 2>/dev/null || fail "a mock stopped (is python-dbusmock installed?)"; done
+fi
 
 WAYLAND_DISPLAY=headless-host setsid "$root/scripts/nested.sh" >"$logs/session.log" 2>&1 &
 nested=$!

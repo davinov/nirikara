@@ -68,4 +68,6 @@ pub fn add(net: &Rc<Network>, reg: &mut Registry) {
     });
     reg.gallery_row("hardware", "", &row);
     reg.gallery_row("hardware", "", &cable);
+    let n = net.clone();
+    reg.gallery_story("Island: VPN connected", move |_| n.set_connection("Work", true));
 }

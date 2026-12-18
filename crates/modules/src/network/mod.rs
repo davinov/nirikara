@@ -43,6 +43,15 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         icon.upcast()
     });
 
+    // A VPN icon next to the network icon, while a VPN is connected.
+    let n = net.clone();
+    reg.status_icon(move |_| {
+        let icon = gtk::Image::from_icon_name("network-vpn-symbolic");
+        let i = icon.clone();
+        n.state.subscribe(move |s| i.set_visible(s.vpns.iter().any(|v| v.active)));
+        icon.upcast()
+    });
+
     let n = net.clone();
     reg.quick_tile(move |ctx| {
         let wifi = Tile::new("network-wireless-symbolic", "Wi-Fi", true);

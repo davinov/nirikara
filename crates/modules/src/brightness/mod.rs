@@ -38,6 +38,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 
     reg.quick_slider(move |_| {
         let slider = Slider::new(ICON, "Brightness");
+        slider.icon.set_focusable(false);
         let b = brightness.clone();
         slider.on_change(move |v| b.set(v));
         let s = slider.clone();

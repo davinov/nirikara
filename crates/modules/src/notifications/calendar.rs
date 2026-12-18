@@ -41,6 +41,7 @@ pub fn build(shell: &Rc<Shell>, svc: &Rc<Notifications>) -> gtk::Widget {
         .build();
 
     let dnd = gtk::Switch::builder().valign(gtk::Align::Center).build();
+    widgets::name(&dnd, "Do Not Disturb");
     let s = shell.clone();
     dnd.connect_state_set(move |_, on| {
         if on != s.config.get().notifications.do_not_disturb {
