@@ -294,7 +294,7 @@ impl Extension for WeatherItem {
         top.append(&title);
         top.append(&place);
         let body = gtk::Box::builder().homogeneous(true).build();
-        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).margin_top(8).margin_bottom(8).margin_start(4).margin_end(4).build();
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).margin_top(10).margin_bottom(10).margin_start(10).margin_end(10).build();
         content.append(&top);
         content.append(&body);
         // A click opens the plugin's settings, to change the city.
