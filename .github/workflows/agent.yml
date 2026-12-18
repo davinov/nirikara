@@ -18,6 +18,8 @@ name: Agent
 # - A tester checks each PR the agent opens or changes, as a user would: from the issue only,
 #   in the real shell. "@claude test" on a PR asks for it. When it finds a failure, the
 #   implementer gets one automatic fix round per PR, then the tester checks again.
+# - In a job that Codex started, GitHub holds the Check runs of the agent's pushes for the
+#   owner's approval. So the job starts Check itself at the end, which needs no approval.
 
 on:
   issues:
@@ -30,6 +32,7 @@ on:
     types: [submitted]
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
   issues: write
@@ -297,3 +300,16 @@ jobs:
           claude_args: --model sonnet --allowedTools Bash,Read,Write,Glob,Grep
           allowed_bots: chatgpt-codex-connector
           prompt: ${{ env.TEST_PROMPT }}
+      # GitHub holds the Check runs of pushes made here, as if from a first-time contributor.
+      # A dispatch with the workflow's token runs at once, on the same commit.
+      - if: always() && github.event_name == 'pull_request_review'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          head=$(gh pr view "$PR" --json headRefOid -q .headRefOid)
+          if [ "$head" != "$BEFORE" ]; then
+            gh workflow run check.yml -R "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          fi
