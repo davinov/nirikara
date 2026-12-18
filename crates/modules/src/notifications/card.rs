@@ -24,7 +24,7 @@ fn set_body(label: &gtk::Label, body: &str) {
 const REPLY: &str = "inline-reply";
 
 /// A text field and a send button. The label is the app's hint, like "Reply".
-fn reply_row(label: &str, id: u32, svc: &Rc<Notifications>) -> gtk::Widget {
+fn reply_row(label: &str, id: u32, svc: &Rc<Notifications>) -> (gtk::Widget, gtk::Entry) {
     let entry = gtk::Entry::builder().placeholder_text(label).hexpand(true).build();
     nirikara_core::widgets::name(&entry, label);
     let send = gtk::Button::builder()
@@ -48,7 +48,7 @@ fn reply_row(label: &str, id: u32, svc: &Rc<Notifications>) -> gtk::Widget {
     let row = gtk::Box::builder().spacing(6).build();
     row.append(&entry);
     row.append(&send);
-    row.upcast()
+    (row.upcast(), entry)
 }
 
 pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
@@ -106,21 +106,29 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     root.append(&top);
     root.append(&middle);
 
-    // The "inline-reply" action is a text field, not a button.
-    if let Some((_, label)) = n.actions.iter().find(|(key, _)| key == REPLY) {
-        root.append(&reply_row(label, n.id, svc));
-    }
-
-    let buttons: Vec<_> = n.actions.iter().filter(|(key, _)| key != "default" && key != REPLY).collect();
+    let buttons: Vec<_> = n.actions.iter().filter(|(key, _)| key != "default").collect();
     if !buttons.is_empty() {
         let row = gtk::Box::builder().spacing(6).homogeneous(true).build();
+        let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+        stack.add_child(&row);
         for (key, label) in buttons {
             let b = gtk::Button::with_label(label);
-            let (svc, id, key) = (svc.clone(), n.id, key.clone());
-            b.connect_clicked(move |_| svc.invoke(id, &key));
+            if key == REPLY {
+                // The "inline-reply" button turns the row into a text field.
+                let (reply, entry) = reply_row(label, n.id, svc);
+                stack.add_child(&reply);
+                let stack = stack.clone();
+                b.connect_clicked(move |_| {
+                    stack.set_visible_child(&reply);
+                    entry.grab_focus();
+                });
+            } else {
+                let (svc, id, key) = (svc.clone(), n.id, key.clone());
+                b.connect_clicked(move |_| svc.invoke(id, &key));
+            }
             row.append(&b);
         }
-        root.append(&row);
+        root.append(&stack);
     }
 
     let (s, id) = (svc.clone(), n.id);

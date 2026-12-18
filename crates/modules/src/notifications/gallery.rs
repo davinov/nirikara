@@ -1,6 +1,7 @@
 //! Gallery: sample notifications, knobs and stories.
 
 use super::{Notification, Notifications};
+use gtk::prelude::*;
 use gtk::{gio, glib};
 use nirikara_core::knobs::switch;
 use nirikara_core::{Registry, Shell};
@@ -33,6 +34,14 @@ fn chat(summary: &str, body: &str) -> Notification {
     n.app_name = "Chat".into();
     n.actions = vec![("inline-reply".into(), "Reply".into()), ("read".into(), "Mark as Read".into())];
     n
+}
+
+/// The first "Reply" button under `w`.
+fn find_reply(w: &gtk::Widget) -> Option<gtk::Button> {
+    if let Some(b) = w.downcast_ref::<gtk::Button>().filter(|b| b.label().as_deref() == Some("Reply")) {
+        return Some(b.clone());
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| find_reply(&c))
 }
 
 pub fn add(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
@@ -70,4 +79,10 @@ pub fn add(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
         s.add(chat("Dana", "Are you free for a call?"), false)
     });
     reg.gallery_story("Calendar", |i| i.show("calendar"));
+    reg.gallery_story("Calendar: replying", |i| {
+        i.show("calendar");
+        if let Some(b) = find_reply(&i.root) {
+            b.emit_clicked();
+        }
+    });
 }
