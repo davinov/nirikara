@@ -4,7 +4,7 @@
 It reads GitHub with your own `gh` login, so no token goes to the browser.
 The page reloads itself every minute.
 Codex only reviews the PRs of team members on its own, not the agent's. So the page has an
-"Ask Codex" button: it posts "@codex review" as you, and Codex accepts that.
+"Ask for a review" button: it posts "@codex review" as you, and Codex accepts that.
 
     scripts/factory.py          # then open http://localhost:8765
     scripts/factory.py 9000     # another port
@@ -99,9 +99,9 @@ def sort(issues, prs, runs):
         elif ci.get("state") in ("PENDING", "EXPECTED"):
             add("bots", "PR", pr, "CI is running")
         elif asked_codex(pr, codex) or (codex and codex["status"] != "completed"):
-            add("bots", "PR", pr, "Waiting for Codex")
+            add("bots", "PR", pr, "Review in progress")
         elif not codex:
-            add("you", "PR", pr, "Ask Codex for a review", "warn", ask=True)
+            add("you", "PR", pr, "Ask for a review", "warn", ask=True)
         else:
             # Codex reviews your pushes on its own, but not the agent's.
             old = not pr["headRefOid"].startswith(codex["commit_sha"] or "-")
@@ -109,9 +109,9 @@ def sort(issues, prs, runs):
             if ci.get("state") in ("FAILURE", "ERROR"):
                 tags.append(("CI fails", "bad"))
             if old:
-                tags.append(("Codex saw an older commit", "warn"))
+                tags.append(("Review stale", "warn"))
             else:
-                tags.append(("Codex has remarks", "warn") if codex["has_unresolved_findings"] else ("Codex OK", "good"))
+                tags.append(("Changes requested", "warn") if codex["has_unresolved_findings"] else ("Review passed", "good"))
             if test:
                 tags.append((f"Test {test}", "good" if test == "pass" else "bad"))
             if pr["isDraft"]:
@@ -168,7 +168,7 @@ def card(e):
     pill_html = "".join(f'<span class="pill {t}">{html.escape(p)}</span>' for p, t in pills)
     link = e["run"]["url"] if e.get("run") else it["url"]
     ask = (f'<form method="post" action="/ask-codex"><input type="hidden" name="pr" value="{it["number"]}">'
-           '<button>Ask Codex</button></form>') if e.get("ask") else ""
+           '<button>Ask for a review</button></form>') if e.get("ask") else ""
     return (f'<div class="card"><a href="{html.escape(link)}" target="_blank">'
             f'<span class="kind">{e["kind"]} {num}</span>{html.escape(it["title"])}</a><div>{pill_html}</div>{ask}</div>')
 
@@ -294,8 +294,8 @@ def test():
     assert where["busy"] == ("running", "Implement"), where
     assert where["q"] == ("you", "Agent asks a question"), where
     assert where["stuck"][0] == "you" and "done" in where and where["done"][1] == "In review, but no open PR", where
-    assert where["ready"][0] == "you" and where["no codex"] == ("you", "Ask Codex for a review"), where
-    assert where["asked"] == ("bots", "Waiting for Codex") and where["answered"][0] == "you", where
+    assert where["ready"][0] == "you" and where["no codex"] == ("you", "Ask for a review"), where
+    assert where["asked"] == ("bots", "Review in progress") and where["answered"][0] == "you", where
     assert ask == {"no codex", "old"}, ask  # Codex's review of "old" is for an older commit
     assert where["ci"] == ("bots", "CI is running") and "x" not in where, where  # the newer run passed
     print("ok")
