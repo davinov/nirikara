@@ -20,12 +20,13 @@ layer-rule {
 }
 
 // While the island asks for a password (polkit), the rest of every screen is
-// dimmed and blurred behind this surface.
+// dimmed, blurred and a bit desaturated behind this surface.
 layer-rule {
     match namespace="^nirikara-modal$"
     background-effect {
         blur true
         xray false
+        saturation 0.6
     }
 }
 
