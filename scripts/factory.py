@@ -33,7 +33,8 @@ query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) 
   pullRequests(states: OPEN, first: 50) { nodes {
     number title url isDraft headRefOid
     closingIssuesReferences(first: 5) { nodes { number title } }
-    comments(last: 30) { nodes { author { login __typename } body createdAt updatedAt } }
+    comments(last: 30) { nodes { author { login __typename } body url createdAt updatedAt } }
+    reviewThreads(last: 30) { nodes { isResolved comments(first: 1) { nodes { author { login } url } } } }
     commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }
 """
 
@@ -56,7 +57,18 @@ def codex_state(pr):
         if (c["author"] or {}).get("login") == CODEX:
             m = re.search(r"codex-review-state:v1 (\{.*?\}) -->", c["body"])
             if m:
-                return {**json.loads(m.group(1))["code_review"], "at": c["updatedAt"]}
+                # Link to Codex's last comment: its newest review receipt.
+                last = [d for d in pr["comments"]["nodes"] if (d["author"] or {}).get("login") == CODEX][-1]
+                return {**json.loads(m.group(1))["code_review"], "at": c["updatedAt"], "url": last["url"]}
+    return None
+
+
+def open_thread(pr):
+    """The link to the first open Codex thread."""
+    for t in pr["reviewThreads"]["nodes"]:
+        first = (t["comments"]["nodes"] or [{}])[0]
+        if not t["isResolved"] and (first.get("author") or {}).get("login") == CODEX:
+            return first["url"]
     return None
 
 
@@ -71,8 +83,8 @@ def test_result(pr):
     for c in reversed(pr["comments"]["nodes"]):
         if c["body"].startswith(TEST_MARK):
             m = re.search(r"^\**Result:\** *(pass|fail)", c["body"], re.I | re.M)
-            return m.group(1).lower() if m else "?"
-    return None
+            return (m.group(1).lower() if m else "?"), c["url"]
+    return None, None
 
 
 def sort(issues, prs, runs):
@@ -93,7 +105,7 @@ def sort(issues, prs, runs):
         in_pr.update(i["number"] for i in closes)
         run = next((active[t] for t in [pr["title"], *(i["title"] for i in closes)] if t in active), None)
         ci = ((pr["commits"]["nodes"] or [{}])[0].get("commit") or {}).get("statusCheckRollup") or {}
-        codex, test = codex_state(pr), test_result(pr)
+        codex, (test, test_url) = codex_state(pr), test_result(pr)
         if run:
             add("running", "PR", pr, run["workflowName"], run=run)
         elif ci.get("state") in ("PENDING", "EXPECTED"):
@@ -109,11 +121,13 @@ def sort(issues, prs, runs):
             if ci.get("state") in ("FAILURE", "ERROR"):
                 tags.append(("CI fails", "bad"))
             if old:
-                tags.append(("Review stale", "warn"))
+                tags.append(("Review stale", "warn", codex["url"]))
+            elif codex["has_unresolved_findings"]:
+                tags.append(("Changes requested", "warn", open_thread(pr) or codex["url"]))
             else:
-                tags.append(("Changes requested", "warn") if codex["has_unresolved_findings"] else ("Review passed", "good"))
+                tags.append(("Review passed", "good", codex["url"]))
             if test:
-                tags.append((f"Test {test}", "good" if test == "pass" else "bad"))
+                tags.append((f"Test {test}", "good" if test == "pass" else "bad", test_url))
             if pr["isDraft"]:
                 tags.append(("Draft", ""))
             add("you", "PR", pr, "Review and merge", tags=tags, ask=old)
@@ -164,9 +178,10 @@ def card(e):
     num = f"#{it['number']} " if it.get("number") else ""
     pills = [(e["why"], e["tone"])] + e.get("tags", [])
     if e.get("run"):
-        pills = [(f"{e['why']} · since {ago(e['run']['startedAt'])}", "accent")]
-    pill_html = "".join(f'<span class="pill {t}">{html.escape(p)}</span>' for p, t in pills)
-    link = e["run"]["url"] if e.get("run") else it["url"]
+        pills = [(f"{e['why']} · since {ago(e['run']['startedAt'])}", "accent", e["run"]["url"])]
+    pill_html = "".join(f'<a class="pill {p[1]}" href="{html.escape(p[2])}" target="_blank">{html.escape(p[0])}</a>'
+                        if len(p) > 2 and p[2] else f'<span class="pill {p[1]}">{html.escape(p[0])}</span>' for p in pills)
+    link = it["url"]
     ask = (f'<form method="post" action="/ask-codex"><input type="hidden" name="pr" value="{it["number"]}">'
            '<button>Ask for a review</button></form>') if e.get("ask") else ""
     return (f'<div class="card"><a href="{html.escape(link)}" target="_blank">'
@@ -214,6 +229,8 @@ button { margin-top: 10px; font: inherit; font-weight: 600; border: 0; border-ra
 .kind { color: var(--dim); font-size: 13px; }
 .pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 9px; margin: 8px 6px 0 0;
   background: var(--line); }
+a.pill { color: inherit; text-decoration: none; }
+a.pill:hover { text-decoration: underline; }
 .pill.accent { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .pill.good { background: color-mix(in srgb, var(--good) 22%, transparent); }
 .pill.warn { background: color-mix(in srgb, var(--warn) 25%, transparent); }
@@ -265,16 +282,16 @@ def test():
         comments = []
         if codex:
             state = {"code_review": {"status": "completed", "has_unresolved_findings": codex == "remarks", "commit_sha": seen}}
-            comments.append({"author": {"login": CODEX}, "body": f"x <!-- codex-review-state:v1 {json.dumps(state)} -->",
+            comments.append({"author": {"login": CODEX}, "body": f"x <!-- codex-review-state:v1 {json.dumps(state)} -->", "url": "u",
                              "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-01T10:00:00Z"})
         if test:
-            comments.append({"author": {"login": AGENT}, "body": f"{TEST_MARK}\nok\nResult: {test}"})
+            comments.append({"author": {"login": AGENT}, "body": f"{TEST_MARK}\nok\nResult: {test}", "url": "t"})
         if asked:
             comments.append({"author": {"login": "me", "__typename": "User"}, "body": "@codex review", "createdAt": asked})
             comments.append({"author": {"login": "github-actions", "__typename": "Bot"}, "body": "@codex review",
                              "createdAt": "2026-01-01T11:00:00Z"})  # ignored by Codex, and so by the page
         return {"number": 1, "title": title, "url": "", "isDraft": False, "closingIssuesReferences": {"nodes": []},
-                "headRefOid": "abcdef",
+                "headRefOid": "abcdef", "reviewThreads": {"nodes": []},
                 "comments": {"nodes": comments}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": ci}}}]}}
 
     def issue(title, status, said=None):
