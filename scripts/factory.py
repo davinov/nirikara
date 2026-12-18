@@ -3,6 +3,8 @@
 
 It reads GitHub with your own `gh` login, so no token goes to the browser.
 The page reloads itself every minute.
+Codex only reviews the PRs of team members on its own, not the agent's. So the page has an
+"Ask Codex" button: it posts "@codex review" as you, and Codex accepts that.
 
     scripts/factory.py          # then open http://localhost:8765
     scripts/factory.py 9000     # another port
@@ -16,6 +18,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 REPO = "davinov/nirikara"
 AGENT = "claude"
@@ -30,7 +33,7 @@ query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) 
   pullRequests(states: OPEN, first: 50) { nodes {
     number title url isDraft headRefOid
     closingIssuesReferences(first: 5) { nodes { number title } }
-    comments(last: 30) { nodes { author { login } body } }
+    comments(last: 30) { nodes { author { login __typename } body createdAt updatedAt } }
     commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }
 """
 
@@ -48,13 +51,20 @@ def fetch():
 
 
 def codex_state(pr):
-    """Codex's own state, from the JSON it hides in its summary comment."""
+    """Codex's own state, from the JSON it hides in its summary comment, and when it last changed."""
     for c in reversed(pr["comments"]["nodes"]):
         if (c["author"] or {}).get("login") == CODEX:
             m = re.search(r"codex-review-state:v1 (\{.*?\}) -->", c["body"])
             if m:
-                return json.loads(m.group(1))["code_review"]
+                return {**json.loads(m.group(1))["code_review"], "at": c["updatedAt"]}
     return None
+
+
+def asked_codex(pr, codex):
+    """True when a person asked "@codex review" after Codex's last answer. Codex ignores bots."""
+    asks = [c["createdAt"] for c in pr["comments"]["nodes"]
+            if c["body"].strip().startswith("@codex review") and (c["author"] or {}).get("__typename") == "User"]
+    return bool(asks) and (not codex or max(asks) > codex["at"])
 
 
 def test_result(pr):
@@ -73,8 +83,9 @@ def sort(issues, prs, runs):
             active.setdefault(r["displayTitle"], r)
     buckets = {"you": [], "running": [], "bots": []}
 
-    def add(bucket, kind, item, why, tone="", run=None, tags=()):
-        buckets[bucket].append({"kind": kind, "item": item, "why": why, "tone": tone, "run": run, "tags": list(tags)})
+    def add(bucket, kind, item, why, tone="", run=None, tags=(), ask=False):
+        buckets[bucket].append({"kind": kind, "item": item, "why": why, "tone": tone, "run": run, "tags": list(tags),
+                                "ask": ask})
 
     in_pr = set()
     for pr in prs:
@@ -87,18 +98,25 @@ def sort(issues, prs, runs):
             add("running", "PR", pr, run["workflowName"], run=run)
         elif ci.get("state") in ("PENDING", "EXPECTED"):
             add("bots", "PR", pr, "CI is running")
-        elif not codex or codex["status"] != "completed":
+        elif asked_codex(pr, codex) or (codex and codex["status"] != "completed"):
             add("bots", "PR", pr, "Waiting for Codex")
+        elif not codex:
+            add("you", "PR", pr, "Ask Codex for a review", "warn", ask=True)
         else:
+            # Codex reviews your pushes on its own, but not the agent's.
+            old = not pr["headRefOid"].startswith(codex["commit_sha"] or "-")
             tags = []
             if ci.get("state") in ("FAILURE", "ERROR"):
                 tags.append(("CI fails", "bad"))
-            tags.append(("Codex has remarks", "warn") if codex["has_unresolved_findings"] else ("Codex OK", "good"))
+            if old:
+                tags.append(("Codex saw an older commit", "warn"))
+            else:
+                tags.append(("Codex has remarks", "warn") if codex["has_unresolved_findings"] else ("Codex OK", "good"))
             if test:
                 tags.append((f"Test {test}", "good" if test == "pass" else "bad"))
             if pr["isDraft"]:
                 tags.append(("Draft", ""))
-            add("you", "PR", pr, "Review and merge", tags=tags)
+            add("you", "PR", pr, "Review and merge", tags=tags, ask=old)
 
     for issue in issues:
         status = (issue["status"] or {}).get("name")
@@ -149,8 +167,10 @@ def card(e):
         pills = [(f"{e['why']} · since {ago(e['run']['startedAt'])}", "accent")]
     pill_html = "".join(f'<span class="pill {t}">{html.escape(p)}</span>' for p, t in pills)
     link = e["run"]["url"] if e.get("run") else it["url"]
-    return (f'<a class="card" href="{html.escape(link)}" target="_blank">'
-            f'<span class="kind">{e["kind"]} {num}</span>{html.escape(it["title"])}<div>{pill_html}</div></a>')
+    ask = (f'<form method="post" action="/ask-codex"><input type="hidden" name="pr" value="{it["number"]}">'
+           '<button>Ask Codex</button></form>') if e.get("ask") else ""
+    return (f'<div class="card"><a href="{html.escape(link)}" target="_blank">'
+            f'<span class="kind">{e["kind"]} {num}</span>{html.escape(it["title"])}</a><div>{pill_html}</div>{ask}</div>')
 
 
 def page():
@@ -185,9 +205,12 @@ main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-it
 @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
 h2 { font-size: 15px; margin: 0 0 10px; }
 .count { color: var(--dim); font-weight: normal; }
-.card { display: block; background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
-  color: inherit; text-decoration: none; box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--line); }
+.card { background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
+  box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--line); }
 .card:hover { box-shadow: 0 0 0 2px var(--accent); }
+.card a { color: inherit; text-decoration: none; }
+button { margin-top: 10px; font: inherit; font-weight: 600; border: 0; border-radius: 99px; padding: 5px 14px;
+  background: var(--accent); color: #fff; cursor: pointer; }
 .kind { color: var(--dim); font-size: 13px; }
 .pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 9px; margin: 8px 6px 0 0;
   background: var(--line); }
@@ -216,19 +239,42 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(out)
 
+    def do_POST(self):
+        # Another website could post here from your browser: accept only this page's own forms.
+        host = self.headers.get("Host", "")
+        if self.path != "/ask-codex" or self.headers.get("Origin") != f"http://{host}" or \
+                host.split(":")[0] not in ("localhost", "127.0.0.1"):
+            self.send_error(403)
+            return
+        form = parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+        pr = form.get("pr", [""])[0]
+        if not pr.isdigit():
+            self.send_error(400)
+            return
+        subprocess.run(["gh", "pr", "comment", pr, "-R", REPO, "--body", "@codex review"], check=False)
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.end_headers()
+
     def log_message(self, *_):
         pass
 
 
 def test():
-    def pr(title, codex=None, ci="SUCCESS", test=None):
+    def pr(title, codex=None, ci="SUCCESS", test=None, seen="abc", asked=None):
         comments = []
         if codex:
-            state = {"code_review": {"status": "completed", "has_unresolved_findings": codex == "remarks"}}
-            comments.append({"author": {"login": CODEX}, "body": f"x <!-- codex-review-state:v1 {json.dumps(state)} -->"})
+            state = {"code_review": {"status": "completed", "has_unresolved_findings": codex == "remarks", "commit_sha": seen}}
+            comments.append({"author": {"login": CODEX}, "body": f"x <!-- codex-review-state:v1 {json.dumps(state)} -->",
+                             "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-01T10:00:00Z"})
         if test:
             comments.append({"author": {"login": AGENT}, "body": f"{TEST_MARK}\nok\nResult: {test}"})
+        if asked:
+            comments.append({"author": {"login": "me", "__typename": "User"}, "body": "@codex review", "createdAt": asked})
+            comments.append({"author": {"login": "github-actions", "__typename": "Bot"}, "body": "@codex review",
+                             "createdAt": "2026-01-01T11:00:00Z"})  # ignored by Codex, and so by the page
         return {"number": 1, "title": title, "url": "", "isDraft": False, "closingIssuesReferences": {"nodes": []},
+                "headRefOid": "abcdef",
                 "comments": {"nodes": comments}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": ci}}}]}}
 
     def issue(title, status, said=None):
@@ -240,12 +286,17 @@ def test():
             {"workflowName": "Check", "status": "completed", "conclusion": "failure", "displayTitle": "x", "url": "", "updatedAt": ""}]
     b = sort([issue("busy", "Todo"), issue("q", "Backlog", "**Question:** which one?"), issue("stuck", "In progress"),
               issue("done", "In review")],
-             [pr("ready", codex="ok", test="pass"), pr("no codex"), pr("ci", codex="ok", ci="PENDING")], runs)
+             [pr("ready", codex="ok", test="pass"), pr("no codex"), pr("ci", codex="ok", ci="PENDING"),
+              pr("asked", asked="2026-01-01T09:00:00Z"), pr("answered", codex="ok", asked="2026-01-01T09:00:00Z"),
+              pr("old", codex="ok", seen="123")], runs)
     where = {e["item"]["title"]: (k, e["why"]) for k, es in b.items() for e in es}
+    ask = {e["item"]["title"] for es in b.values() for e in es if e["ask"]}
     assert where["busy"] == ("running", "Implement"), where
     assert where["q"] == ("you", "Agent asks a question"), where
     assert where["stuck"][0] == "you" and "done" in where and where["done"][1] == "In review, but no open PR", where
-    assert where["ready"][0] == "you" and where["no codex"] == ("bots", "Waiting for Codex"), where
+    assert where["ready"][0] == "you" and where["no codex"] == ("you", "Ask Codex for a review"), where
+    assert where["asked"] == ("bots", "Waiting for Codex") and where["answered"][0] == "you", where
+    assert ask == {"no codex", "old"}, ask  # Codex's review of "old" is for an older commit
     assert where["ci"] == ("bots", "CI is running") and "x" not in where, where  # the newer run passed
     print("ok")
 
