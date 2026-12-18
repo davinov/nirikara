@@ -166,10 +166,12 @@ impl Network {
             .await
             .unwrap_or_default();
             let conns = cmd::run(&["nmcli", "-t", "-f", "NAME,TYPE,ACTIVE", "connection", "show"]).await;
-            // No NetworkManager: keep the default (disconnected) state.
-            if let (Ok(devices), Ok(conns)) = (devices, conns) {
-                state.update(parse(&radio, &devices, &aps, &conns));
-            }
+            // No NetworkManager (or it stopped): show the default (disconnected) state.
+            // `nmcli monitor` keeps running and prints a line when it comes back.
+            state.update(match (devices, conns) {
+                (Ok(devices), Ok(conns)) => parse(&radio, &devices, &aps, &conns),
+                _ => NetworkState::default(),
+            });
         });
     }
 
