@@ -1,13 +1,14 @@
 //! Gamma tables, with wlr-gamma-control-unstable-v1. GTK does not expose this
 //! protocol, so it uses its own Wayland connection, read in its own thread.
 //! When a gamma control is destroyed, niri gives the output its own gamma back.
+//! `stop` does that for every output, and ends the thread.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::os::fd::AsFd;
 use std::sync::{Arc, Mutex};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
-use wayland_client::protocol::{wl_output::WlOutput, wl_registry};
+use wayland_client::protocol::{wl_callback::WlCallback, wl_output::WlOutput, wl_registry};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols_wlr::gamma_control::v1::client::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1;
 use wayland_protocols_wlr::gamma_control::v1::client::zwlr_gamma_control_v1::{self, ZwlrGammaControlV1};
@@ -24,6 +25,7 @@ struct Inner {
     qh: QueueHandle<State>,
     manager: ZwlrGammaControlManagerV1,
     on: bool,
+    stopped: bool,
     outputs: Vec<Output>,
 }
 
@@ -49,7 +51,7 @@ impl Gamma {
         let (globals, mut queue) = registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
         let qh = queue.handle();
         let manager = globals.bind(&qh, 1..=1, ()).map_err(|e| e.to_string())?;
-        let mut inner = Inner { qh: qh.clone(), manager, on: false, outputs: Vec::new() };
+        let mut inner = Inner { qh: qh.clone(), manager, on: false, stopped: false, outputs: Vec::new() };
         globals.contents().with_list(|list| {
             for g in list.iter().filter(|g| g.interface == WlOutput::interface().name) {
                 inner.add(g.name, globals.registry().bind(g.name, g.version.min(4), &qh, ()));
@@ -57,14 +59,16 @@ impl Gamma {
         });
         let inner = Arc::new(Mutex::new(inner));
         let mut state = State(inner.clone());
-        std::thread::spawn(move || while queue.blocking_dispatch(&mut state).is_ok() {});
+        std::thread::spawn(move || {
+            while queue.blocking_dispatch(&mut state).is_ok() && !state.0.lock().expect("not poisoned").stopped {}
+        });
         Ok(Self { conn, inner })
     }
 
     /// Turns the warm gamma on or off, on every output.
     pub fn set(&self, on: bool) {
         let mut inner = self.inner.lock().expect("not poisoned");
-        if inner.on == on {
+        if inner.stopped || inner.on == on {
             return;
         }
         inner.on = on;
@@ -76,6 +80,28 @@ impl Gamma {
                 None => {}
             }
         }
+        if let Err(e) = self.conn.flush() {
+            eprintln!("night light: {e}");
+        }
+    }
+
+    /// Gives every output its own gamma back, and ends the thread. Run when
+    /// the module stops, so the screens do not stay warm without a tile.
+    pub fn stop(&self) {
+        self.set(false);
+        let mut inner = self.inner.lock().expect("not poisoned");
+        if inner.stopped {
+            return;
+        }
+        inner.stopped = true;
+        for o in inner.outputs.drain(..) {
+            if o.output.version() >= 3 {
+                o.output.release();
+            }
+        }
+        inner.manager.destroy();
+        // The thread waits for an event: this one wakes it, and it sees `stopped`.
+        self.conn.display().sync(&inner.qh, ());
         if let Err(e) = self.conn.flush() {
             eprintln!("night light: {e}");
         }
@@ -133,6 +159,9 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
         qh: &QueueHandle<Self>,
     ) {
         let mut inner = state.0.lock().expect("not poisoned");
+        if inner.stopped {
+            return;
+        }
         match event {
             wl_registry::Event::Global { name, interface, version } if interface == WlOutput::interface().name => {
                 inner.add(name, registry.bind(name, version.min(4), qh, ()));
@@ -161,7 +190,7 @@ macro_rules! ignore {
         }
     )*};
 }
-ignore!(WlOutput, (); ZwlrGammaControlManagerV1, ());
+ignore!(WlOutput, (); ZwlrGammaControlManagerV1, (); WlCallback, ());
 
 #[cfg(test)]
 mod tests {

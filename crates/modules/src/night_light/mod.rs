@@ -19,7 +19,12 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         });
     } else {
         match gamma::Gamma::start() {
-            Ok(g) => shell.config.subscribe(move |c| g.set(c.appearance.night_light)),
+            Ok(g) => {
+                let g = Rc::new(g);
+                let gs = g.clone();
+                shell.config.subscribe(move |c| gs.set(c.appearance.night_light));
+                nirikara_core::on_drop(move || g.stop());
+            }
             // No tile when niri cannot set the gamma.
             Err(e) => return eprintln!("night light: {e}"),
         }
