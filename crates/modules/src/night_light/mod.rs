@@ -97,20 +97,6 @@ fn schedule(shell: &Rc<Shell>) {
 fn prefs(p: &mut Prefs) {
     let c = p.config.night_light.clone();
 
-    // Like GNOME's slider: warmer to the left.
-    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 1700.0, 4700.0, 100.0);
-    scale.set_value(c.temperature.into());
-    scale.set_hexpand(true);
-    scale.set_valign(gtk::Align::Center);
-    scale.set_width_request(220);
-    scale.add_mark(2700.0, gtk::PositionType::Bottom, None);
-    let set = p.set(|c, v: f64| c.night_light.temperature = (v / 100.0).round() as u32 * 100);
-    scale.connect_value_changed(move |s| set(s.value()));
-    let temperature = adw::ActionRow::builder().title("Color Temperature").subtitle("Warmer to the left").build();
-    temperature.add_suffix(&scale);
-    nirikara_core::widgets::name(&scale, "Color Temperature");
-    p.row("shell", "Night Light", &temperature);
-
     const SCHEDULES: [(Schedule, &str); 3] = [(Schedule::Manual, "Manual"), (Schedule::Sunset, "Sunset to Sunrise"), (Schedule::Times, "Set Times")];
     let schedule = adw::ComboRow::builder()
         .title("Schedule")
@@ -149,6 +135,109 @@ fn prefs(p: &mut Prefs) {
     p.row("shell", "Night Light", &schedule);
     p.row("shell", "Night Light", &from);
     p.row("shell", "Night Light", &to);
+    let (value, slider) = temperature_rows(c.temperature, p.set(|c, v: u32| c.night_light.temperature = v));
+    p.row("shell", "Night Light", &value);
+    p.row("shell", "Night Light", &slider);
+}
+
+/// The slider's range, like GNOME's.
+const MIN: f64 = 1700.0;
+const MAX: f64 = 4700.0;
+/// Marks on the slider. A drag near one stops on it.
+const PRESETS: [u32; 4] = [2000, 2700, 3400, 4100];
+
+/// Two rows: the value in kelvin, with a swatch of the color, that you can
+/// type; and a slider over the colors, warmer to the left, like GNOME's.
+fn temperature_rows(kelvin: u32, on_change: impl Fn(u32) + 'static) -> (adw::SpinRow, gtk::ListBoxRow) {
+    slider_css();
+    let swatch = gtk::DrawingArea::builder().content_width(20).content_height(20).valign(gtk::Align::Center).build();
+    let value = adw::SpinRow::with_range(MIN, MAX, 100.0);
+    value.set_title("Color Temperature");
+    value.set_subtitle("Lower is warmer");
+    value.set_numeric(false);
+    value.add_prefix(&swatch);
+    value.connect_output(|r| {
+        r.set_text(&format!("{} K", r.value().round()));
+        true
+    });
+    // Reads "2700", "2700 K" or "2700K".
+    value.connect_input(|r| Some(r.text().trim().trim_end_matches(['K', 'k']).trim().parse::<f64>().map_err(|_| ())));
+    value.set_value(kelvin.into());
+
+    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, MIN, MAX, 100.0);
+    scale.add_css_class("night-light");
+    scale.set_draw_value(false);
+    scale.set_hexpand(true);
+    for k in PRESETS {
+        scale.add_mark(k.into(), gtk::PositionType::Bottom, Some(&format!("{k} K")));
+    }
+    scale.set_value(kelvin.into());
+    nirikara_core::widgets::name(&scale, "Color Temperature");
+    // A drag stops on a mark when it comes near. Keys and typed values do not snap.
+    scale.connect_change_value(|s, scroll, v| {
+        s.set_value(snap(v, scroll == gtk::ScrollType::Jump));
+        gtk::glib::Propagation::Stop
+    });
+    let v = value.clone();
+    scale.connect_value_changed(move |s| v.set_value(s.value()));
+
+    let current = Rc::new(Cell::new(kelvin));
+    let c = current.clone();
+    swatch.set_draw_func(move |_, cr, w, h| {
+        let [r, g, b] = gamma::rgb(c.get());
+        let (w, h) = (w as f64, h as f64);
+        cr.arc(w / 2.0, h / 2.0, w.min(h) / 2.0 - 0.5, 0.0, std::f64::consts::TAU);
+        cr.set_source_rgb(r, g, b);
+        let _ = cr.fill_preserve();
+        // A thin edge, so the swatch shows on a light background too.
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.2);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
+    });
+    let (s, sw) = (scale.clone(), swatch.clone());
+    value.connect_value_notify(move |r| {
+        let k = r.value().round() as u32;
+        s.set_value(k.into());
+        current.set(k);
+        sw.queue_draw();
+        on_change(k);
+    });
+
+    let slider = gtk::ListBoxRow::builder().activatable(false).selectable(false).focusable(false).child(&scale).build();
+    scale.set_margin_top(12);
+    scale.set_margin_bottom(6);
+    scale.set_margin_start(12);
+    scale.set_margin_end(12);
+    (value, slider)
+}
+
+/// A slider value in steps of 50 K. On a drag, it stops on a preset within 100 K.
+fn snap(v: f64, drag: bool) -> f64 {
+    let v = ((v / 50.0).round() * 50.0).clamp(MIN, MAX);
+    let near = PRESETS.iter().map(|&p| p as f64).find(|p| (p - v).abs() <= 100.0);
+    near.filter(|_| drag).unwrap_or(v)
+}
+
+/// The slider's track shows the colors, from MIN to MAX. Once per process.
+fn slider_css() {
+    thread_local!(static DONE: Cell<bool> = const { Cell::new(false) });
+    let Some(display) = gtk::gdk::Display::default() else { return };
+    if DONE.replace(true) {
+        return;
+    }
+    let stops: Vec<String> = (0..=6)
+        .map(|i| {
+            let [r, g, b] = gamma::rgb((MIN + (MAX - MIN) * i as f64 / 6.0) as u32);
+            format!("rgb({:.0}, {:.0}, {:.0})", r * 255.0, g * 255.0, b * 255.0)
+        })
+        .collect();
+    let css = gtk::CssProvider::new();
+    css.load_from_string(&format!(
+        "scale.night-light trough {{ min-height: 10px; border-radius: 5px; background-image: linear-gradient(to right, {}); box-shadow: inset 0 0 0 1px alpha(black, 0.1); }} \
+         scale.night-light highlight {{ background: none; }}",
+        stops.join(", ")
+    ));
+    gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
 
 /// "Europe/New_York" → "New York".
@@ -177,4 +266,19 @@ fn time_row(title: &str, minutes: u32, on_change: impl Fn(u32) + 'static) -> adw
     row.set_value(minutes.into());
     row.connect_value_notify(move |r| on_change(r.value() as u32));
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::snap;
+
+    #[test]
+    fn a_drag_stops_on_presets() {
+        assert_eq!(snap(2790.0, true), 2700.0);
+        assert_eq!(snap(2610.0, true), 2700.0);
+        assert_eq!(snap(2950.0, true), 2950.0);
+        // Keys step past a preset.
+        assert_eq!(snap(2800.0, false), 2800.0);
+        assert_eq!(snap(9000.0, true), 4700.0);
+    }
 }
