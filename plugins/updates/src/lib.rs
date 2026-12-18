@@ -16,8 +16,8 @@ const EVERY: u32 = 3600;
 const GALLERY_COUNT: u32 = 3;
 /// The plugin's module name, for its options.
 const MODULE: &str = "updates";
-/// The update command when none is set. GNOME Console, kept open at the end.
-const DEFAULT_COMMAND: &str = "kgx -- sh -c 'sudo pacman -Syu; read -rp \"Done. Press Enter to close.\"'";
+/// The update command when none is set. The default terminal (xdg-terminal-exec), kept open at the end.
+const DEFAULT_COMMAND: &str = "xdg-terminal-exec sh -c 'sudo pacman -Syu; read -rp \"Done. Press Enter to close.\"'";
 
 /// The "Update Command" option.
 fn command() -> String {
