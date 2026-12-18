@@ -52,13 +52,16 @@ pub async fn register(conn: &gio::DBusConnection, bt: Weak<Bluetooth>) -> Result
         );
         let _ = c.unregister_object(id);
     });
+    // KeyboardDisplay: we can show a code and also type one. With DisplayYesNo,
+    // BlueZ never asks us to type the passkey that a display-only device shows.
     conn.call_future(
         Some("org.bluez"),
         "/org/bluez",
         "org.bluez.AgentManager1",
         "RegisterAgent",
         Some(
-            &(glib::variant::ObjectPath::try_from(PATH.to_string()).expect("valid path"), "DisplayYesNo").to_variant(),
+            &(glib::variant::ObjectPath::try_from(PATH.to_string()).expect("valid path"), "KeyboardDisplay")
+                .to_variant(),
         ),
         None,
         gio::DBusCallFlags::NONE,

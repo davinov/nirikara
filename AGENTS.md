@@ -44,7 +44,8 @@ scripts/headless.sh screenshot.png
   ```
 
   The page actions are in `crates/settings/src/binds.rs`. The real session has no system bus in CI:
-  network, battery and Bluetooth show as missing. Use the gallery for those states.
+  network, battery and Bluetooth show as missing. Fake them with `--mock` (python-dbusmock), and send
+  notifications with `notify-send`. The script's header has examples. The gallery also covers these states.
 
 - Show them in the PR: run `uploads put --destination screenshots --format markdown shots/*.png`. It uploads the images and prints one `![name](url)` line per image.
   Paste these lines in the PR description, or in the comment that talks about them, as if you had dropped the images in GitHub's editor.
