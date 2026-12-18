@@ -18,6 +18,7 @@ pub struct Config {
     pub dock: Dock,
     pub launcher: Launcher,
     pub window_title: WindowTitle,
+    pub night_light: NightLight,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/nirikara-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -60,8 +61,6 @@ pub struct Appearance {
     /// tray shows the island and wings, and on the bottom edge the dock. Off, they
     /// stay under the window.
     pub fullscreen_reveal: bool,
-    /// Night Light: warm colors on every screen. The quick settings tile turns it on and off.
-    pub night_light: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -224,6 +223,40 @@ impl Default for Dock {
     }
 }
 
+/// Night Light: warm colors on every screen.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct NightLight {
+    /// The screens are warm now. The quick settings tile turns it on and off;
+    /// with a schedule, the shell also does at the start and the end.
+    pub on: bool,
+    /// The color temperature, in kelvin. Lower is warmer.
+    pub temperature: u32,
+    pub schedule: Schedule,
+    /// With `Schedule::Times`: minutes after midnight, local time.
+    pub from: u32,
+    pub to: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Schedule {
+    /// Only the tile turns it on and off.
+    #[default]
+    Manual,
+    /// On at sunset, off at sunrise, at the time zone's place.
+    Sunset,
+    /// On at `from`, off at `to`.
+    Times,
+}
+
+impl Default for NightLight {
+    fn default() -> Self {
+        // GNOME's defaults.
+        Self { on: false, temperature: 2700, schedule: Schedule::Manual, from: 20 * 60, to: 6 * 60 }
+    }
+}
+
 /// The system monitor's alerts.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -304,7 +337,6 @@ impl Default for Appearance {
             always_dark: true,
             glass_light: true,
             fullscreen_reveal: true,
-            night_light: false,
         }
     }
 }
