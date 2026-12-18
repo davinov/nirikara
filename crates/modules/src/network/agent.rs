@@ -9,6 +9,7 @@ use super::vpn_auth;
 use futures_lite::StreamExt;
 use futures_lite::stream::Boxed;
 use gtk::gio;
+use gtk::gio::prelude::*;
 use nirikara_core::{Observable, Shell};
 use nmrs::agent::{SecretAgent, SecretAgentFlags, SecretAgentHandle, SecretRequest, SecretResponder, SecretSetting};
 use std::cell::RefCell;
@@ -93,14 +94,15 @@ pub struct Agent {
     shell: Weak<Shell>,
     pub view: Rc<Observable<Option<View>>>,
     queue: RefCell<VecDeque<Request>>,
-    /// VPN auth dialogs that still run, by connection path.
-    dialogs: RefCell<Vec<(String, gio::Subprocess)>>,
+    /// VPN requests whose auth dialog has not answered yet, by connection path.
+    /// Withdrawing one cancels it, even before its dialog starts.
+    vpn: RefCell<Vec<(String, gio::Cancellable)>>,
 }
 
 impl Agent {
     pub fn new(shell: &Rc<Shell>) -> Rc<Self> {
         let view = Observable::new(None);
-        Rc::new(Agent { shell: Rc::downgrade(shell), view, queue: RefCell::default(), dialogs: RefCell::default() })
+        Rc::new(Agent { shell: Rc::downgrade(shell), view, queue: RefCell::default(), vpn: RefCell::default() })
     }
 
     /// Gallery: a sample request.
@@ -135,8 +137,11 @@ impl Agent {
             }
             // Like GNOME Shell, run the plugin's dialog even without interaction: it may know the secrets.
             SecretSetting::Vpn { service_type, .. } if let Some(plugin) = vpn_auth::find(service_type) => {
+                // Track it now: NetworkManager may withdraw it before the task runs.
+                let cancel = gio::Cancellable::new();
+                self.vpn.borrow_mut().push((req.connection_path.to_string(), cancel.clone()));
                 let this = self.clone();
-                nirikara_core::spawn(async move { this.ask_vpn(plugin, req).await });
+                nirikara_core::spawn(async move { this.ask_vpn(plugin, req, cancel).await });
                 return;
             }
             // NoSecrets (not UserCanceled) lets NetworkManager ask the next agent.
@@ -145,11 +150,21 @@ impl Agent {
         self.begin(Request { path: req.connection_path.to_string(), view, kind, responder: Some(req.responder) });
     }
 
-    async fn ask_vpn(&self, plugin: vpn_auth::Plugin, req: SecretRequest) {
+    async fn ask_vpn(&self, plugin: vpn_auth::Plugin, req: SecretRequest, cancel: gio::Cancellable) {
+        // Withdrawn: nmrs already answered NetworkManager, so stay quiet.
+        let answer = if cancel.is_cancelled() {
+            None
+        } else {
+            let stop = |child: gio::Subprocess| {
+                cancel.connect_cancelled_local(move |_| child.force_exit());
+            };
+            vpn_auth::run(&plugin, &req, stop).await
+        };
+        self.vpn.borrow_mut().retain(|(_, c)| *c != cancel);
+        if cancel.is_cancelled() {
+            return;
+        }
         let path = req.connection_path.to_string();
-        let p = path.clone();
-        let answer = vpn_auth::run(&plugin, &req, |child| self.dialogs.borrow_mut().push((p, child))).await;
-        self.dialogs.borrow_mut().retain(|(p, _)| *p != path);
         match answer {
             None => reply(Some(req.responder), |r| r.cancel()),
             Some(a) if a.fields.is_empty() => reply(Some(req.responder), move |r| r.vpn_secrets(a.known)),
@@ -212,7 +227,8 @@ impl Agent {
 
     /// NetworkManager stopped: drops every request and closes the prompt.
     fn withdraw_all(&self) {
-        self.dialogs.borrow().iter().for_each(|(_, child)| child.force_exit());
+        let all: Vec<_> = self.vpn.borrow().iter().map(|(_, c)| c.clone()).collect();
+        all.iter().for_each(|c| c.cancel());
         let had = !self.queue.borrow().is_empty();
         self.queue.borrow_mut().clear();
         if had {
@@ -222,7 +238,8 @@ impl Agent {
 
     /// NetworkManager withdrew a request. nmrs already answered it.
     fn withdraw(&self, path: &str) {
-        self.dialogs.borrow().iter().filter(|(p, _)| p == path).for_each(|(_, child)| child.force_exit());
+        let vpn: Vec<_> = self.vpn.borrow().iter().filter(|(p, _)| p == path).map(|(_, c)| c.clone()).collect();
+        vpn.iter().for_each(|c| c.cancel());
         let front = self.queue.borrow().front().is_some_and(|r| r.path == path);
         self.queue.borrow_mut().retain(|r| r.path != path);
         if front {
