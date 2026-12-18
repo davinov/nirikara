@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""A local page that shows the software factory: what needs you, what runs now, what waits on bots.
+
+It reads GitHub with your own `gh` login, so no token goes to the browser.
+The page reloads itself every minute.
+
+    scripts/factory.py          # then open http://localhost:8765
+    scripts/factory.py 9000     # another port
+    scripts/factory.py --test   # check the sorting rules
+"""
+
+import html
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+REPO = "davinov/nirikara"
+AGENT = "claude"
+CODEX = "chatgpt-codex-connector"
+TEST_MARK = "<!-- nirikara-test -->"
+
+QUERY = """
+query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+  issues(states: OPEN, first: 100) { nodes {
+    number title url status { name }
+    comments(last: 1) { nodes { author { login } body } } } }
+  pullRequests(states: OPEN, first: 50) { nodes {
+    number title url isDraft headRefOid
+    closingIssuesReferences(first: 5) { nodes { number title } }
+    comments(last: 30) { nodes { author { login } body } }
+    commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }
+"""
+
+
+def gh(*args):
+    return json.loads(subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout)
+
+
+def fetch():
+    owner, name = REPO.split("/")
+    repo = gh("api", "graphql", "-f", f"query={QUERY}", "-F", f"owner={owner}", "-F", f"name={name}")["data"]["repository"]
+    runs = gh("run", "list", "-R", REPO, "--limit", "40",
+              "--json", "workflowName,status,conclusion,displayTitle,url,startedAt,updatedAt")
+    return repo["issues"]["nodes"], repo["pullRequests"]["nodes"], runs
+
+
+def codex_state(pr):
+    """Codex's own state, from the JSON it hides in its summary comment."""
+    for c in reversed(pr["comments"]["nodes"]):
+        if (c["author"] or {}).get("login") == CODEX:
+            m = re.search(r"codex-review-state:v1 (\{.*?\}) -->", c["body"])
+            if m:
+                return json.loads(m.group(1))["code_review"]
+    return None
+
+
+def test_result(pr):
+    for c in reversed(pr["comments"]["nodes"]):
+        if c["body"].startswith(TEST_MARK):
+            m = re.search(r"^\**Result:\** *(pass|fail)", c["body"], re.I | re.M)
+            return m.group(1).lower() if m else "?"
+    return None
+
+
+def sort(issues, prs, runs):
+    """Put each open item in one bucket: "you", "running" or "bots". Returns the buckets."""
+    active = {}
+    for r in runs:
+        if r["status"] in ("in_progress", "queued", "waiting", "pending"):
+            active.setdefault(r["displayTitle"], r)
+    buckets = {"you": [], "running": [], "bots": []}
+
+    def add(bucket, kind, item, why, tone="", run=None, tags=()):
+        buckets[bucket].append({"kind": kind, "item": item, "why": why, "tone": tone, "run": run, "tags": list(tags)})
+
+    in_pr = set()
+    for pr in prs:
+        closes = pr["closingIssuesReferences"]["nodes"]
+        in_pr.update(i["number"] for i in closes)
+        run = next((active[t] for t in [pr["title"], *(i["title"] for i in closes)] if t in active), None)
+        ci = ((pr["commits"]["nodes"] or [{}])[0].get("commit") or {}).get("statusCheckRollup") or {}
+        codex, test = codex_state(pr), test_result(pr)
+        if run:
+            add("running", "PR", pr, run["workflowName"], run=run)
+        elif ci.get("state") in ("PENDING", "EXPECTED"):
+            add("bots", "PR", pr, "CI is running")
+        elif not codex or codex["status"] != "completed":
+            add("bots", "PR", pr, "Waiting for Codex")
+        else:
+            tags = []
+            if ci.get("state") in ("FAILURE", "ERROR"):
+                tags.append(("CI fails", "bad"))
+            tags.append(("Codex has remarks", "warn") if codex["has_unresolved_findings"] else ("Codex OK", "good"))
+            if test:
+                tags.append((f"Test {test}", "good" if test == "pass" else "bad"))
+            if pr["isDraft"]:
+                tags.append(("Draft", ""))
+            add("you", "PR", pr, "Review and merge", tags=tags)
+
+    for issue in issues:
+        status = (issue["status"] or {}).get("name")
+        run = active.get(issue["title"])
+        last = (issue["comments"]["nodes"] or [None])[0]
+        said = last["body"].lstrip("*_ ") if last and (last["author"] or {}).get("login") == AGENT else ""
+        if run:
+            add("running", "Issue", issue, {"Backlog": "Triage"}.get(status, "Implement"), run=run)
+        elif status == "Draft":
+            add("you", "Issue", issue, "New idea: judge it")
+        elif status == "Backlog":
+            if said.startswith("Question:"):
+                add("you", "Issue", issue, "Agent asks a question", "warn")
+            elif said.startswith("Waiting for your decision:"):
+                add("you", "Issue", issue, "Plan ready: move to Todo to start", "good")
+            else:
+                add("you", "Issue", issue, "Not triaged")
+        elif status in ("Todo", "In progress"):
+            add("you", "Issue", issue, f"{status}, but no agent runs", "bad")
+        elif status == "In review" and issue["number"] not in in_pr:
+            add("you", "Issue", issue, "In review, but no open PR", "bad")
+        elif status not in ("In review", "Done"):
+            add("you", "Issue", issue, "No status")
+
+    # A failed run needs you, unless a newer run of the same workflow and title came after it.
+    seen = set()
+    for r in runs:
+        key = (r["workflowName"], r["displayTitle"])
+        if r["conclusion"] == "skipped" or key in seen:
+            continue
+        seen.add(key)
+        if r["conclusion"] in ("failure", "timed_out", "startup_failure"):
+            add("you", "Run", {"title": r["displayTitle"], "url": r["url"], "number": None},
+                f"{r['workflowName']} run failed", "bad")
+    return buckets
+
+
+def ago(stamp):
+    s = int((datetime.now(timezone.utc) - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds())
+    return f"{s // 60} min ago" if s < 3600 else f"{s // 3600} h ago" if s < 86400 else f"{s // 86400} d ago"
+
+
+def card(e):
+    it = e["item"]
+    num = f"#{it['number']} " if it.get("number") else ""
+    pills = [(e["why"], e["tone"])] + e.get("tags", [])
+    if e.get("run"):
+        pills = [(f"{e['why']} · since {ago(e['run']['startedAt'])}", "accent")]
+    pill_html = "".join(f'<span class="pill {t}">{html.escape(p)}</span>' for p, t in pills)
+    link = e["run"]["url"] if e.get("run") else it["url"]
+    return (f'<a class="card" href="{html.escape(link)}" target="_blank">'
+            f'<span class="kind">{e["kind"]} {num}</span>{html.escape(it["title"])}<div>{pill_html}</div></a>')
+
+
+def page():
+    try:
+        issues, prs, runs = fetch()
+    except (subprocess.CalledProcessError, KeyError) as err:
+        return f"<p>Could not read GitHub: {html.escape(str(getattr(err, 'stderr', err)))}</p>"
+    b = sort(issues, prs, runs)
+    cols = [("Needs you", "you"), ("Running now", "running"), ("Waiting on bots", "bots")]
+    body = "".join(
+        f'<section><h2>{title} <span class="count">{len(b[k])}</span></h2>'
+        + ("".join(card(e) for e in b[k]) or '<p class="empty">Nothing</p>') + "</section>"
+        for title, k in cols)
+    recent = [r for r in runs if r["status"] == "completed" and r["conclusion"] != "skipped"][:10]
+    rows = "".join(
+        f'<li><a href="{html.escape(r["url"])}" target="_blank">'
+        f'<span class="pill {"good" if r["conclusion"] == "success" else "bad"}">{r["conclusion"]}</span> '
+        f'{html.escape(r["workflowName"])}: {html.escape(r["displayTitle"])}</a>'
+        f'<span class="when">{ago(r["updatedAt"])}</span></li>' for r in recent)
+    you = len(b["you"])
+    return (f"<title>{f'({you}) ' if you else ''}Factory</title>"
+            f'<main>{body}</main><h2 class="recent">Recent runs</h2><ul>{rows}</ul>'
+            f'<p class="when">Updated {datetime.now().strftime("%H:%M:%S")}</p>')
+
+
+STYLE = """
+:root { color-scheme: light dark; --bg: #fafafb; --card: #fff; --fg: #222226; --dim: #0007; --line: #0001;
+  --accent: #3584e4; --good: #2ec27e; --warn: #e5a50a; --bad: #e01b24; }
+@media (prefers-color-scheme: dark) { :root { --bg: #222226; --card: #2e2e32; --fg: #fff; --dim: #fff9; --line: #fff1; } }
+body { margin: 0 auto; max-width: 1200px; padding: 24px; font: 15px system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+h2 { font-size: 15px; margin: 0 0 10px; }
+.count { color: var(--dim); font-weight: normal; }
+.card { display: block; background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
+  color: inherit; text-decoration: none; box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--line); }
+.card:hover { box-shadow: 0 0 0 2px var(--accent); }
+.kind { color: var(--dim); font-size: 13px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 9px; margin: 8px 6px 0 0;
+  background: var(--line); }
+.pill.accent { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.pill.good { background: color-mix(in srgb, var(--good) 22%, transparent); }
+.pill.warn { background: color-mix(in srgb, var(--warn) 25%, transparent); }
+.pill.bad { background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.empty, .when { color: var(--dim); font-size: 13px; }
+.recent { margin-top: 28px; }
+ul { list-style: none; padding: 0; margin: 0; }
+li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+li a { color: inherit; text-decoration: none; }
+li .pill { margin: 0 6px 0 0; }
+"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/":
+            self.send_error(404)
+            return
+        out = (f'<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="60">'
+               f"<style>{STYLE}</style>{page()}").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *_):
+        pass
+
+
+def test():
+    def pr(title, codex=None, ci="SUCCESS", test=None):
+        comments = []
+        if codex:
+            state = {"code_review": {"status": "completed", "has_unresolved_findings": codex == "remarks"}}
+            comments.append({"author": {"login": CODEX}, "body": f"x <!-- codex-review-state:v1 {json.dumps(state)} -->"})
+        if test:
+            comments.append({"author": {"login": AGENT}, "body": f"{TEST_MARK}\nok\nResult: {test}"})
+        return {"number": 1, "title": title, "url": "", "isDraft": False, "closingIssuesReferences": {"nodes": []},
+                "comments": {"nodes": comments}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": ci}}}]}}
+
+    def issue(title, status, said=None):
+        nodes = [{"author": {"login": AGENT}, "body": said}] if said else []
+        return {"number": 2, "title": title, "url": "", "status": {"name": status}, "comments": {"nodes": nodes}}
+
+    runs = [{"workflowName": "Agent", "status": "in_progress", "conclusion": "", "displayTitle": "busy", "url": "", "updatedAt": ""},
+            {"workflowName": "Check", "status": "completed", "conclusion": "success", "displayTitle": "x", "url": "", "updatedAt": ""},
+            {"workflowName": "Check", "status": "completed", "conclusion": "failure", "displayTitle": "x", "url": "", "updatedAt": ""}]
+    b = sort([issue("busy", "Todo"), issue("q", "Backlog", "**Question:** which one?"), issue("stuck", "In progress"),
+              issue("done", "In review")],
+             [pr("ready", codex="ok", test="pass"), pr("no codex"), pr("ci", codex="ok", ci="PENDING")], runs)
+    where = {e["item"]["title"]: (k, e["why"]) for k, es in b.items() for e in es}
+    assert where["busy"] == ("running", "Implement"), where
+    assert where["q"] == ("you", "Agent asks a question"), where
+    assert where["stuck"][0] == "you" and "done" in where and where["done"][1] == "In review, but no open PR", where
+    assert where["ready"][0] == "you" and where["no codex"] == ("bots", "Waiting for Codex"), where
+    assert where["ci"] == ("bots", "CI is running") and "x" not in where, where  # the newer run passed
+    print("ok")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--test"]:
+        test()
+        sys.exit()
+    port = int(sys.argv[1]) if sys.argv[1:] else 8765
+    print(f"Factory: http://localhost:{port}")
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
