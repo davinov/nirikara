@@ -21,6 +21,7 @@ pub mod media;
 pub mod mirror;
 pub mod monitor;
 pub mod network;
+pub mod night_light;
 pub mod notifications;
 pub mod polkit;
 pub mod power;
@@ -70,6 +71,7 @@ pub fn all() -> Vec<Module> {
         brightness::MODULE,
         power_profiles::MODULE,
         dark_style::MODULE,
+        night_light::MODULE,
         // Before media: its island button comes first.
         launcher::MODULE,
         media::MODULE,
