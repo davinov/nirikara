@@ -226,10 +226,14 @@ impl WeatherItem {
 
     fn fetch(&self) {
         let city = city();
-        self.imp().city.replace(city.clone());
+        let old = self.imp().city.replace(city.clone());
         if city.is_empty() {
             self.set_state(State::NoCity);
             return;
+        }
+        // A new city: drop the old city's forecast, so an error shows.
+        if old != city {
+            self.set_state(State::Loading);
         }
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
@@ -238,7 +242,8 @@ impl WeatherItem {
             let Some(o) = weak.upgrade().filter(|o| *o.imp().city.borrow() == city) else { return };
             match result {
                 Ok((place, hours)) => o.set_state(State::Ready { place, hours }),
-                // Offline for a while: keep the last forecast.
+                // Offline for a while: keep the last forecast. It is for this
+                // city, since a new city resets the state.
                 Err(_) if matches!(*o.imp().state.borrow(), State::Ready { .. }) => {}
                 Err(e) => o.set_state(State::Failed(e)),
             }
@@ -374,10 +379,7 @@ impl Extension for WeatherPrefs {
         let row = adw::EntryRow::builder().title("City").show_apply_button(true).text(city()).build();
         // Saved on Enter or the apply button, not on each key.
         row.connect_apply(|r| options::set(MODULE, "city", r.text().trim()));
-        let group = adw::PreferencesGroup::builder()
-            .title("Location")
-            .description("Weather data by Open-Meteo.com")
-            .build();
+        let group = adw::PreferencesGroup::builder().title("Location").build();
         group.add(&row);
         let page = adw::PreferencesPage::new();
         page.add(&group);
