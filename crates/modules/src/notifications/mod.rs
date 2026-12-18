@@ -16,6 +16,7 @@ use nirikara_core::module::Page;
 use nirikara_core::prefs::{spin_row, switch_row};
 use nirikara_core::widgets::tile::Tile;
 use nirikara_core::{Module, Registry, Shell, css};
+use std::cell::Cell;
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic", description: "Shows the apps' notifications in the island, and keeps them next to the calendar.", start, prefs };
@@ -71,6 +72,18 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 
 /// A new notification shows on the focused island, unless Do Not Disturb is on.
 fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
+    // The notification on screen. It may differ from `svc.popup`: a new one
+    // does not cover a popup the user types a reply in.
+    let shown = Rc::new(Cell::new(None::<u32>));
+    let weak = Rc::downgrade(shell);
+    let sh = shown.clone();
+    svc.closed.subscribe(move |id| {
+        let Some(shell) = weak.upgrade() else { return };
+        if sh.get() == Some(*id) {
+            sh.set(None);
+            shell.islands().iter().for_each(|i| i.hide_popup());
+        }
+    });
     let weak = Rc::downgrade(shell);
     let s = svc.clone();
     svc.popup.subscribe(move |n| {
@@ -83,11 +96,16 @@ fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
                     Some(ms) => ms,
                     None => cfg.timeout_secs * 1000,
                 };
-                if let Some(i) = shell.focused_island() {
-                    i.show_popup(&card::card(n, &s), timeout);
+                if let Some(i) = shell.focused_island()
+                    && i.show_popup(&card::card(n, &s), timeout)
+                {
+                    shown.set(Some(n.id));
                 }
             }
-            _ => shell.islands().iter().for_each(|i| i.hide_popup()),
+            _ => {
+                shown.set(None);
+                shell.islands().iter().for_each(|i| i.hide_popup());
+            }
         }
     });
 }

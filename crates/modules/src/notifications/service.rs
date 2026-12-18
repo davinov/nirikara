@@ -61,6 +61,9 @@ pub struct Notifications {
     pub list: Rc<Observable<Vec<Notification>>>,
     /// The notification to show right now as a popup.
     pub popup: Rc<Observable<Option<Notification>>>,
+    /// The id of the last closed notification, so its popup can go even when
+    /// `popup` already holds a newer one.
+    pub closed: Rc<Observable<u32>>,
     conn: RefCell<Option<gio::DBusConnection>>,
     /// The exported object, removed when the module stops.
     registration: RefCell<Option<gio::RegistrationId>>,
@@ -104,6 +107,7 @@ impl Notifications {
             registration: RefCell::new(None),
             next_id: Cell::new(1),
             own: RefCell::new(HashMap::new()),
+            closed: Observable::new(0),
             reply_to: RefCell::new(HashMap::new()),
         });
         if nirikara_core::is_fake() {
@@ -183,7 +187,14 @@ impl Notifications {
     fn notify(&self, sender: Option<&str>, params: &Variant) -> Option<u32> {
         type Args = (String, u32, String, String, String, Vec<String>, HashMap<String, Variant>, i32);
         let (app_name, replaces, app_icon, summary, body, actions, hints, timeout) = params.get::<Args>()?;
-        let id = if replaces != 0 && !self.own.borrow().contains_key(&replaces) && self.list.get().iter().any(|n| n.id == replaces) {
+        // Only the app that sent a notification with a reply field may replace it:
+        // else another app could get the reply.
+        let owner = self.reply_to.borrow().get(&replaces).cloned();
+        let id = if replaces != 0
+            && !self.own.borrow().contains_key(&replaces)
+            && owner.is_none_or(|o| Some(o.as_str()) == sender)
+            && self.list.get().iter().any(|n| n.id == replaces)
+        {
             replaces
         } else {
             self.new_id()
@@ -288,6 +299,7 @@ impl Notifications {
         if self.popup.get().is_some_and(|n| n.id == id) {
             self.popup.set(None);
         }
+        self.closed.set(id);
         self.emit(None, "NotificationClosed", (id, reason).to_variant());
     }
 

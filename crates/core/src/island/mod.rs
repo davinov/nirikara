@@ -446,10 +446,11 @@ impl Island {
     /// Shows `content` (a notification) for a while.
     /// `timeout_ms` 0 keeps it until the user acts on it. Never covers a panel,
     /// nor a popup the user types a reply in: the new one stays in the list.
-    pub fn show_popup(&self, content: &impl IsA<gtk::Widget>, timeout_ms: u32) {
+    /// Returns false when it does not show.
+    pub fn show_popup(&self, content: &impl IsA<gtk::Widget>, timeout_ms: u32) -> bool {
         let page = self.page.borrow().clone();
         if self.interactive(&page) || self.replying() {
-            return;
+            return false;
         }
         widgets::clear(&self.popup);
         self.popup.append(content);
@@ -457,6 +458,7 @@ impl Island {
         if timeout_ms > 0 {
             self.collapse_later(timeout_ms);
         }
+        true
     }
 
     /// Collapses the island if it shows `page`.
