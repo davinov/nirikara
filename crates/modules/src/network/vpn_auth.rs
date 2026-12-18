@@ -103,11 +103,13 @@ async fn data(path: &str) -> HashMap<String, String> {
 
 /// What the auth dialog reads on stdin. QUIT is for the old protocol: the
 /// dialog waits for it after it prints the secrets. It reads one byte at a time,
-/// so QUIT stays in the pipe until then.
+/// so QUIT stays in the pipe until then. A line that starts with `=` goes on
+/// the value above it: that is how a value keeps its newlines.
 fn details(data: &HashMap<String, String>, secrets: &HashMap<String, String>) -> String {
     let mut s = String::new();
-    data.iter().for_each(|(k, v)| s += &format!("DATA_KEY={k}\nDATA_VAL={v}\n\n"));
-    secrets.iter().for_each(|(k, v)| s += &format!("SECRET_KEY={k}\nSECRET_VAL={v}\n\n"));
+    let lines = |v: &str| v.replace('\n', "\n=");
+    data.iter().for_each(|(k, v)| s += &format!("DATA_KEY={k}\nDATA_VAL={}\n\n", lines(v)));
+    secrets.iter().for_each(|(k, v)| s += &format!("SECRET_KEY={k}\nSECRET_VAL={}\n\n", lines(v)));
     s + "DONE\n\nQUIT\n\n"
 }
 
@@ -181,5 +183,11 @@ mod tests {
     fn writes_the_details() {
         let d = details(&HashMap::from([("username".into(), "alice".into())]), &HashMap::new());
         assert_eq!(d, "DATA_KEY=username\nDATA_VAL=alice\n\nDONE\n\nQUIT\n\n");
+    }
+
+    #[test]
+    fn keeps_newlines_in_values() {
+        let d = details(&HashMap::new(), &HashMap::from([("cert-pass".into(), "a\nb".into())]));
+        assert_eq!(d, "SECRET_KEY=cert-pass\nSECRET_VAL=a\n=b\n\nDONE\n\nQUIT\n\n");
     }
 }

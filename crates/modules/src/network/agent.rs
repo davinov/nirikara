@@ -158,7 +158,11 @@ impl Agent {
             let stop = |child: gio::Subprocess| {
                 cancel.connect_cancelled_local(move |_| child.force_exit());
             };
-            vpn_auth::run(&plugin, &req, stop).await
+            // The task stops when the module stops: close the dialog with it.
+            let mut guard = CancelOnDrop(Some(cancel.clone()));
+            let answer = vpn_auth::run(&plugin, &req, stop).await;
+            guard.0 = None;
+            answer
         };
         self.vpn.borrow_mut().retain(|(_, c)| *c != cancel);
         if cancel.is_cancelled() {
@@ -244,6 +248,17 @@ impl Agent {
         self.queue.borrow_mut().retain(|r| r.path != path);
         if front {
             self.show_front();
+        }
+    }
+}
+
+/// Cancels when dropped, unless it was cleared first.
+struct CancelOnDrop(Option<gio::Cancellable>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        if let Some(c) = self.0.take() {
+            c.cancel();
         }
     }
 }
