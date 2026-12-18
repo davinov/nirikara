@@ -33,8 +33,13 @@ fn reply_row(label: &str, id: u32, svc: &Rc<Notifications>) -> (gtk::Widget, gtk
         .sensitive(false)
         .build();
     nirikara_core::widgets::name(&send, "Send");
-    let e = send.clone();
-    entry.connect_changed(move |en| e.set_sensitive(!en.text().trim().is_empty()));
+    // Weak: the button's handler holds the entry, so a strong one here would be a cycle.
+    let weak = send.downgrade();
+    entry.connect_changed(move |en| {
+        if let Some(send) = weak.upgrade() {
+            send.set_sensitive(!en.text().trim().is_empty());
+        }
+    });
     let svc = svc.clone();
     let submit = move |en: &gtk::Entry| {
         if !en.text().trim().is_empty() {
@@ -117,10 +122,13 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
                 // The "inline-reply" button turns the row into a text field.
                 let (reply, entry) = reply_row(label, n.id, svc);
                 stack.add_child(&reply);
-                let stack = stack.clone();
+                // Weak: the button lives in the stack.
+                let stack = stack.downgrade();
                 b.connect_clicked(move |_| {
-                    stack.set_visible_child(&reply);
-                    entry.grab_focus();
+                    if let Some(stack) = stack.upgrade() {
+                        stack.set_visible_child(&reply);
+                        entry.grab_focus();
+                    }
                 });
             } else {
                 let (svc, id, key) = (svc.clone(), n.id, key.clone());

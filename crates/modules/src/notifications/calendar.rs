@@ -1,8 +1,8 @@
 //! Calendar and notification list, opened by a click on the clock.
 
-use super::{Notifications, card};
+use super::{Notification, Notifications, card};
 use adw::prelude::*;
-use nirikara_core::{Observable, Shell, widgets};
+use nirikara_core::{Observable, Shell};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -63,11 +63,30 @@ pub fn build(shell: &Rc<Shell>, svc: &Rc<Notifications>) -> gtk::Widget {
     left.append(&dnd_row);
 
     let s = svc.clone();
+    // The cards shown, kept while their notification does not change: a reply
+    // being typed survives other notifications coming and going.
+    let shown: RefCell<Vec<(Notification, gtk::Widget)>> = RefCell::default();
     svc.list.subscribe(move |list| {
-        widgets::clear(&cards);
-        for n in list {
-            cards.append(&card::card(n, &s));
+        let mut old = shown.take();
+        let new: Vec<_> = list
+            .iter()
+            .map(|n| match old.iter().position(|(o, _)| o == n) {
+                Some(i) => old.swap_remove(i),
+                None => (n.clone(), card::card(n, &s)),
+            })
+            .collect();
+        for (_, w) in old {
+            cards.remove(&w);
         }
+        let mut prev: Option<gtk::Widget> = None;
+        for (_, w) in &new {
+            match w.parent() {
+                Some(_) => cards.reorder_child_after(w, prev.as_ref()),
+                None => cards.insert_child_after(w, prev.as_ref()),
+            }
+            prev = Some(w.clone());
+        }
+        shown.replace(new);
         scroll.set_visible(!list.is_empty());
         empty.set_visible(list.is_empty());
         clear.set_sensitive(!list.is_empty());
