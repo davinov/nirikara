@@ -16,6 +16,7 @@
 //!   on the plugin's status icon. It is also an app action named after the plugin's
 //!   module (`plugin.<name>`): activate it again to close the page.
 //! - `NirikaraQuickTile`: a tile in quick settings.
+//! - `NirikaraCalendarItem`: a widget under the calendar, on the island's calendar page.
 //! - `NirikaraGalleryKnobs`: rows for the gallery's Hardware tab, which set the
 //!   plugin's fake state. Created once, and only in the gallery.
 //! - `NirikaraPrefs`: the plugin's page in the settings app, an `AdwPreferencesPage`
@@ -56,12 +57,23 @@ pub enum Point {
     RightWingItem,
     IslandPage,
     QuickTile,
+    /// Under the month grid of the calendar page.
+    CalendarItem,
     GalleryKnobs,
     Prefs,
 }
 
 impl Point {
-    pub const ALL: [Point; 7] = [Point::StatusIcon, Point::LeftWingItem, Point::RightWingItem, Point::IslandPage, Point::QuickTile, Point::GalleryKnobs, Point::Prefs];
+    pub const ALL: [Point; 8] = [
+        Point::StatusIcon,
+        Point::LeftWingItem,
+        Point::RightWingItem,
+        Point::IslandPage,
+        Point::QuickTile,
+        Point::CalendarItem,
+        Point::GalleryKnobs,
+        Point::Prefs,
+    ];
 
     pub fn type_name(self) -> &'static str {
         match self {
@@ -70,6 +82,7 @@ impl Point {
             Point::RightWingItem => "NirikaraRightWingItem",
             Point::IslandPage => "NirikaraIslandPage",
             Point::QuickTile => "NirikaraQuickTile",
+            Point::CalendarItem => "NirikaraCalendarItem",
             Point::GalleryKnobs => "NirikaraGalleryKnobs",
             Point::Prefs => "NirikaraPrefs",
         }

@@ -16,8 +16,9 @@ rebuilding the shell. Plugins are loaded with [libpeas](https://gitlab.gnome.org
 | System Updates | An island badge with the number of pending updates. A click runs an update command, by default `sudo pacman -Syu` in your default terminal. | `checkupdates` (pacman-contrib), `xdg-terminal-exec` |
 | KDE Connect | Your phone in quick settings, and a page to ring it, send it the clipboard or browse its files. Its battery shows in the island when it is low. | `kdeconnectd`, with a paired phone |
 | AI Usage | How much of your AI plans is left, next to the tray. It turns orange, then red, near a limit. A click shows each limit and when it resets. Claude, Codex, Copilot, Cursor, Z.ai, Mistral, DeepSeek and more, through [ai-usagebar](https://github.com/akitaonrails/ai-usagebar). | `~/.config/ai-usagebar/config.toml`: nothing is fetched until it exists. Its page in Settings creates it. |
+| Weather | The weather now and in the next hours, under the calendar, like GNOME. Data from [Open-Meteo](https://open-meteo.com), with no key. | A city, on its page in Settings (`[plugins.weather] city = "Paris"`). Nothing is fetched until it is set. `curl`. |
 
-`scripts/install.sh` and the Arch package install both.
+`scripts/install.sh` and the Arch package install all of them.
 
 ## Install a plugin
 

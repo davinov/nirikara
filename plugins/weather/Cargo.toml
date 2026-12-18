@@ -1,0 +1,16 @@
+[package]
+name = "nirikara-plugin-weather"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "nirikara plugin: the weather under the calendar, from Open-Meteo"
+
+[lib]
+name = "weather"
+crate-type = ["cdylib"]
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+nirikara-plugin.workspace = true
+serde_json.workspace = true
