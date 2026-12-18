@@ -66,16 +66,23 @@ fn subtitle(c: &NightLight) -> String {
 /// checks every 30 s, so it also catches up after a suspend. In between, the
 /// tile wins.
 fn schedule(shell: &Rc<Shell>) {
-    // The last schedule and whether it was on then, to act only on a change.
-    let last: Rc<Cell<Option<((Schedule, u32, u32), bool)>>> = Rc::default();
+    // The last schedule and when it was checked, to act only on a change.
+    let last: Rc<Cell<Option<((Schedule, u32, u32), i64)>>> = Rc::default();
     let check = Rc::new(move |shell: &Weak<Shell>| {
         let Some(shell) = shell.upgrade() else { return };
         let c = shell.config.get().night_light;
         let key = (c.schedule, c.from, c.to);
-        let Some(window) = sun::window(&c) else { return last.set(Some((key, false))) };
+        let clock = sun::clock();
+        let before = last.replace(Some((key, clock)));
+        let Some(window) = sun::window(&c) else { return };
         let inside = window.contains(sun::now());
-        // A start, an end, or a new schedule.
-        if last.replace(Some((key, inside))) != Some((key, inside)) && c.on != inside {
+        // A new schedule, or a start or an end since the last check, even
+        // one missed during a suspend.
+        let changed = match before {
+            Some((k, then)) if k == key => window.crossed(then, clock),
+            _ => true,
+        };
+        if changed && c.on != inside {
             shell.edit_config(|c| c.night_light.on = inside);
         }
     });

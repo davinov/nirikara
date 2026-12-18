@@ -25,6 +25,16 @@ impl Window {
             Window::Always => true,
         }
     }
+
+    /// Whether a start or an end falls after `from` and up to `to`. Both are
+    /// local minutes since the epoch, from [`clock`].
+    pub fn crossed(self, from: i64, to: i64) -> bool {
+        let Window::Between(a, b) = self else { return false };
+        [a, b].into_iter().any(|x| {
+            let day = |t: i64| (t - x as i64).div_euclid(24 * 60);
+            day(to) > day(from)
+        })
+    }
 }
 
 /// The window of the schedule, today. `None` with no schedule.
@@ -40,6 +50,12 @@ pub fn window(c: &NightLight) -> Option<Window> {
 /// Minutes after local midnight, now.
 pub fn now() -> u32 {
     glib::DateTime::now_local().map_or(0, |d| (d.hour() * 60 + d.minute()) as u32)
+}
+
+/// Local minutes since the epoch, now. It goes on across days, so a check
+/// can see the starts and ends it missed during a suspend.
+pub fn clock() -> i64 {
+    glib::DateTime::now_local().map_or(0, |d| (d.to_unix() + d.utc_offset().as_seconds()).div_euclid(60))
 }
 
 /// "07:30".
@@ -176,5 +192,17 @@ mod tests {
         let day = Window::Between(9 * 60, 17 * 60);
         assert!(day.contains(12 * 60) && !day.contains(18 * 60));
         assert!(!Window::Between(60, 60).contains(60));
+    }
+
+    #[test]
+    fn crossings() {
+        let night = Window::Between(20 * 60, 6 * 60);
+        let day = 24 * 60 * 1000;
+        // 17:00 to 09:00 the next day: both ends passed, the inside did not change.
+        assert!(night.crossed(day + 17 * 60, day + 24 * 60 + 9 * 60));
+        assert!(!night.crossed(day + 7 * 60, day + 19 * 60));
+        assert!(night.crossed(day + 19 * 60 + 59, day + 20 * 60));
+        assert!(!night.crossed(day + 20 * 60, day + 20 * 60));
+        assert!(!Window::Always.crossed(0, 10 * day));
     }
 }
