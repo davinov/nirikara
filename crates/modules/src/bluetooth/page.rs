@@ -145,12 +145,15 @@ struct PromptBox {
     root: gtk::Box,
     text: gtk::Label,
     code: gtk::Label,
+    /// For the code the device asks for.
+    entry: gtk::Entry,
     confirm: gtk::Button,
 }
 
 fn prompt_box(bt: &Rc<Bluetooth>) -> PromptBox {
     let text = gtk::Label::builder().wrap(true).xalign(0.0).build();
     let code = gtk::Label::builder().css_classes(["title-1", "numeric"]).selectable(true).build();
+    let entry = gtk::Entry::builder().xalign(0.5).css_classes(["title-2", "numeric"]).build();
     let cancel = gtk::Button::builder().label("Cancel").hexpand(true).build();
     let confirm = gtk::Button::builder().label("Pair").css_classes(["suggested-action"]).hexpand(true).build();
     let buttons = gtk::Box::builder().spacing(8).homogeneous(true).build();
@@ -162,7 +165,7 @@ fn prompt_box(bt: &Rc<Bluetooth>) -> PromptBox {
         .css_classes(["card"])
         .visible(false)
         .build();
-    for w in [text.upcast_ref::<gtk::Widget>(), code.upcast_ref(), buttons.upcast_ref()] {
+    for w in [text.upcast_ref::<gtk::Widget>(), code.upcast_ref(), entry.upcast_ref(), buttons.upcast_ref()] {
         w.set_margin_start(12);
         w.set_margin_end(12);
     }
@@ -170,12 +173,24 @@ fn prompt_box(bt: &Rc<Bluetooth>) -> PromptBox {
     buttons.set_margin_bottom(12);
     root.append(&text);
     root.append(&code);
+    root.append(&entry);
     root.append(&buttons);
     let b = bt.clone();
     cancel.connect_clicked(move |_| b.cancel_pairing());
+    let (b, e) = (bt.clone(), entry.clone());
+    confirm.connect_clicked(move |_| match WidgetExt::is_visible(&e) {
+        true => b.enter(&e.text()),
+        false => b.answer(true),
+    });
+    // Pair only with a valid code.
+    let (b, c) = (bt.clone(), confirm.clone());
+    entry.connect_changed(move |e| {
+        let prompt = b.pairing.get().and_then(|p| p.prompt);
+        c.set_sensitive(prompt.is_some_and(|p| p.reply(&e.text()).is_some()));
+    });
     let b = bt.clone();
-    confirm.connect_clicked(move |_| b.answer(true));
-    PromptBox { root, text, code, confirm }
+    entry.connect_activate(move |e| b.enter(&e.text()));
+    PromptBox { root, text, code, entry, confirm }
 }
 
 impl PromptBox {
@@ -185,11 +200,25 @@ impl PromptBox {
             Some(Prompt::Confirm(c)) => ("Check that the device shows this code:".into(), c.as_str(), true),
             Some(Prompt::Type(c)) => ("Type this code on the device, then press Enter:".into(), c.as_str(), false),
             Some(Prompt::Allow(name)) => (format!("{name} wants to pair with this computer."), "", true),
+            Some(Prompt::Pin(name)) => (format!("Enter the PIN code for {name}:"), "", true),
+            Some(Prompt::Passkey(name)) => (format!("Enter the 6-digit code for {name}:"), "", true),
             None => return,
         };
         self.text.set_label(&text);
         self.code.set_label(code);
         self.code.set_visible(!code.is_empty());
         self.confirm.set_visible(ask);
+        let typed = matches!(prompt, Some(Prompt::Pin(_) | Prompt::Passkey(_)));
+        // With an entry: off until the code is valid.
+        self.confirm.set_sensitive(!typed);
+        self.entry.set_visible(typed);
+        if typed {
+            let digits = matches!(prompt, Some(Prompt::Passkey(_)));
+            self.entry.set_max_length(if digits { 6 } else { 16 });
+            self.entry.set_placeholder_text(Some(if digits { "6 digits" } else { "Often 0000 or 1234" }));
+            self.entry.set_input_purpose(if digits { gtk::InputPurpose::Digits } else { gtk::InputPurpose::FreeForm });
+            self.entry.set_text("");
+            self.entry.grab_focus();
+        }
     }
 }

@@ -74,6 +74,7 @@ fn sample() -> BluetoothState {
             // Found by discovery. The phone asks to confirm a code, the mouse does not.
             dev("/hci0/dev_3", "Pixel Phone", "phone", false, false),
             dev("/hci0/dev_4", "Travel Mouse", "input-mouse", false, false),
+            dev("/hci0/dev_5", "Car Kit", "audio-card", false, false),
         ],
     }
 }
@@ -97,6 +98,18 @@ fn fake_paired(bt: &Bluetooth, path: &str) {
 /// Gallery: a Bluetooth section.
 fn gallery(bt: &Rc<Bluetooth>, reg: &mut Registry) {
     bt.state.set(sample());
+    // The page with a pairing prompt.
+    let story = |reg: &mut Registry, name, path: &'static str, prompt: fn() -> Prompt| {
+        let b = bt.clone();
+        reg.gallery_story(name, move |i| {
+            i.open_quick("bluetooth");
+            b.pairing.set(Some(Pairing { path: path.into(), prompt: Some(prompt()), failed: false, incoming: false }));
+        });
+    };
+    story(reg, "Bluetooth: confirm code", "/hci0/dev_3", || Prompt::Confirm("482913".into()));
+    story(reg, "Bluetooth: type code", "/hci0/dev_4", || Prompt::Type("719305".into()));
+    story(reg, "Bluetooth: PIN code", "/hci0/dev_5", || Prompt::Pin("Car Kit".into()));
+    story(reg, "Bluetooth: passkey", "/hci0/dev_3", || Prompt::Passkey("Pixel Phone".into()));
     let row = section("Bluetooth");
     let powered = switch_row("Powered", true);
     let headphones = switch_row("Headphones Connected", true);

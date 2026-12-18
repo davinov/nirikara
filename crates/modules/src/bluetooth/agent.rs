@@ -52,13 +52,16 @@ pub async fn register(conn: &gio::DBusConnection, bt: Weak<Bluetooth>) -> Result
         );
         let _ = c.unregister_object(id);
     });
+    // KeyboardDisplay: we can show a code and also type one. With DisplayYesNo,
+    // BlueZ never asks us to type the passkey that a display-only device shows.
     conn.call_future(
         Some("org.bluez"),
         "/org/bluez",
         "org.bluez.AgentManager1",
         "RegisterAgent",
         Some(
-            &(glib::variant::ObjectPath::try_from(PATH.to_string()).expect("valid path"), "DisplayYesNo").to_variant(),
+            &(glib::variant::ObjectPath::try_from(PATH.to_string()).expect("valid path"), "KeyboardDisplay")
+                .to_variant(),
         ),
         None,
         gio::DBusCallFlags::NONE,
@@ -91,7 +94,15 @@ fn handle(bt: &Bluetooth, method: &str, args: &Variant, call: gio::DBusMethodInv
     let device = args.try_child_value(0).and_then(|v| v.str().map(str::to_string)).unwrap_or_default();
     let pairing = bt.pairing.get();
     // Another device asks while a page is open and nothing else is pairing.
-    let asks = matches!(method, "RequestConfirmation" | "RequestAuthorization" | "DisplayPasskey" | "DisplayPinCode");
+    let asks = matches!(
+        method,
+        "RequestConfirmation"
+            | "RequestAuthorization"
+            | "DisplayPasskey"
+            | "DisplayPinCode"
+            | "RequestPinCode"
+            | "RequestPasskey"
+    );
     let incoming = asks && pairing.is_none() && bt.visible();
     if incoming {
         bt.begin_incoming(&device);
@@ -120,6 +131,9 @@ fn handle(bt: &Bluetooth, method: &str, args: &Variant, call: gio::DBusMethodInv
             bt.show_prompt(Prompt::Type(format!("{key:06}")));
             call.return_value(None);
         }
+        // Old devices: the user types the code (often 0000, or one from the manual).
+        "RequestPinCode" if ours => bt.ask(Prompt::Pin(bt.device_name(&device)), call),
+        "RequestPasskey" if ours => bt.ask(Prompt::Passkey(bt.device_name(&device)), call),
         "RequestConfirmation" if ours => {
             let key: u32 = args.child_get(1);
             bt.ask(Prompt::Confirm(format!("{key:06}")), call);
@@ -130,7 +144,6 @@ fn handle(bt: &Bluetooth, method: &str, args: &Variant, call: gio::DBusMethodInv
         "AuthorizeService" if bt.state.get().devices.iter().any(|d| d.path == device && d.paired) || ours => {
             call.return_value(None)
         }
-        // shortcut: no PIN or passkey entry (old devices that need a typed code); pair those with bluetoothctl.
         _ => call.return_dbus_error(REJECTED, "not supported"),
     }
 }
