@@ -403,13 +403,18 @@ impl Island {
         glib::timeout_add_local_once(Duration::from_millis(ms.into()), move || {
             let Some(this) = weak.upgrade().filter(|t| t.generation.get() == generation) else { return };
             // The user types a reply: wait.
-            let typing = this.surface.as_ref().is_some_and(|s| s.window.is_active())
-                && this.popup.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
-            match this.is(POPUP) && typing {
+            match this.replying() {
                 true => this.collapse_later(ms),
                 false => this.collapse(),
             }
         });
+    }
+
+    /// The user types in the popup's reply field.
+    fn replying(&self) -> bool {
+        self.is(POPUP)
+            && self.surface.as_ref().is_some_and(|s| s.window.is_active())
+            && self.popup.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)
     }
 
     /// Volume or brightness feedback, in the pane under the island, for 1.5 s.
@@ -435,10 +440,11 @@ impl Island {
     }
 
     /// Shows `content` (a notification) for a while.
-    /// `timeout_ms` 0 keeps it until the user acts on it. Never covers a panel.
+    /// `timeout_ms` 0 keeps it until the user acts on it. Never covers a panel,
+    /// nor a popup the user types a reply in: the new one stays in the list.
     pub fn show_popup(&self, content: &impl IsA<gtk::Widget>, timeout_ms: u32) {
         let page = self.page.borrow().clone();
-        if self.interactive(&page) {
+        if self.interactive(&page) || self.replying() {
             return;
         }
         widgets::clear(&self.popup);
