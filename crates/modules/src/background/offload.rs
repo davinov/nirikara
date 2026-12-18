@@ -32,6 +32,8 @@ pub fn widget(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + '
     // No black background: it needs single-pixel-buffer, which niri lacks.
     let offload = gtk::GraphicsOffload::builder().child(&picture).build();
     let renderer: Rc<RefCell<Option<Renderer>>> = Rc::default();
+    picture.connect_map(|_| eprintln!("background: shown"));
+    picture.connect_unmap(|_| eprintln!("background: hidden"));
 
     let (weak, holder) = (picture.downgrade(), offload.downgrade());
     let params_rc = params.clone();
@@ -53,7 +55,10 @@ pub fn widget(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + '
             // shortcut: buffers niri may still show are leaked, not freed; resizes are rare.
             std::mem::forget(r.take());
             match Renderer::new(&picture, size) {
-                Ok(new) => *r = Some(new),
+                Ok(new) => {
+                    eprintln!("background: new buffers, {}x{}", size.0, size.1);
+                    *r = Some(new);
+                }
                 Err(e) => {
                     eprintln!("background: no dmabuf drawing, GTK draws it: {e}");
                     let m = moving.clone();
@@ -92,6 +97,8 @@ struct Renderer {
     fourcc: u32,
     modifier: u64,
     drawn: Option<Params>,
+    /// No free buffer at the last frame: GTK or niri still hold all of them.
+    stuck: bool,
 }
 
 impl Renderer {
@@ -133,12 +140,22 @@ impl Renderer {
             (scratch, buffers)
         };
         gdk::GLContext::clear_current();
-        Ok(Self { context, size: (w, h), program: None, scratch, buffers, fourcc: fourcc as u32, modifier, drawn: None })
+        Ok(Self { context, size: (w, h), program: None, scratch, buffers, fourcc: fourcc as u32, modifier, drawn: None, stuck: false })
     }
 
     /// Draws a frame into a free buffer, as a texture. None when all are in use.
     fn frame(&mut self, p: &Params, display: &gdk::Display) -> Option<gdk::Texture> {
-        let buffer = self.buffers.iter().find(|b| b.free.load(Ordering::Acquire))?;
+        // Logged once per streak: a stuck wallpaper shows up in the journal.
+        let Some(buffer) = self.buffers.iter().find(|b| b.free.load(Ordering::Acquire)) else {
+            if !self.stuck {
+                eprintln!("background: all {BUFFERS} buffers are still in use, frames wait");
+                self.stuck = true;
+            }
+            return None;
+        };
+        if std::mem::take(&mut self.stuck) {
+            eprintln!("background: a buffer is free again");
+        }
         let (w, h) = self.size;
         self.context.make_current();
         // SAFETY: our context is current.

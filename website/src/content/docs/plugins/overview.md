@@ -13,7 +13,7 @@ rebuilding the shell. Plugins are loaded with [libpeas](https://gitlab.gnome.org
 
 | Plugin | What it does | Needs |
 |---|---|---|
-| System Updates | An island badge with the number of pending updates. A click runs an update command, by default `sudo pacman -Syu` in GNOME Console. | `checkupdates` (pacman-contrib) |
+| System Updates | An island badge with the number of pending updates. A click runs an update command, by default `sudo pacman -Syu` in your default terminal. | `checkupdates` (pacman-contrib), `xdg-terminal-exec` |
 | KDE Connect | Your phone in quick settings, and a page to ring it, send it the clipboard or browse its files. Its battery shows in the island when it is low. | `kdeconnectd`, with a paired phone |
 | AI Usage | How much of your AI plans is left, next to the tray. It turns orange, then red, near a limit. A click shows each limit and when it resets. Claude, Codex, Copilot, Cursor, Z.ai, Mistral, DeepSeek and more, through [ai-usagebar](https://github.com/akitaonrails/ai-usagebar). | `~/.config/ai-usagebar/config.toml`: nothing is fetched until it exists. Its page in Settings creates it. |
 
@@ -54,7 +54,7 @@ in the shell's config file, in the plugin's own table:
 
 ```toml
 [plugins.updates]
-command = "kgx -- sh -c 'sudo pacman -Syu'"
+command = "ghostty -e sh -c 'sudo pacman -Syu'"
 ```
 
 ## Write your own

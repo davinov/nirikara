@@ -25,6 +25,24 @@ pub enum Prompt {
     Type(String),
     /// Another device asks to pair, with no code.
     Allow(String),
+    /// Enter the PIN code for this device (old devices).
+    Pin(String),
+    /// Enter the 6-digit passkey for this device.
+    Passkey(String),
+}
+
+impl Prompt {
+    /// The agent's reply for a typed code, or `None` if the code is not valid.
+    pub fn reply(&self, code: &str) -> Option<glib::Variant> {
+        match self {
+            // BlueZ: 1 to 16 characters (bytes, on the air).
+            Prompt::Pin(_) => (!code.is_empty() && code.len() <= 16).then(|| (code,).to_variant()),
+            Prompt::Passkey(_) if (1..=6).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_digit()) => {
+                code.parse::<u32>().ok().map(|n| (n,).to_variant())
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,7 +71,7 @@ pub struct Bluetooth {
     pub state: Rc<Observable<BluetoothState>>,
     pub pairing: Rc<Observable<Option<Pairing>>>,
     manager: RefCell<Option<gio::DBusObjectManagerClient>>,
-    /// The agent's pending `RequestConfirmation`, answered by the user.
+    /// The agent's pending question (confirm a code, allow, enter a code), answered by the user.
     question: RefCell<Option<gio::DBusMethodInvocation>>,
     /// Bluetooth pages showing: discovery runs while one is open.
     scanners: Cell<u32>,
@@ -324,6 +342,15 @@ impl Bluetooth {
         }
     }
 
+    /// The user typed the code the device asks for. A code that is not valid does nothing.
+    pub fn enter(&self, code: &str) {
+        let Some(reply) = self.pairing.get().and_then(|p| p.prompt?.reply(code)) else { return };
+        if let Some(call) = self.question.take() {
+            call.return_value(Some(&reply));
+        }
+        self.answer(true);
+    }
+
     pub fn set_powered(&self, on: bool) {
         if nirikara_core::is_fake() {
             let mut s = self.state.get();
@@ -359,5 +386,26 @@ impl Bluetooth {
         nirikara_core::spawn(async move {
             dbus::call(&dev, if connect { "Connect" } else { "Disconnect" }, None).await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Prompt;
+
+    #[test]
+    fn typed_codes() {
+        let pin = Prompt::Pin("Car Kit".into());
+        let key = Prompt::Passkey("Keyboard".into());
+        assert_eq!(pin.reply("0000").and_then(|v| v.child_value(0).str().map(String::from)), Some("0000".into()));
+        assert!(pin.reply("").is_none());
+        assert!(pin.reply(&"1".repeat(16)).is_some());
+        assert!(pin.reply(&"1".repeat(17)).is_none());
+        assert_eq!(key.reply("012345").map(|v| v.child_value(0).get::<u32>()), Some(Some(12345)));
+        assert_eq!(key.reply("999999").map(|v| v.child_value(0).get::<u32>()), Some(Some(999_999)));
+        for bad in ["", "1234567", "12a4", "-1", "+5", " 12"] {
+            assert!(key.reply(bad).is_none(), "{bad}");
+        }
+        assert!(Prompt::Confirm("123456".into()).reply("123456").is_none());
     }
 }

@@ -71,6 +71,7 @@ pub fn page(media: &Rc<Media>) -> nirikara_core::module::Page {
 
     // The bar spans the page; the times sit under its two ends.
     let progress = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 1.0);
+    nirikara_core::widgets::name(&progress, "Position");
     let elapsed = gtk::Label::builder().css_classes(["caption", "dim-label", "numeric"]).build();
     let total =
         gtk::Label::builder().css_classes(["caption", "dim-label", "numeric"]).hexpand(true).xalign(1.0).build();
@@ -96,6 +97,8 @@ pub fn page(media: &Rc<Media>) -> nirikara_core::module::Page {
         .css_classes(["flat", "circular", "skip"])
         .valign(gtk::Align::Center)
         .build();
+    nirikara_core::widgets::name(&prev, "Previous");
+    nirikara_core::widgets::name(&next, "Next");
     controls.append(&prev);
     controls.append(&play);
     controls.append(&next);
@@ -132,6 +135,7 @@ pub fn page(media: &Rc<Media>) -> nirikara_core::module::Page {
         title.set_label(if player.title.is_empty() { &player.identity } else { &player.title });
         artist.set_label(&player.artist);
         artist.set_visible(!player.artist.is_empty());
+        nirikara_core::widgets::name(&play, if player.playing { "Pause" } else { "Play" });
         play.set_icon_name(if player.playing {
             "media-playback-pause-symbolic"
         } else {

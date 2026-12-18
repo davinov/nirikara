@@ -28,6 +28,7 @@ pkgbase = nirikara-git
 	optdepends = wl-clipboard: clipboard history
 	optdepends = fprintd: fingerprint unlock
 	optdepends = pacman-contrib: the System Updates plugin
+	optdepends = xdg-terminal-exec: the System Updates plugin, to open your terminal
 	optdepends = kdeconnect: the KDE Connect plugin
 	provides = nirikara
 	conflicts = nirikara
