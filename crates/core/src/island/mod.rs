@@ -345,7 +345,12 @@ impl Island {
             s.window.set_layer(Layer::Overlay);
             s.window.set_keyboard_mode(KeyboardMode::Exclusive);
         } else {
-            let mode = if self.keyboard.get() { KeyboardMode::Exclusive } else { KeyboardMode::None };
+            // A popup takes the keyboard only on a click: for its reply field.
+            let mode = match self.keyboard.get() {
+                true => KeyboardMode::Exclusive,
+                false if page == POPUP => KeyboardMode::OnDemand,
+                false => KeyboardMode::None,
+            };
             s.window.set_keyboard_mode(mode);
             // A fullscreen window covers the top layer: the OSD and popups go above it.
             let over = self.raised.get() || self.busy.get();
@@ -400,10 +405,20 @@ impl Island {
         let generation = self.generation.get();
         let weak = self.me.clone();
         glib::timeout_add_local_once(Duration::from_millis(ms.into()), move || {
-            if let Some(this) = weak.upgrade().filter(|t| t.generation.get() == generation) {
-                this.collapse();
+            let Some(this) = weak.upgrade().filter(|t| t.generation.get() == generation) else { return };
+            // The user types a reply: wait.
+            match this.replying() {
+                true => this.collapse_later(ms),
+                false => this.collapse(),
             }
         });
+    }
+
+    /// The user types in the popup's reply field.
+    fn replying(&self) -> bool {
+        self.is(POPUP)
+            && self.surface.as_ref().is_some_and(|s| s.window.is_active())
+            && self.popup.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)
     }
 
     /// Volume or brightness feedback, in the pane under the island, for 1.5 s.
@@ -429,11 +444,13 @@ impl Island {
     }
 
     /// Shows `content` (a notification) for a while.
-    /// `timeout_ms` 0 keeps it until the user acts on it. Never covers a panel.
-    pub fn show_popup(&self, content: &impl IsA<gtk::Widget>, timeout_ms: u32) {
+    /// `timeout_ms` 0 keeps it until the user acts on it. Never covers a panel,
+    /// nor a popup the user types a reply in: the new one stays in the list.
+    /// Returns false when it does not show.
+    pub fn show_popup(&self, content: &impl IsA<gtk::Widget>, timeout_ms: u32) -> bool {
         let page = self.page.borrow().clone();
-        if self.interactive(&page) {
-            return;
+        if self.interactive(&page) || self.replying() {
+            return false;
         }
         widgets::clear(&self.popup);
         self.popup.append(content);
@@ -441,6 +458,7 @@ impl Island {
         if timeout_ms > 0 {
             self.collapse_later(timeout_ms);
         }
+        true
     }
 
     /// Collapses the island if it shows `page`.

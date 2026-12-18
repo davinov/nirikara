@@ -20,6 +20,42 @@ fn set_body(label: &gtk::Label, body: &str) {
     }
 }
 
+/// The action key of the freedesktop inline-reply convention.
+const REPLY: &str = "inline-reply";
+
+/// A text field and a send button. The label is the app's hint, like "Reply".
+fn reply_row(label: &str, id: u32, svc: &Rc<Notifications>) -> (gtk::Widget, gtk::Entry) {
+    let entry = gtk::Entry::builder().placeholder_text(label).hexpand(true).build();
+    nirikara_core::widgets::name(&entry, label);
+    let send = gtk::Button::builder()
+        .icon_name("mail-send-symbolic")
+        .css_classes(["suggested-action", "circular"])
+        .sensitive(false)
+        .build();
+    nirikara_core::widgets::name(&send, "Send");
+    // Weak: the button's handler holds the entry, so a strong one here would be a cycle.
+    let weak = send.downgrade();
+    entry.connect_changed(move |en| {
+        if let Some(send) = weak.upgrade() {
+            send.set_sensitive(!en.text().trim().is_empty());
+        }
+    });
+    let svc = svc.clone();
+    let submit = move |en: &gtk::Entry| {
+        if !en.text().trim().is_empty() {
+            svc.reply(id, &en.text());
+        }
+    };
+    let s = submit.clone();
+    entry.connect_activate(move |en| s(en));
+    let en = entry.clone();
+    send.connect_clicked(move |_| submit(&en));
+    let row = gtk::Box::builder().spacing(6).build();
+    row.append(&entry);
+    row.append(&send);
+    (row.upcast(), entry)
+}
+
 pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     let app_icon = match &n.app_icon {
         Some(icon) => gtk::Image::from_gicon(icon),
@@ -78,13 +114,29 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     let buttons: Vec<_> = n.actions.iter().filter(|(key, _)| key != "default").collect();
     if !buttons.is_empty() {
         let row = gtk::Box::builder().spacing(6).homogeneous(true).build();
+        let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+        stack.add_child(&row);
         for (key, label) in buttons {
             let b = gtk::Button::with_label(label);
-            let (svc, id, key) = (svc.clone(), n.id, key.clone());
-            b.connect_clicked(move |_| svc.invoke(id, &key));
+            if key == REPLY {
+                // The "inline-reply" button turns the row into a text field.
+                let (reply, entry) = reply_row(label, n.id, svc);
+                stack.add_child(&reply);
+                // Weak: the button lives in the stack.
+                let stack = stack.downgrade();
+                b.connect_clicked(move |_| {
+                    if let Some(stack) = stack.upgrade() {
+                        stack.set_visible_child(&reply);
+                        entry.grab_focus();
+                    }
+                });
+            } else {
+                let (svc, id, key) = (svc.clone(), n.id, key.clone());
+                b.connect_clicked(move |_| svc.invoke(id, &key));
+            }
             row.append(&b);
         }
-        root.append(&row);
+        root.append(&stack);
     }
 
     let (s, id) = (svc.clone(), n.id);
@@ -99,4 +151,3 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     }
     root.upcast()
 }
-

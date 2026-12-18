@@ -27,6 +27,7 @@ const XML: &str = r#"<node><interface name="org.freedesktop.Notifications">
   </method>
   <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
   <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+  <signal name="NotificationReplied"><arg type="u"/><arg type="s"/></signal>
 </interface></node>"#;
 
 /// Close reasons from the spec.
@@ -60,12 +61,18 @@ pub struct Notifications {
     pub list: Rc<Observable<Vec<Notification>>>,
     /// The notification to show right now as a popup.
     pub popup: Rc<Observable<Option<Notification>>>,
+    /// The id of the last closed notification, so its popup can go even when
+    /// `popup` already holds a newer one.
+    pub closed: Rc<Observable<u32>>,
     conn: RefCell<Option<gio::DBusConnection>>,
     /// The exported object, removed when the module stops.
     registration: RefCell<Option<gio::RegistrationId>>,
     next_id: Cell<u32>,
     /// Button handlers of the shell's own notifications, by id.
     own: RefCell<HashMap<u32, Handler>>,
+    /// The app (bus name) that sent each notification with a reply field.
+    /// The reply goes only to it: other apps must not read it.
+    reply_to: RefCell<HashMap<u32, String>>,
 }
 
 /// Turns an icon string (name, path or file:// URI) into an icon.
@@ -100,6 +107,8 @@ impl Notifications {
             registration: RefCell::new(None),
             next_id: Cell::new(1),
             own: RefCell::new(HashMap::new()),
+            closed: Observable::new(0),
+            reply_to: RefCell::new(HashMap::new()),
         });
         if nirikara_core::is_fake() {
             return this;
@@ -135,17 +144,25 @@ impl Notifications {
         let weak = Rc::downgrade(self);
         let res = conn
             .register_object(PATH, &iface)
-            .method_call(move |_, _, _, _, method, params, inv| {
+            .method_call(move |_, sender, _, _, method, params, inv| {
                 let Some(this) = weak.upgrade() else { return };
                 let reply = match method {
                     "GetCapabilities" => Some(
-                        (vec!["body", "body-markup", "body-hyperlinks", "actions", "icon-static", "persistence"],)
+                        (vec![
+                            "body",
+                            "body-markup",
+                            "body-hyperlinks",
+                            "actions",
+                            "icon-static",
+                            "persistence",
+                            "inline-reply",
+                        ],)
                             .to_variant(),
                     ),
                     "GetServerInformation" => {
                         Some(("nirikara", "nirikara", env!("CARGO_PKG_VERSION"), "1.2").to_variant())
                     }
-                    "Notify" => this.notify(&params).map(|id| (id,).to_variant()),
+                    "Notify" => this.notify(sender, &params).map(|id| (id,).to_variant()),
                     "CloseNotification" => {
                         if let Some((id,)) = params.get::<(u32,)>() {
                             this.close(id, CLOSED_BY_CALL);
@@ -167,10 +184,17 @@ impl Notifications {
         self.conn.replace(Some(conn.clone()));
     }
 
-    fn notify(&self, params: &Variant) -> Option<u32> {
+    fn notify(&self, sender: Option<&str>, params: &Variant) -> Option<u32> {
         type Args = (String, u32, String, String, String, Vec<String>, HashMap<String, Variant>, i32);
         let (app_name, replaces, app_icon, summary, body, actions, hints, timeout) = params.get::<Args>()?;
-        let id = if replaces != 0 && !self.own.borrow().contains_key(&replaces) && self.list.get().iter().any(|n| n.id == replaces) {
+        // Only the app that sent a notification with a reply field may replace it:
+        // else another app could get the reply.
+        let owner = self.reply_to.borrow().get(&replaces).cloned();
+        let id = if replaces != 0
+            && !self.own.borrow().contains_key(&replaces)
+            && owner.is_none_or(|o| Some(o.as_str()) == sender)
+            && self.list.get().iter().any(|n| n.id == replaces)
+        {
             replaces
         } else {
             self.new_id()
@@ -197,6 +221,10 @@ impl Notifications {
             critical: hints.get("urgency").and_then(|v| v.get::<u8>()) == Some(2),
             timeout: u32::try_from(timeout).ok(),
             time: glib::DateTime::now_local().ok()?,
+        };
+        match sender.filter(|_| n.actions.iter().any(|(key, _)| key == "inline-reply")) {
+            Some(sender) => self.reply_to.borrow_mut().insert(id, sender.into()),
+            None => self.reply_to.borrow_mut().remove(&id),
         };
         let transient = hints.get("transient").and_then(|v| v.get::<bool>()).unwrap_or(false);
         self.add(n, transient);
@@ -247,28 +275,32 @@ impl Notifications {
             list.insert(0, n.clone());
             for old in list.drain(MAX_KEPT.min(list.len())..) {
                 self.own.borrow_mut().remove(&old.id);
+                self.reply_to.borrow_mut().remove(&old.id);
             }
             self.list.set(list);
         }
         self.popup.set(Some(n));
     }
 
-    fn emit(&self, signal: &str, args: Variant) {
+    /// Sends a signal to `to`, or to every app with `None`.
+    fn emit(&self, to: Option<&str>, signal: &str, args: Variant) {
         if let Some(conn) = self.conn.borrow().as_ref() {
-            let _ = conn.emit_signal(None, PATH, IFACE, signal, Some(&args));
+            let _ = conn.emit_signal(to, PATH, IFACE, signal, Some(&args));
         }
     }
 
     /// Removes a notification and tells the app why.
     pub fn close(&self, id: u32, reason: u32) {
         self.own.borrow_mut().remove(&id);
+        self.reply_to.borrow_mut().remove(&id);
         let mut list = self.list.get();
         list.retain(|n| n.id != id);
         self.list.set(list);
         if self.popup.get().is_some_and(|n| n.id == id) {
             self.popup.set(None);
         }
-        self.emit("NotificationClosed", (id, reason).to_variant());
+        self.closed.set(id);
+        self.emit(None, "NotificationClosed", (id, reason).to_variant());
     }
 
     /// Runs an action, then dismisses the notification.
@@ -276,7 +308,16 @@ impl Notifications {
         let own = self.own.borrow().get(&id).cloned();
         match own {
             Some(f) => f(action),
-            None => self.emit("ActionInvoked", (id, action).to_variant()),
+            None => self.emit(None, "ActionInvoked", (id, action).to_variant()),
+        }
+        self.close(id, DISMISSED);
+    }
+
+    /// Sends a reply typed in the card, then dismisses the notification.
+    pub fn reply(&self, id: u32, text: &str) {
+        let to = self.reply_to.borrow().get(&id).cloned();
+        if let Some(to) = to {
+            self.emit(Some(&to), "NotificationReplied", (id, text).to_variant());
         }
         self.close(id, DISMISSED);
     }

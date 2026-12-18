@@ -1,6 +1,7 @@
 //! Gallery: sample notifications, knobs and stories.
 
 use super::{Notification, Notifications};
+use gtk::prelude::*;
 use gtk::{gio, glib};
 use nirikara_core::knobs::switch;
 use nirikara_core::{Registry, Shell};
@@ -27,11 +28,28 @@ fn notification(summary: &str, body: &str, critical: bool) -> Notification {
     }
 }
 
+/// A chat message, with the freedesktop inline-reply field.
+fn chat(summary: &str, body: &str) -> Notification {
+    let mut n = notification(summary, body, false);
+    n.app_name = "Chat".into();
+    n.actions = vec![("inline-reply".into(), "Reply".into()), ("read".into(), "Mark as Read".into())];
+    n
+}
+
+/// The first "Reply" button under `w`.
+fn find_reply(w: &gtk::Widget) -> Option<gtk::Button> {
+    if let Some(b) = w.downcast_ref::<gtk::Button>().filter(|b| b.label().as_deref() == Some("Reply")) {
+        return Some(b.clone());
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| find_reply(&c))
+}
+
 pub fn add(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
     // Two old notifications in the list, with no popup.
     for (summary, body) in [("Build finished", "cargo build took 12 s"), ("Meeting", "Stand-up in 10 minutes")] {
         svc.add(notification(summary, body, false), false);
     }
+    svc.add(chat("Dana", "Lunch at noon?"), false);
     svc.popup.set(None);
 
     let config = shell.config.clone();
@@ -56,5 +74,15 @@ pub fn add(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
     reg.gallery_story("Island: critical notification", move |_| {
         s.add(notification("Battery low", "10 % left. Plug in the charger.", true), false)
     });
+    let s = svc.clone();
+    reg.gallery_story("Island: notification with reply", move |_| {
+        s.add(chat("Dana", "Are you free for a call?"), false)
+    });
     reg.gallery_story("Calendar", |i| i.show("calendar"));
+    reg.gallery_story("Calendar: replying", |i| {
+        i.show("calendar");
+        if let Some(b) = find_reply(&i.root) {
+            b.emit_clicked();
+        }
+    });
 }
