@@ -1,12 +1,16 @@
 //! Gamma tables, with wlr-gamma-control-unstable-v1. GTK does not expose this
 //! protocol, so it uses its own Wayland connection, read in its own thread.
 //! When a gamma control is destroyed, niri gives the output its own gamma back.
-//! `stop` does that for every output, and ends the thread.
+//! `stop` does that for every output, and ends the thread. `Fade` turns it on
+//! and off slowly, on the GTK main loop.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::os::fd::AsFd;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_callback::WlCallback, wl_output::WlOutput, wl_registry};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
@@ -30,8 +34,9 @@ pub struct Gamma {
 struct Inner {
     qh: QueueHandle<State>,
     manager: ZwlrGammaControlManagerV1,
-    /// The temperature while Night Light is on.
-    kelvin: Option<u32>,
+    kelvin: u32,
+    /// How warm, from 0 (each output's own gamma) to 1 (`kelvin`).
+    strength: f64,
     stopped: bool,
     outputs: Vec<Output>,
 }
@@ -49,7 +54,7 @@ struct State(Arc<Mutex<Inner>>);
 
 impl Inner {
     fn add(&mut self, name: u32, output: WlOutput) {
-        let control = self.kelvin.is_some().then(|| self.manager.get_gamma_control(&output, &self.qh, ()));
+        let control = (self.strength > 0.0).then(|| self.manager.get_gamma_control(&output, &self.qh, ()));
         self.outputs.push(Output { name, output, control, size: None });
     }
 }
@@ -60,7 +65,7 @@ impl Gamma {
         let (globals, mut queue) = registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
         let qh = queue.handle();
         let manager = globals.bind(&qh, 1..=1, ()).map_err(|e| e.to_string())?;
-        let mut inner = Inner { qh: qh.clone(), manager, kelvin: None, stopped: false, outputs: Vec::new() };
+        let mut inner = Inner { qh: qh.clone(), manager, kelvin: 6500, strength: 0.0, stopped: false, outputs: Vec::new() };
         globals.contents().with_list(|list| {
             for g in list.iter().filter(|g| g.interface == WlOutput::interface().name) {
                 inner.add(g.name, globals.registry().bind(g.name, g.version.min(4), &qh, ()));
@@ -74,26 +79,27 @@ impl Gamma {
         Ok(Self { conn, inner })
     }
 
-    /// Makes every output warm, at `kelvin`, or gives it its own gamma back (`None`).
-    pub fn set(&self, kelvin: Option<u32>) {
+    /// Makes every output warm, at `kelvin` and `strength`. At strength 0, each
+    /// output gets its own gamma back.
+    pub fn set(&self, kelvin: u32, strength: f64) {
         let mut inner = self.inner.lock().expect("not poisoned");
-        if inner.stopped || inner.kelvin == kelvin {
+        if inner.stopped || (inner.kelvin, inner.strength) == (kelvin, strength) {
             return;
         }
-        inner.kelvin = kelvin;
+        (inner.kelvin, inner.strength) = (kelvin, strength);
         let Inner { qh, manager, outputs, .. } = &mut *inner;
         for o in outputs {
-            match (kelvin, o.control.take()) {
-                (None, Some(c)) => {
+            match (strength > 0.0, o.control.take()) {
+                (false, Some(c)) => {
                     c.destroy();
                     o.size = None;
                 }
-                (None, None) => {}
+                (false, None) => {}
                 // niri sends the size, then the ramps go.
-                (Some(_), None) => o.control = Some(manager.get_gamma_control(&o.output, qh, ())),
-                (Some(k), Some(c)) => {
+                (true, None) => o.control = Some(manager.get_gamma_control(&o.output, qh, ())),
+                (true, Some(c)) => {
                     if let Some(size) = o.size {
-                        send(&c, size, k);
+                        send(&c, size, kelvin, strength);
                     }
                     o.control = Some(c);
                 }
@@ -107,7 +113,7 @@ impl Gamma {
     /// Gives every output its own gamma back, and ends the thread. Run when
     /// the module stops, so the screens do not stay warm without a tile.
     pub fn stop(&self) {
-        self.set(None);
+        self.set(6500, 0.0);
         let mut inner = self.inner.lock().expect("not poisoned");
         if inner.stopped {
             return;
@@ -128,25 +134,26 @@ impl Gamma {
 }
 
 /// The three ramps, red then green then blue, `size` values each.
-fn ramps(size: usize, kelvin: u32) -> Vec<u16> {
+fn ramps(size: usize, kelvin: u32, strength: f64) -> Vec<u16> {
     let last = size.saturating_sub(1).max(1) as f64;
-    rgb(kelvin).into_iter().flat_map(|m| (0..size).map(move |i| (i as f64 / last * m * 65535.0).round() as u16)).collect()
+    let rgb = rgb(kelvin).map(|m| 1.0 - (1.0 - m) * strength);
+    rgb.into_iter().flat_map(|m| (0..size).map(move |i| (i as f64 / last * m * 65535.0).round() as u16)).collect()
 }
 
-fn send(control: &ZwlrGammaControlV1, size: u32, kelvin: u32) {
-    match ramps_file(size, kelvin) {
+fn send(control: &ZwlrGammaControlV1, size: u32, kelvin: u32, strength: f64) {
+    match ramps_file(size, kelvin, strength) {
         Ok(file) => control.set_gamma(file.as_fd()),
         Err(e) => eprintln!("night light: {e}"),
     }
 }
 
 /// The ramps in an unlinked file, to send its fd.
-fn ramps_file(size: u32, kelvin: u32) -> std::io::Result<File> {
+fn ramps_file(size: u32, kelvin: u32, strength: f64) -> std::io::Result<File> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let path = dir.join(format!("nirikara-gamma-{}", std::process::id()));
     let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path)?;
     std::fs::remove_file(&path)?;
-    let bytes: Vec<u8> = ramps(size as usize, kelvin).iter().flat_map(|v| v.to_ne_bytes()).collect();
+    let bytes: Vec<u8> = ramps(size as usize, kelvin, strength).iter().flat_map(|v| v.to_ne_bytes()).collect();
     file.write_all(&bytes)?;
     file.seek(SeekFrom::Start(0))?;
     Ok(file)
@@ -164,11 +171,11 @@ impl Dispatch<ZwlrGammaControlV1, ()> for State {
         match event {
             zwlr_gamma_control_v1::Event::GammaSize { size } => {
                 let mut inner = state.0.lock().expect("not poisoned");
-                let kelvin = inner.kelvin;
+                let (kelvin, strength) = (inner.kelvin, inner.strength);
                 // A control destroyed since then has no output any more: skip it.
-                if let (Some(k), Some(o)) = (kelvin, inner.outputs.iter_mut().find(|o| o.control.as_ref() == Some(control))) {
+                if let Some(o) = inner.outputs.iter_mut().find(|o| o.control.as_ref() == Some(control)) {
                     o.size = Some(size);
-                    send(control, size, k);
+                    send(control, size, kelvin, strength);
                 }
             }
             // Another app holds this output's gamma, or the output is gone.
@@ -214,6 +221,70 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
     }
 }
 
+/// How long Night Light takes to turn on or off.
+const FADE: Duration = Duration::from_millis(2500);
+/// One step of the fade: about 30 frames a second.
+const STEP: Duration = Duration::from_millis(33);
+
+/// Turns the gamma on and off slowly. A new temperature applies at once.
+pub struct Fade {
+    gamma: Gamma,
+    kelvin: Cell<u32>,
+    /// Where the fade is, from 0 (off) to 1 (on), and where it goes.
+    shown: Cell<f64>,
+    target: Cell<f64>,
+    timer: RefCell<Option<gtk::glib::SourceId>>,
+}
+
+impl Fade {
+    pub fn new(gamma: Gamma) -> Rc<Self> {
+        Rc::new(Self { gamma, kelvin: Cell::new(6500), shown: Cell::new(0.0), target: Cell::new(0.0), timer: RefCell::default() })
+    }
+
+    /// Fades to `kelvin`, or back to each output's own gamma (`None`).
+    pub fn set(self: &Rc<Self>, kelvin: Option<u32>) {
+        if let Some(k) = kelvin {
+            self.kelvin.set(k);
+        }
+        self.target.set(if kelvin.is_some() { 1.0 } else { 0.0 });
+        self.apply();
+        if self.timer.borrow().is_some() || self.shown.get() == self.target.get() {
+            return;
+        }
+        let me = Rc::downgrade(self);
+        let id = gtk::glib::timeout_add_local(STEP, move || {
+            let Some(me) = me.upgrade() else { return gtk::glib::ControlFlow::Break };
+            let step = STEP.as_secs_f64() / FADE.as_secs_f64();
+            let (shown, target) = (me.shown.get(), me.target.get());
+            me.shown.set(if shown < target { (shown + step).min(target) } else { (shown - step).max(target) });
+            me.apply();
+            if me.shown.get() != me.target.get() {
+                return gtk::glib::ControlFlow::Continue;
+            }
+            me.timer.take();
+            gtk::glib::ControlFlow::Break
+        });
+        *self.timer.borrow_mut() = Some(id);
+    }
+
+    fn apply(&self) {
+        self.gamma.set(self.kelvin.get(), ease(self.shown.get()));
+    }
+
+    /// Gives every output its own gamma back at once, and ends the thread.
+    pub fn stop(&self) {
+        if let Some(id) = self.timer.take() {
+            id.remove();
+        }
+        self.gamma.stop();
+    }
+}
+
+/// Slow at the start and the end, like GNOME's fades.
+fn ease(t: f64) -> f64 {
+    t * t * (3.0 - 2.0 * t)
+}
+
 macro_rules! ignore {
     ($($t:ty, $d:ty);*) => {$(
         impl Dispatch<$t, $d> for State {
@@ -227,10 +298,17 @@ ignore!(WlOutput, (); ZwlrGammaControlManagerV1, (); WlCallback, ());
 mod tests {
     #[test]
     fn ramps_go_from_black_to_warm_white() {
-        let r = super::ramps(256, 2700);
+        let r = super::ramps(256, 2700, 1.0);
         assert_eq!(r.len(), 3 * 256);
         assert_eq!((r[0], r[255]), (0, 65535));
         assert!(r[511] < 50000 && r[767] < r[511]);
+    }
+
+    #[test]
+    fn strength_zero_is_the_own_gamma_and_the_fade_is_smooth() {
+        let r = super::ramps(256, 2700, 0.0);
+        assert!((0..3).all(|c| r[c * 256 + 255] == 65535));
+        assert_eq!((super::ease(0.0), super::ease(0.5), super::ease(1.0)), (0.0, 0.5, 1.0));
     }
 
     #[test]

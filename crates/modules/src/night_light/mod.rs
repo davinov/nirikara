@@ -32,7 +32,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     } else {
         match gamma::Gamma::start() {
             Ok(g) => {
-                let g = Rc::new(g);
+                let g = gamma::Fade::new(g);
                 let gs = g.clone();
                 shell.config.subscribe(move |c| gs.set(c.night_light.on.then_some(c.night_light.temperature)));
                 nirikara_core::on_drop(move || g.stop());
