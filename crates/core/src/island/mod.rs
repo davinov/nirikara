@@ -315,6 +315,9 @@ impl Island {
             }
         }
         self.sync_busy();
+        if self.interactive(page) {
+            focus_first(&self.stack);
+        }
         let modal = self.pages.borrow().get(page).is_some_and(|p| p.modal);
         if modal != modal_shown
             && let Some(shell) = self.shell.upgrade()
@@ -377,6 +380,7 @@ impl Island {
             self.show(QUICK_SETTINGS);
         }
         self.quick.borrow().set_visible_child_name(name);
+        focus_first(&self.quick.borrow());
     }
 
     pub fn collapse(&self) {
@@ -451,6 +455,14 @@ impl Island {
             self.collapse();
         }
     }
+}
+
+/// Moves the keyboard focus to the first item of the stack's shown page. The
+/// old page may still show during the transition, so this starts from the new one.
+fn focus_first(stack: &gtk::Stack) {
+    let (Some(page), Some(root)) = (stack.visible_child(), stack.root()) else { return };
+    root.set_focus(None::<&gtk::Widget>);
+    page.child_focus(gtk::DirectionType::TabForward);
 }
 
 /// A catcher: always mapped, and mapped before the island (see `Shell`), so it
