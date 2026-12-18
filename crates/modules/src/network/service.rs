@@ -204,6 +204,11 @@ impl Network {
 
     /// Turns a saved connection (Wi-Fi or VPN) on or off.
     pub fn set_connection(&self, name: &str, up: bool) {
+        if nirikara_core::is_fake() {
+            let mut s = self.state.get();
+            s.vpns.iter_mut().filter(|v| v.name == name).for_each(|v| v.active = up);
+            return self.state.update(s);
+        }
         cmd::spawn(&["nmcli", "connection", if up { "up" } else { "down" }, "id", name]);
     }
 }
