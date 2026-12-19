@@ -4,7 +4,7 @@
 //! show in a small pane under it (the OSD).
 //! The core pages are below; modules add the others (launcher, calendar…).
 
-mod idle;
+mod collapsed;
 mod osd;
 mod quick_settings;
 
@@ -258,7 +258,7 @@ impl Island {
         scope.run(|| {
             let ctx = Ctx { shell: shell.clone(), island: self.me.clone(), connector: self.connector.clone() };
             let quick = quick_settings::build(&ctx);
-            self.stack.add_named(&Fit::new(&idle::build(&ctx)), Some(IDLE));
+            self.stack.add_named(&Fit::new(&collapsed::build(&ctx)), Some(IDLE));
             self.stack.add_named(&Fit::new(&quick), Some(QUICK_SETTINGS));
             self.quick.replace(quick);
             let mut pages = HashMap::new();

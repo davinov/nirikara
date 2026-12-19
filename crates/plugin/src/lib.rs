@@ -42,7 +42,7 @@ pub const API: u32 = 1;
 /// The `.plugin` key that holds the API version (`X-Niri-Shell-API`).
 pub const API_KEY: &str = "Niri-Shell-API";
 
-/// Set by the gallery before it loads plugins.
+/// Set by `nirikara_core::enable_fake()`, in the gallery, before it loads plugins.
 pub const GALLERY_ENV: &str = "NIRIKARA_GALLERY";
 
 /// True in the gallery: show fake data, and run no service.
