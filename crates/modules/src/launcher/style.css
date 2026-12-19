@@ -2,3 +2,7 @@
   min-height: 38px;
   border-radius: 99px;
 }
+
+.launcher-group {
+  margin: 12px 6px 4px;
+}

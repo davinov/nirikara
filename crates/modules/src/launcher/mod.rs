@@ -1,12 +1,14 @@
 //! App launcher: an island page. Type to filter, Enter or click to start.
 
 mod page;
+mod providers;
 
 use adw::prelude::*;
 use nirikara_core::module::Page;
 use nirikara_core::prefs::{Prefs, switch_row};
 use nirikara_core::{Module, Registry, Shell, css};
-use std::rc::Rc;
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
 
 pub const MODULE: Module = Module { id: "launcher", title: "App Launcher", icon: "view-app-grid-symbolic", description: "Opens apps from a search page in the island.", start, prefs };
 
@@ -22,8 +24,14 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         sh.config.subscribe(move |c| i.set_visible(c.launcher.island_button));
         zone.upcast()
     });
-    reg.page("launcher", true, |ctx| {
+    // Gallery: the launchers, to type a query in them.
+    let launchers: Rc<RefCell<Vec<Weak<page::Launcher>>>> = Rc::default();
+    let ls = launchers.clone();
+    reg.page("launcher", true, move |ctx| {
         let launcher = page::Launcher::new(ctx.island.clone());
+        // An island goes away with its output: forget its launcher.
+        ls.borrow_mut().retain(|l| l.strong_count() > 0);
+        ls.borrow_mut().push(Rc::downgrade(&launcher));
         let l = launcher.clone();
         Page {
             widget: launcher.root.clone().upcast(),
@@ -35,6 +43,13 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         }
     });
     reg.gallery_story("Launcher", |i| i.show("launcher"));
+    for (name, query) in [("Launcher: search", "screen"), ("Launcher: calculator", "12*7")] {
+        let ls = launchers.clone();
+        reg.gallery_story(name, move |i| {
+            i.show("launcher");
+            ls.borrow().iter().filter_map(Weak::upgrade).for_each(|l| l.set_query(query));
+        });
+    }
 }
 
 fn prefs(p: &mut Prefs) {
