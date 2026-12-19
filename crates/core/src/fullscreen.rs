@@ -3,8 +3,9 @@
 //! back, above the window, until it leaves them. The island also comes back while it shows something (OSD, popup, page).
 //! The dock and the workspaces do the same on their own (see autohide.rs).
 
+use crate::autohide::{EdgeStrip, Parker};
 use crate::island::Island;
-use crate::layer::{self, Edge};
+use crate::layer::Edge;
 use crate::shell::Shell;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -15,21 +16,17 @@ use std::time::Duration;
 
 /// Height of a reveal zone.
 const EDGE: i32 = 4;
-/// Length of the slide back in: quick, the pointer waits at the edge.
-const IN_US: f64 = 200_000.0;
 
-/// A glass pane that hides: its window and the edge it leaves past.
+/// A glass pane that hides: its window, and its slide past the edge.
 struct Pane {
     window: gtk::Window,
-    edge: Edge,
     /// Set for the island's pane: the island picks its own layer.
     island: Option<Weak<Island>>,
     motion: gtk::EventControllerMotion,
     /// Its reveal zone on the top edge, above the window: for the panes on the top
     /// edge (the island, the top corner wings).
-    zone: Option<(gtk::Window, gtk::EventControllerMotion)>,
-    shown: Cell<bool>,
-    slide: RefCell<Option<gtk::TickCallbackId>>,
+    zone: EdgeStrip,
+    parker: Parker,
 }
 
 /// One screen's hider.
@@ -117,43 +114,36 @@ impl Hider {
         });
         window.add_controller(motion.clone());
         // Every pane here is on the top edge; the corner wings leave past the side.
-        let zone = Some(self.zone(edge));
-        Pane { window, edge, island, motion, zone, shown: Cell::new(true), slide: RefCell::default() }
+        let zone = self.zone(edge);
+        Pane { window, island, motion, zone, parker: Parker::new(edge) }
     }
 
     /// A reveal zone on the top edge, above the pane that leaves past `edge`.
-    fn zone(&self, edge: Edge) -> (gtk::Window, gtk::EventControllerMotion) {
+    fn zone(&self, edge: Edge) -> EdgeStrip {
         // A corner wing leaves past the side edge: its zone is in the corner.
         let edges: &[Edge] = match edge {
             Edge::Right => &[Edge::Top, Edge::Right],
             Edge::Left => &[Edge::Top, Edge::Left],
             _ => &[Edge::Top],
         };
-        // Not anchored to opposite edges: a window that is not resizable would not stretch.
-        let zone = layer::window(&self.app, &self.monitor, edges, true);
-        zone.set_namespace(Some(layer::CATCHER_NAMESPACE));
-        zone.set_layer(Layer::Overlay);
-        zone.set_child(Some(&gtk::Box::builder().css_classes(["fullscreen-edge"]).height_request(EDGE).build()));
-        let motion = gtk::EventControllerMotion::new();
+        let zone = EdgeStrip::new(&self.app, &self.monitor, edges, EDGE);
+        zone.window.set_layer(Layer::Overlay);
         let h = self.me.clone();
-        motion.connect_enter(move |_, _, _| {
-            if let Some(h) = h.upgrade() {
-                h.revealed.set(true);
-                h.sync();
+        zone.hover.subscribe(move |&on| {
+            let Some(h) = h.upgrade() else { return };
+            match on {
+                true => {
+                    h.revealed.set(true);
+                    h.sync();
+                }
+                false => h.hide_later(),
             }
         });
-        let h = self.me.clone();
-        motion.connect_leave(move |_| {
-            if let Some(h) = h.upgrade() {
-                h.hide_later();
-            }
-        });
-        zone.add_controller(motion.clone());
-        (zone, motion)
+        zone
     }
 
     fn pointer_inside(&self) -> bool {
-        let inside = |p: &Pane| p.motion.contains_pointer() || p.zone.as_ref().is_some_and(|z| z.1.contains_pointer());
+        let inside = |p: &Pane| p.motion.contains_pointer() || p.zone.hover.get();
         self.panes.borrow().iter().any(inside)
     }
 
@@ -191,18 +181,12 @@ impl Hider {
 impl Pane {
     /// Over a fullscreen window, the zone shows above the pane, as wide as it.
     fn sync_zone(&self, fullscreen: bool) {
-        let Some((zone, _)) = &self.zone else { return };
         let width = self.window.width();
-        if let Some(child) = zone.child() {
-            child.set_size_request(width, EDGE);
-        }
-        zone.set_visible(fullscreen && self.window.get_visible() && width > 0);
+        self.zone.show(fullscreen && self.window.get_visible() && width > 0, width);
     }
 
     fn destroy(&self) {
-        if let Some((zone, _)) = &self.zone {
-            zone.destroy();
-        }
+        self.zone.window.destroy();
     }
 
     /// Slides the pane in or out when `show` changes. Shown over a fullscreen
@@ -212,21 +196,8 @@ impl Pane {
         if show {
             raise(&self.window, self.island.as_ref(), fullscreen);
         }
-        if self.shown.replace(show) == show {
-            return;
-        }
-        if let Some(id) = self.slide.take() {
-            id.remove();
-        }
-        let slide = match show {
-            // A hidden wing has no frames: it slides in by itself when it shows.
-            true => self.window.get_visible().then(|| layer::slide_in_for(&self.window, self.edge, attached, 0, IN_US)),
-            false => {
-                let island = self.island.clone();
-                layer::slide_out(&self.window, self.edge, move |w| raise(w, island.as_ref(), false))
-            }
-        };
-        self.slide.replace(slide);
+        let island = self.island.clone();
+        self.parker.park(&self.window, !show, attached, move |w| raise(w, island.as_ref(), false));
     }
 }
 
