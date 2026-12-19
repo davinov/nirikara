@@ -17,6 +17,7 @@ shortcut is also on its own settings page.
 | <kbd>Mod</kbd>+<kbd>S</kbd> | Quick settings |
 | <kbd>Mod</kbd>+<kbd>N</kbd> | Calendar and notifications |
 | <kbd>Mod</kbd>+<kbd>V</kbd> | Clipboard history |
+| <kbd>Mod</kbd>+<kbd>.</kbd> | Emoji picker |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> | System monitor |
 | <kbd>Mod</kbd>+<kbd>L</kbd> | Lock the screen |
 | <kbd>Mod</kbd>+<kbd>,</kbd> | Shell settings |

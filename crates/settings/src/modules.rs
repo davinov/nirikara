@@ -18,7 +18,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Connections", &["network", "bluetooth", "drives"]),
     ("Sound & Media", &["sound", "media", "screenshots", "mirror", "glow"]),
     ("Display", &["brightness", "dark_style", "night_light", "background"]),
-    ("Desktop", &["launcher", "clipboard", "monitor", "keyboard", "dock", "window-title", "tray", "workspaces"]),
+    ("Desktop", &["launcher", "clipboard", "emoji", "monitor", "keyboard", "dock", "window-title", "tray", "workspaces"]),
     ("Notifications", &["notifications", "events"]),
     ("Power", &["power_profiles", "power", "battery"]),
     ("Privacy & Security", &["lock", "polkit", "privacy"]),
