@@ -152,6 +152,10 @@ mod imp {
         pub counts: RefCell<Vec<(Source, Found)>>,
         /// Grows with each check: an older check that ends late is dropped.
         pub generation: Cell<u32>,
+        /// A check runs.
+        pub checking: Cell<bool>,
+        /// When the last check ended.
+        pub checked: RefCell<Option<glib::DateTime>>,
         /// The sources of the last check started, even if it has not ended yet.
         pub requested: RefCell<Vec<Source>>,
         pub timer: RefCell<Option<glib::SourceId>>,
@@ -228,6 +232,8 @@ impl UpdatesIcon {
         let total = counts.iter().map(|c| c.1.count()).sum::<u32>();
         self.imp().summary.replace(summary(&counts));
         self.imp().counts.replace(counts);
+        self.imp().checking.set(false);
+        self.imp().checked.replace(glib::DateTime::now_local().ok());
         self.set_count(total);
         self.notify_summary();
     }
@@ -259,6 +265,9 @@ impl UpdatesIcon {
     fn check(&self) {
         let generation = self.imp().generation.get().wrapping_add(1);
         self.imp().generation.set(generation);
+        // The page shows that a check runs.
+        self.imp().checking.set(true);
+        self.notify_summary();
         let sources = sources();
         self.imp().requested.replace(sources.clone());
         let weak = self.downgrade();
@@ -515,8 +524,15 @@ fn run(only: Option<usize>) {
 }
 
 /// Rebuilds the page from the icon's last check.
-fn fill_page(icon: &UpdatesIcon, state: &gtk::Label, list: &gtk::ListBox, all: &gtk::Button) {
-    state.set_label(&updates(icon.count()));
+fn fill_page(icon: &UpdatesIcon, state: &gtk::Label, refresh: &gtk::Button, list: &gtk::ListBox, all: &gtk::Button) {
+    let checking = icon.imp().checking.get();
+    let time = icon.imp().checked.borrow().as_ref().and_then(|t| t.format("%H:%M").ok());
+    state.set_label(&match (checking, time) {
+        (true, _) => "Checking…".to_string(),
+        (false, Some(t)) => format!("{}, checked at {t}", updates(icon.count())),
+        (false, None) => updates(icon.count()),
+    });
+    refresh.set_sensitive(!checking);
     all.set_sensitive(icon.count() > 0);
     list.remove_all();
     for (i, (source, found)) in icon.imp().counts.borrow().iter().enumerate() {
@@ -576,6 +592,17 @@ impl Extension for UpdatesPage {
         let state = gtk::Label::builder().css_classes(["caption", "dim-label"]).xalign(0.0).build();
         titles.append(&state);
         head.append(&titles);
+        let refresh = gtk::Button::builder()
+            .icon_name("view-refresh-symbolic")
+            .tooltip_text("Check Now")
+            .css_classes(["round"])
+            .valign(gtk::Align::Center)
+            .build();
+        refresh.connect_clicked(|_| match ICON.with(|i| i.upgrade()) {
+            Some(icon) if !is_gallery() => icon.check(),
+            _ => eprintln!("updates: check now (gallery: nothing runs)"),
+        });
+        head.append(&refresh);
         let settings = gtk::Button::builder()
             .icon_name("emblem-system-symbolic")
             .tooltip_text("Update Sources")
@@ -602,11 +629,11 @@ impl Extension for UpdatesPage {
 
         // The icon object holds the counts: the shell creates every object before any widget.
         if let Some(icon) = ICON.with(|i| i.upgrade()) {
-            fill_page(&icon, &state, &list, &all);
-            let (state, list, all) = (state.downgrade(), list.downgrade(), all.downgrade());
+            fill_page(&icon, &state, &refresh, &list, &all);
+            let (state, refresh, list, all) = (state.downgrade(), refresh.downgrade(), list.downgrade(), all.downgrade());
             icon.connect_summary_notify(move |icon| {
-                if let (Some(s), Some(l), Some(a)) = (state.upgrade(), list.upgrade(), all.upgrade()) {
-                    fill_page(icon, &s, &l, &a);
+                if let (Some(s), Some(r), Some(l), Some(a)) = (state.upgrade(), refresh.upgrade(), list.upgrade(), all.upgrade()) {
+                    fill_page(icon, &s, &r, &l, &a);
                 }
             });
         }
