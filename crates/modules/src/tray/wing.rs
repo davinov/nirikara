@@ -31,7 +31,7 @@ fn icon(item: &TrayItem) -> gtk::Image {
     // Pixmaps are ARGB32 in network byte order: GDK's A8r8g8b8.
     let best = it.icon_pixmap.as_ref().and_then(|v| v.iter().max_by_key(|p| p.width));
     match best {
-        Some(p) if p.width > 0 && p.pixels.len() >= (p.width * p.height * 4) as usize => {
+        Some(p) if crate::pixels_fit(p.width, p.height, p.width.saturating_mul(4), 4, p.pixels.len()) => {
             let bytes = glib::Bytes::from(&p.pixels);
             let tex =
                 gdk::MemoryTexture::new(p.width, p.height, gdk::MemoryFormat::A8r8g8b8, &bytes, (p.width * 4) as usize);

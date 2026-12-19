@@ -87,11 +87,16 @@ fn icon_from_str(s: &str) -> Option<gio::Icon> {
     }
 }
 
+/// Only 8-bit RGB or RGBA, which is what the spec allows, with sizes that fit the data.
+fn data_ok(w: i32, h: i32, stride: i32, alpha: bool, bits: i32, channels: i32, len: usize) -> bool {
+    bits == 8 && channels == if alpha { 4 } else { 3 } && crate::pixels_fit(w, h, stride, channels, len)
+}
+
 /// Raw pixels from the `image-data` hint: (iiibiiay).
 fn icon_from_data(v: &Variant) -> Option<gio::Icon> {
-    let (w, h, stride, alpha, _bits, _channels, data) = v.get::<(i32, i32, i32, bool, i32, i32, Vec<u8>)>()?;
+    let (w, h, stride, alpha, bits, channels, data) = v.get::<(i32, i32, i32, bool, i32, i32, Vec<u8>)>()?;
     let format = if alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
-    if w <= 0 || h <= 0 || stride <= 0 || data.len() < (stride * (h - 1)) as usize {
+    if !data_ok(w, h, stride, alpha, bits, channels, data.len()) {
         return None;
     }
     let tex = gdk::MemoryTexture::new(w, h, format, &glib::Bytes::from_owned(data), stride as usize);
@@ -332,6 +337,19 @@ impl Notifications {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_data_checks() {
+        assert!(data_ok(2, 2, 6, false, 8, 3, 12));
+        assert!(data_ok(2, 2, 8, true, 8, 4, 16));
+        // Channels must match alpha, and only 8 bits.
+        assert!(!data_ok(2, 2, 8, false, 8, 4, 16));
+        assert!(!data_ok(2, 2, 12, true, 16, 4, 24));
+        // The crash from the review: (100, 1, 1, false, 8, 3, []).
+        assert!(!data_ok(100, 1, 1, false, 8, 3, 0));
+        let bad = (100i32, 1i32, 1i32, false, 8i32, 3i32, Vec::<u8>::new()).to_variant();
+        assert!(icon_from_data(&bad).is_none());
+    }
 
     /// A service with no D-Bus.
     fn service() -> Rc<Notifications> {
