@@ -15,8 +15,9 @@ name: Agent
 # - When Codex leaves comments on a PR from the owner or the agent, the agent judges each one,
 #   fixes the valid ones and replies in each thread. Codex reviews again only on the owner's
 #   pushes, not the agent's. At most 2 rounds per PR: the workflow counts them, not the agent.
-# - A tester checks each PR the agent opens or changes, as a user would: from the issue only,
-#   in the real shell. "@claude test" on a PR asks for it. When it finds a failure, the
+# - A tester checks each PR the agent opens, as a user would: from the issue only,
+#   in the real shell. It tests once per PR: later changes make the test stale, and
+#   "@claude test" on a PR asks again (tools/factory has a button). When it finds a failure, the
 #   implementer gets one automatic fix round per PR, then the tester checks again.
 # - In a job that Codex started, GitHub holds the Check runs of the agent's pushes for the
 #   owner's approval. So the job starts Check itself at the end, which needs no approval.
@@ -270,14 +271,24 @@ jobs:
             Before you push, pull the PR branch: another agent may have pushed to it. Then push your commits.
             Do not ask Codex for a new review: it ignores requests from bots.
       # The PR to test: the one on the branch the agent ended on, or the PR commented on.
+      # The tester runs once per PR, when it has no report yet, and again on "@claude test".
       # The tester's prompt goes to the environment, so both tester steps below share it.
       - id: pr
         env:
           GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ contains(github.event.comment.body, '@claude test') }}
         run: |
           pr=${{ github.event.issue.pull_request && github.event.issue.number || github.event.pull_request.number }}
           [ -n "$pr" ] || pr=$(gh pr view --json number -q .number 2>/dev/null || true)
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          test=false
+          if [ -n "$pr" ]; then
+            # Only the agent's own reports count: anyone could post a comment with the marker.
+            reports=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$pr/comments" \
+              --jq '.[] | select(.user.login == "claude[bot]" and (.body | startswith("<!-- nirikara-test -->"))) | .id' | grep -c . || true)
+            if [ "$reports" = 0 ] || [ "$ASKED" = true ]; then test=true; fi
+          fi
+          echo "test=$test" >> "$GITHUB_OUTPUT"
           cat >> "$GITHUB_ENV" <<EOF_ENV
           TEST_PROMPT<<END_OF_PROMPT
           You test PR #$pr in $GITHUB_REPOSITORY as a user would. Its branch is checked out.
@@ -297,10 +308,10 @@ jobs:
           Say fail only when a scenario that CI can test does not work.
           END_OF_PROMPT
           EOF_ENV
-      # After a Codex review, test only after a fix round. In that job Codex is the actor, so each
-      # action step below lists it in allowed_bots.
+      # In a job that a Codex review started, Codex is the actor, so each action step below lists
+      # it in allowed_bots.
       - id: test
-        if: steps.pr.outputs.pr != '' && (github.event_name != 'pull_request_review' || steps.codexfix.outcome == 'success')
+        if: steps.pr.outputs.test == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

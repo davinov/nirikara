@@ -1,14 +1,15 @@
 import { expect, test } from "bun:test";
 import { AGENT, CODEX, type Step, TEST_MARK, handle, sort } from "./factory.ts";
 
-function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc", asked = "" } = {}) {
+function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc", asked = "", pushed = "2026-01-01T08:00:00Z" } = {}) {
   const comments: any[] = [];
   if (codex) {
     const state = { code_review: { status: "completed", has_unresolved_findings: codex === "remarks", commit_sha: seen } };
     comments.push({ author: { login: CODEX }, body: `x <!-- codex-review-state:v1 ${JSON.stringify(state)} -->`, url: "u",
       createdAt: "2026-01-01T10:00:00Z", updatedAt: "2026-01-01T10:00:00Z" });
   }
-  if (test) comments.push({ author: { login: AGENT }, body: `${TEST_MARK}\nok\nResult: ${test}`, url: "t" });
+  if (test) comments.push({ author: { login: AGENT }, body: `${TEST_MARK}\nok\nResult: ${test}`, url: "t",
+    createdAt: "2026-01-01T10:00:00Z" });
   if (asked) {
     comments.push({ author: { login: "me", __typename: "User" }, body: "@codex review", createdAt: asked });
     // Ignored by Codex, and so by the page.
@@ -17,7 +18,7 @@ function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc"
   }
   return { number: 1, title, url: "", isDraft: false, closingIssuesReferences: { nodes: [] },
     headRefOid: "abcdef", reviewThreads: { nodes: [] },
-    comments: { nodes: comments }, commits: { nodes: [{ commit: { statusCheckRollup: { state: ci } } }] } };
+    comments: { nodes: comments }, commits: { nodes: [{ commit: { committedDate: pushed, statusCheckRollup: { state: ci } } }] } };
 }
 
 function issue(title: string, status: string, said = "") {
@@ -36,16 +37,19 @@ test("sort puts each item in the right bucket", () => {
       issue("done", "In review")],
     [pr("ready", { codex: "ok", test: "pass" }), pr("no codex"), pr("ci", { codex: "ok", ci: "PENDING" }),
       pr("asked", { asked: "2026-01-01T09:00:00Z" }), pr("answered", { codex: "ok", asked: "2026-01-01T09:00:00Z" }),
-      pr("old", { codex: "ok", seen: "123" })],
+      pr("old", { codex: "ok", seen: "123" }),
+      pr("pushed", { codex: "ok", test: "pass", pushed: "2026-01-01T12:00:00Z" })],
     runs);
   const where: Record<string, [string, string]> = {};
   const ask = new Set<string>();
+  const askTest = new Set<string>();
   const steps: Record<string, string[]> = {};
   for (const [k, es] of Object.entries(b)) {
     for (const e of es) {
       where[e.item.title] = [k, e.why];
       steps[e.item.title] = e.steps.map((s: Step) => `${s.name}: ${s.state} ${s.label}`);
       if (e.ask) ask.add(e.item.title);
+      if (e.askTest) askTest.add(e.item.title);
     }
   }
   expect(where.busy).toEqual(["running", "Implement"]);
@@ -57,6 +61,10 @@ test("sort puts each item in the right bucket", () => {
   expect(where.asked).toEqual(["bots", "Review in progress"]);
   expect(where.answered[0]).toBe("you");
   expect(ask).toEqual(new Set(["no codex", "old"])); // Codex's review of "old" is for an older commit
+  // The tester runs once per PR: a commit after its report makes it stale, and you ask again.
+  expect(steps.pushed[3]).toBe("Test: warn Stale: older commit");
+  expect(steps.ready[3]).toBe("Test: good Passed");
+  expect(askTest).toEqual(new Set(["no codex", "answered", "old", "pushed"]));
   expect(where.ci).toEqual(["bots", "CI is running"]);
   expect(where.x).toBeUndefined(); // the newer run passed
 
@@ -86,7 +94,7 @@ test("PR steps show failures and link to their source", () => {
   expect(by.Test).toMatchObject({ state: "bad", label: "Failed", url: "t" });
 });
 
-test("ask-codex refuses posts from other pages", async () => {
+test("the ask buttons refuse posts from other pages", async () => {
   const post = (headers: Record<string, string>, url = "http://localhost:8765/ask-codex") =>
     handle(new Request(url, { method: "POST", headers, body: "pr=1" })).then((r) => r.status);
   expect(await post({ Host: "localhost:8765" })).toBe(403);
@@ -97,4 +105,8 @@ test("ask-codex refuses posts from other pages", async () => {
   const bad = new Request("http://localhost:8765/ask-codex", { method: "POST", body: "pr=1;rm",
     headers: { Host: "localhost:8765", Origin: "http://localhost:8765" } });
   expect((await handle(bad)).status).toBe(400);
+  expect(await post({ Host: "localhost:8765" }, "http://localhost:8765/ask-test")).toBe(403);
+  expect(await post({ Host: "localhost:8765", Origin: "http://evil.example" }, "http://localhost:8765/ask-test")).toBe(403);
+  expect(await post({ Host: "localhost:8765", Origin: "http://localhost:8765" }, "http://localhost:8765/__proto__"))
+    .toBe(403);
 });

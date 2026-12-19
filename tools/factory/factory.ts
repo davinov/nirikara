@@ -4,6 +4,7 @@
 // The page reloads itself every minute.
 // Codex only reviews the PRs of team members on its own, not the agent's. So the page has an
 // "Ask for a review" button: it posts "@codex review" as you, and Codex accepts that.
+// The tester runs once per PR. "Ask for a test" posts "@claude test" as you, to test again.
 //
 // It needs Bun 1.5 or newer. From this folder:
 //
@@ -31,14 +32,15 @@ query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) 
     closingIssuesReferences(first: 5) { nodes { number title } }
     comments(last: 30) { nodes { author { login __typename } body url createdAt updatedAt } }
     reviewThreads(last: 30) { nodes { isResolved comments(first: 1) { nodes { author { login } url } } } }
-    commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }
+    commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } } } } } }
 `;
 
 // GitHub's JSON, as it comes.
 type Any = any;
 // One step of a card, always in the same slot. State is "good", "bad", "warn", "run", "now" or "idle".
 export type Step = { name: string; state: string; label: string; url?: string };
-type Entry = { kind: string; item: Any; why: string; tone: string; run: Any; steps: Step[]; ask: boolean };
+type Entry = { kind: string; item: Any; why: string; tone: string; run: Any; steps: Step[]; ask: boolean;
+  askTest: boolean };
 type Buckets = Record<"you" | "running" | "bots", Entry[]>;
 
 async function gh(...args: string[]): Promise<Any> {
@@ -92,14 +94,16 @@ function askedCodex(pr: Any, codex: Any): boolean {
   return asks.length > 0 && (!codex || asks.reduce((a, b) => (a > b ? a : b)) > codex.at);
 }
 
-function testResult(pr: Any): [string | null, string | null] {
+/** The last test report: its result, link, and whether a commit came after it. */
+function testResult(pr: Any): [string | null, string | null, boolean] {
+  const head = pr.commits.nodes[0]?.commit?.committedDate;
   for (const c of [...pr.comments.nodes].reverse()) {
     if (c.body.startsWith(TEST_MARK)) {
       const m = c.body.match(/^\**Result:\** *(pass|fail)/im);
-      return [m ? m[1].toLowerCase() : "?", c.url];
+      return [m ? m[1].toLowerCase() : "?", c.url, !!head && head > c.createdAt];
     }
   }
-  return [null, null];
+  return [null, null, false];
 }
 
 const FAILED = ["failure", "timed_out", "startup_failure"];
@@ -108,7 +112,7 @@ const FLOW = ["Draft", "Backlog", "Todo", "In progress", "In review"];
 
 /** The four steps of a PR: agent, CI, review and test. */
 function prSteps(pr: Any, agentRun: Any, ci: string | undefined, codex: Any, asked: boolean, old: boolean,
-  test: string | null, testUrl: string | null): Step[] {
+  test: string | null, testUrl: string | null, stale = false): Step[] {
   const agent: Step = !agentRun ? { name: "Agent", state: "idle", label: "Idle" }
     : agentRun.status !== "completed" ? { name: "Agent", state: "run", label: "Running", url: agentRun.url }
     : FAILED.includes(agentRun.conclusion) ? { name: "Agent", state: "bad", label: "Last run failed", url: agentRun.url }
@@ -125,7 +129,8 @@ function prSteps(pr: Any, agentRun: Any, ci: string | undefined, codex: Any, ask
     : codex.has_unresolved_findings
     ? { name: "Review", state: "warn", label: "Changes requested", url: openThread(pr) ?? codex.url }
     : { name: "Review", state: "good", label: "Passed", url: codex.url };
-  const testStep: Step = test === "pass" ? { name: "Test", state: "good", label: "Passed", url: testUrl! }
+  const testStep: Step = test && stale ? { name: "Test", state: "warn", label: "Stale: older commit", url: testUrl! }
+    : test === "pass" ? { name: "Test", state: "good", label: "Passed", url: testUrl! }
     : test === "fail" ? { name: "Test", state: "bad", label: "Failed", url: testUrl! }
     : test ? { name: "Test", state: "warn", label: "No result", url: testUrl! }
     : { name: "Test", state: "idle", label: "No test yet" };
@@ -149,8 +154,8 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
   }
   const buckets: Buckets = { you: [], running: [], bots: [] };
   const add = (bucket: keyof Buckets, kind: string, item: Any, why: string,
-    { tone = "", run = null as Any, steps = [] as Step[], ask = false } = {}) => {
-    buckets[bucket].push({ kind, item, why, tone, run, steps, ask });
+    { tone = "", run = null as Any, steps = [] as Step[], ask = false, askTest = false } = {}) => {
+    buckets[bucket].push({ kind, item, why, tone, run, steps, ask, askTest });
   };
 
   const inPr = new Set<number>();
@@ -165,10 +170,12 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
     const asked = askedCodex(pr, codex);
     // Codex reviews your pushes on its own, but not the agent's.
     const old = !!codex && !pr.headRefOid.startsWith(codex.commit_sha || "-");
-    const [test, testUrl] = testResult(pr);
+    const [test, testUrl, stale] = testResult(pr);
     const agentRun = runs.find((r) => r.workflowName === "Agent" && r.conclusion !== "skipped" &&
       titles.includes(r.displayTitle));
-    const steps = prSteps(pr, agentRun, ci.state, codex, asked, old, test, testUrl);
+    const steps = prSteps(pr, agentRun, ci.state, codex, asked, old, test, testUrl, stale);
+    // The tester runs once per PR. After that, you ask for a new test.
+    const askTest = !test || stale;
     if (run) {
       add("running", "PR", pr, run.workflowName, { run, steps });
     } else if (["PENDING", "EXPECTED"].includes(ci.state)) {
@@ -176,9 +183,9 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
     } else if (asked || (codex && codex.status !== "completed")) {
       add("bots", "PR", pr, "Review in progress", { steps });
     } else if (!codex) {
-      add("you", "PR", pr, "Ask for a review", { tone: "warn", ask: true, steps });
+      add("you", "PR", pr, "Ask for a review", { tone: "warn", ask: true, askTest, steps });
     } else {
-      add("you", "PR", pr, "Review and merge", { steps, ask: old });
+      add("you", "PR", pr, "Review and merge", { steps, ask: old, askTest });
     }
   }
 
@@ -249,10 +256,11 @@ function card(e: Entry, bucket: keyof Buckets): string {
     ? `<div class="steps">${e.steps.map((s) => link(s.url,
       `${icon(s.state)}<b>${esc(s.name)}</b><span>${esc(s.label)}</span>`, `step ${s.state}`)).join("")}</div>`
     : "";
-  const ask = e.ask
-    ? `<form method="post" action="/ask-codex"><input type="hidden" name="pr" value="${it.number}">` +
-      "<button>Ask for a review</button></form>"
-    : "";
+  const form = (path: string, text: string) =>
+    `<form method="post" action="${path}"><input type="hidden" name="pr" value="${it.number}">` +
+    `<button>${text}</button></form>`;
+  const forms = (e.ask ? form("/ask-codex", "Ask for a review") : "") + (e.askTest ? form("/ask-test", "Ask for a test") : "");
+  const ask = forms && `<div class="asks">${forms}</div>`;
   // What the card waits for: you, a run, or a bot.
   const why = e.run ? `${e.why} · since ${ago(e.run.startedAt)}` : e.why;
   let need = "";
@@ -354,6 +362,7 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .flow .now > * > span:last-child, .flow .run > * > span:last-child { color: var(--fg); font-weight: 700; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .foot:empty { display: none; }
+.asks { display: flex; flex-wrap: wrap; gap: 8px; }
 .need { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--accent); }
 .need::before { content: "→ "; }
 .need.warn { color: var(--warn); }
@@ -402,13 +411,14 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return new Response("Not implemented", { status: 501 });
   // Another website could post here from your browser: accept only this page's own forms.
   const host = req.headers.get("Host") ?? "";
-  if (path !== "/ask-codex" || req.headers.get("Origin") !== `http://${host}` ||
+  const asks: Record<string, string> = { "/ask-codex": "@codex review", "/ask-test": "@claude test" };
+  if (!Object.hasOwn(asks, path) || req.headers.get("Origin") !== `http://${host}` ||
     !["localhost", "127.0.0.1"].includes(host.split(":")[0])) {
     return new Response("Forbidden", { status: 403 });
   }
   const pr = new URLSearchParams(await req.text()).get("pr") ?? "";
   if (!/^[0-9]+$/.test(pr)) return new Response("Bad request", { status: 400 });
-  await Bun.spawn(["gh", "pr", "comment", pr, "-R", REPO, "--body", "@codex review"]).exited;
+  await Bun.spawn(["gh", "pr", "comment", pr, "-R", REPO, "--body", asks[path]]).exited;
   return new Response(null, { status: 303, headers: { Location: "/" } });
 }
 
