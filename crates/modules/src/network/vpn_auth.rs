@@ -3,9 +3,8 @@
 //! shell asks them in its own prompt. A plugin without that mode (OpenConnect)
 //! shows its own window and prints the secrets.
 
-use super::agent::Field;
+use super::agent::{ALLOW_INTERACTION, Ask, Field, REQUEST_NEW};
 use gtk::{gio, glib};
-use nmrs::agent::{SecretAgentFlags, SecretRequest};
 use std::collections::HashMap;
 
 pub struct Plugin {
@@ -40,27 +39,29 @@ pub struct Answer {
 }
 
 /// Runs the plugin's auth dialog. `None` when it failed or the user closed its window.
-pub async fn run(plugin: &Plugin, req: &SecretRequest, running: impl FnOnce(gio::Subprocess)) -> Option<Answer> {
-    let mut argv = vec![plugin.dialog.clone(), "-u".into(), req.connection_uuid.clone()];
-    argv.extend(["-n".into(), req.connection_id.clone(), "-s".into(), service(req)]);
+pub async fn run(plugin: &Plugin, ask: &Ask, running: impl FnOnce(gio::Subprocess)) -> Option<Answer> {
+    let get = |setting, key| ask.get::<String>(setting, key).unwrap_or_default();
+    let mut argv = vec![plugin.dialog.clone(), "-u".into(), get("connection", "uuid")];
+    argv.extend(["-n".into(), get("connection", "id"), "-s".into(), get("vpn", "service-type")]);
     if plugin.external {
         argv.push("--external-ui-mode".into());
     }
-    if req.flags.contains(SecretAgentFlags::ALLOW_INTERACTION) {
+    if ask.flags & ALLOW_INTERACTION != 0 {
         argv.push("-i".into());
     }
-    if req.flags.contains(SecretAgentFlags::REQUEST_NEW) {
+    if ask.flags & REQUEST_NEW != 0 {
         argv.push("-r".into());
     }
     if plugin.hints {
-        req.hints.iter().for_each(|h| argv.extend(["-t".into(), h.clone()]));
+        ask.hints.iter().for_each(|h| argv.extend(["-t".into(), h.clone()]));
     }
     let argv: Vec<&std::ffi::OsStr> = argv.iter().map(|a| a.as_ref()).collect();
     let flags = gio::SubprocessFlags::STDIN_PIPE | gio::SubprocessFlags::STDOUT_PIPE;
     let child = gio::Subprocess::newv(&argv, flags).map_err(|e| eprintln!("network: VPN auth dialog: {e}")).ok()?;
     running(child.clone());
 
-    let input = details(&data(req.connection_path.as_str()).await, &req.existing_secrets);
+    let map = |key| ask.get::<HashMap<String, String>>("vpn", key).unwrap_or_default();
+    let input = details(&map("data"), &map("secrets"));
     let (out, _) = child.communicate_utf8_future(Some(input)).await.ok()?;
     child.wait_future().await.ok()?;
     if !child.is_successful() {
@@ -68,37 +69,6 @@ pub async fn run(plugin: &Plugin, req: &SecretRequest, running: impl FnOnce(gio:
     }
     let out = out.unwrap_or_default();
     if plugin.external { parse_ui(&out) } else { Some(Answer { known: parse_pairs(&out), ..Default::default() }) }
-}
-
-fn service(req: &SecretRequest) -> String {
-    match &req.setting {
-        nmrs::agent::SecretSetting::Vpn { service_type, .. } => service_type.clone(),
-        _ => String::new(),
-    }
-}
-
-/// The connection's `vpn.data`. NetworkManager sends it with the request, but
-/// nmrs does not pass it on, so ask for the settings again.
-async fn data(path: &str) -> HashMap<String, String> {
-    let get = async {
-        let bus = gio::bus_get_future(gio::BusType::System).await.ok()?;
-        let reply = bus
-            .call_future(
-                Some("org.freedesktop.NetworkManager"),
-                path,
-                "org.freedesktop.NetworkManager.Settings.Connection",
-                "GetSettings",
-                None,
-                Some(glib::VariantTy::new("(a{sa{sv}})").unwrap()),
-                gio::DBusCallFlags::NONE,
-                -1,
-            )
-            .await
-            .ok()?;
-        let settings: HashMap<String, HashMap<String, glib::Variant>> = reply.child_value(0).get()?;
-        settings.get("vpn")?.get("data")?.get()
-    };
-    get.await.unwrap_or_default()
 }
 
 /// What the auth dialog reads on stdin. QUIT is for the old protocol: the
