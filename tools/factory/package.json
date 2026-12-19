@@ -1,0 +1,10 @@
+{
+  "name": "factory",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun factory.ts",
+    "test": "bun test",
+    "build": "bun build --compile factory.ts --outfile dist/factory"
+  }
+}

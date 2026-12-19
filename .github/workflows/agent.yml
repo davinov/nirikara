@@ -11,7 +11,7 @@ name: Agent
 # - "@claude" in a comment: the agent does what the comment asks, for example "@claude go".
 # - Codex reviews the owner's PRs, from its own GitHub integration (set up in ChatGPT, not here).
 #   Its review guidelines are in AGENTS.md. The plan does not let it review the agent's PRs on
-#   its own, and it ignores bots: the owner asks with "@codex review" (scripts/factory.py has a button).
+#   its own, and it ignores bots: the owner asks with "@codex review" (tools/factory has a button).
 # - When Codex leaves comments on a PR from the owner or the agent, the agent judges each one,
 #   fixes the valid ones and replies in each thread. Codex reviews again only on the owner's
 #   pushes, not the agent's. At most 2 rounds per PR: the workflow counts them, not the agent.
