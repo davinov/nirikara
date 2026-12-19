@@ -17,6 +17,16 @@ pub fn exe() -> std::path::PathBuf {
         .unwrap_or_else(|| "nirikara-lock".into())
 }
 
+/// The command that starts the lock. Under systemd, the lock gets its own scope:
+/// in the shell's cgroup, systemd would kill it when the shell crashes, and
+/// niri would then show its red screen. systemd-run execs the lock in place,
+/// so the pipes and the pid stay the same.
+fn argv(exe: &std::path::Path, under_systemd: bool) -> Vec<&std::ffi::OsStr> {
+    const SCOPE: [&str; 6] = ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--"];
+    let scope: &[&str] = if under_systemd { &SCOPE } else { &[] };
+    scope.iter().map(std::ffi::OsStr::new).chain([exe.as_os_str()]).collect()
+}
+
 pub struct Locker {
     child: RefCell<Option<gio::Subprocess>>,
     locked: Cell<bool>,
@@ -39,7 +49,7 @@ impl Locker {
         }
         let exe = exe();
         let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDIN_PIPE;
-        let proc = match gio::Subprocess::newv(&[exe.as_os_str()], flags) {
+        let proc = match gio::Subprocess::newv(&argv(&exe, std::env::var_os("INVOCATION_ID").is_some()), flags) {
             Ok(p) => p,
             Err(e) => return eprintln!("lock: {e}"),
         };
@@ -112,5 +122,21 @@ impl Locker {
             glib::timeout_future(Duration::from_millis(50)).await;
         }
         eprintln!("lock: not locked after 3 s, sleeping anyway");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::argv;
+    use std::path::Path;
+
+    #[test]
+    fn own_scope_only_under_systemd() {
+        let exe = Path::new("/bin/nirikara-lock");
+        assert_eq!(argv(exe, false), [exe.as_os_str()]);
+        let wrapped = argv(exe, true);
+        assert_eq!(wrapped.first().unwrap().to_str(), Some("systemd-run"));
+        assert!(wrapped.iter().any(|a| a.to_str() == Some("--scope")));
+        assert_eq!(wrapped.last(), Some(&exe.as_os_str()));
     }
 }
