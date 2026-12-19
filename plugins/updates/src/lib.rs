@@ -156,6 +156,9 @@ mod imp {
         pub checking: Cell<bool>,
         /// When the last check ended.
         pub checked: RefCell<Option<glib::DateTime>>,
+        /// An automatic check was skipped: the network is metered.
+        pub paused: Cell<bool>,
+        pub metered: RefCell<Option<glib::SignalHandlerId>>,
         /// The sources of the last check started, even if it has not ended yet.
         pub requested: RefCell<Vec<Source>>,
         pub timer: RefCell<Option<glib::SourceId>>,
@@ -171,6 +174,7 @@ mod imp {
     #[glib::derived_properties]
     impl ObjectImpl for UpdatesIcon {
         /// The plugin turned on: check now, every hour, and when the sources change.
+        /// Not on a metered network, like GNOME Software: then once it is not metered.
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
@@ -179,11 +183,11 @@ mod imp {
                 obj.show(fake(GALLERY_COUNT));
                 return;
             }
-            obj.check();
+            obj.auto_check();
             let weak = obj.downgrade();
             let id = glib::timeout_add_seconds_local(EVERY, move || {
                 if let Some(o) = weak.upgrade() {
-                    o.check();
+                    o.auto_check();
                 }
                 glib::ControlFlow::Continue
             });
@@ -203,9 +207,16 @@ mod imp {
             self.monitor.replace(options::watch(move || {
                 let Some(o) = weak.upgrade() else { return };
                 if *o.imp().requested.borrow() != sources() {
-                    o.check();
+                    o.auto_check();
                 }
             }));
+            let weak = obj.downgrade();
+            let id = gio::NetworkMonitor::default().connect_network_metered_notify(move |n| {
+                if let Some(o) = weak.upgrade().filter(|o| o.imp().paused.get() && !n.is_network_metered()) {
+                    o.check();
+                }
+            });
+            self.metered.replace(Some(id));
         }
 
         /// The plugin turned off.
@@ -214,6 +225,9 @@ mod imp {
                 id.remove();
             }
             self.monitor.take();
+            if let Some(id) = self.metered.take() {
+                gio::NetworkMonitor::default().disconnect(id);
+            }
             if let Some(shell) = gio::Application::default() {
                 shell.remove_action(CHECK);
             }
@@ -262,7 +276,18 @@ impl UpdatesIcon {
         launch::command(&["xdg-terminal-exec", "sh", "-c", &script(&commands, &shell)]);
     }
 
+    /// A check that the user did not ask for: skipped on a metered network.
+    fn auto_check(&self) {
+        if gio::NetworkMonitor::default().is_network_metered() {
+            self.imp().paused.set(true);
+            self.notify_summary();
+        } else {
+            self.check();
+        }
+    }
+
     fn check(&self) {
+        self.imp().paused.set(false);
         let generation = self.imp().generation.get().wrapping_add(1);
         self.imp().generation.set(generation);
         // The page shows that a check runs.
@@ -376,6 +401,14 @@ impl Extension for UpdatesKnobs {
             }
         });
         section.add_row(&count);
+        let metered = adw::SwitchRow::builder().title("Metered Network").build();
+        metered.connect_active_notify(|r| {
+            if let Some(icon) = ICON.with(|i| i.upgrade()) {
+                icon.imp().paused.set(r.is_active());
+                icon.notify_summary();
+            }
+        });
+        section.add_row(&metered);
         section.upcast()
     }
 }
@@ -527,11 +560,15 @@ fn run(only: Option<usize>) {
 fn fill_page(icon: &UpdatesIcon, state: &gtk::Label, refresh: &gtk::Button, list: &gtk::ListBox, all: &gtk::Button) {
     let checking = icon.imp().checking.get();
     let time = icon.imp().checked.borrow().as_ref().and_then(|t| t.format("%H:%M").ok());
-    state.set_label(&match (checking, time) {
+    let mut text = match (checking, time) {
         (true, _) => "Checking…".to_string(),
         (false, Some(t)) => format!("{}, checked at {t}", updates(icon.count())),
-        (false, None) => updates(icon.count()),
-    });
+        (false, None) => "Not checked yet".to_string(),
+    };
+    if icon.imp().paused.get() {
+        text.push_str(". Paused on a metered network");
+    }
+    state.set_label(&text);
     refresh.set_sensitive(!checking);
     all.set_sensitive(icon.count() > 0);
     list.remove_all();
@@ -589,7 +626,7 @@ impl Extension for UpdatesPage {
         let head = gtk::Box::builder().spacing(6).build();
         let titles = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Center).build();
         titles.append(&gtk::Label::builder().label("System Updates").css_classes(["title-4"]).xalign(0.0).build());
-        let state = gtk::Label::builder().css_classes(["caption", "dim-label"]).xalign(0.0).build();
+        let state = gtk::Label::builder().css_classes(["caption", "dim-label"]).xalign(0.0).wrap(true).build();
         titles.append(&state);
         head.append(&titles);
         let refresh = gtk::Button::builder()
