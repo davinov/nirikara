@@ -33,6 +33,9 @@ use gtk::glib::{self, gobject_ffi, translate::*};
 use gtk::prelude::*;
 use std::ffi::{CString, c_void};
 
+/// The TOML crate that [`options`] uses, so a plugin builds values of the same version.
+pub use toml;
+
 /// Bumped when an interface changes. The shell loads only plugins with its version.
 pub const API: u32 = 1;
 
@@ -262,18 +265,25 @@ pub mod options {
 
     /// The value of `key` as text, or `None` when it is not set.
     pub fn get(module: &str, key: &str) -> Option<String> {
-        let all = load().ok()?;
-        all.get("plugins")?.get(module)?.get(key)?.as_str().map(str::to_string)
+        value(module, key)?.as_str().map(str::to_string)
     }
 
-    pub fn set(module: &str, key: &str, value: &str) {
+    /// The value of `key` as it is in the file (a list, a table…), or `None` when it is not set.
+    pub fn value(module: &str, key: &str) -> Option<toml::Value> {
+        let all = load().ok()?;
+        all.get("plugins")?.get(module)?.get(key).cloned()
+    }
+
+    /// Saves `key`. `value` is text, or any TOML value, such as a list of tables.
+    pub fn set(module: &str, key: &str, value: impl Into<toml::Value>) {
+        let value = value.into();
         let saved = load().and_then(|mut all| {
             let table = |v: &mut toml::Value| v.as_table_mut().map(|_| ()).ok_or("not a table".to_string());
             let plugins = all.entry("plugins").or_insert_with(|| toml::Table::new().into());
             table(plugins)?;
             let mine = plugins.as_table_mut().unwrap().entry(module).or_insert_with(|| toml::Table::new().into());
             table(mine)?;
-            mine.as_table_mut().unwrap().insert(key.into(), value.into());
+            mine.as_table_mut().unwrap().insert(key.into(), value);
             let path = path();
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -417,6 +427,10 @@ mod tests {
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.starts_with("[clock]\nformat = \"%H:%M\""), "{text}");
         assert!(text.contains("[plugins.phone]\nisland = \"always\""), "{text}");
+        // A list of tables comes back as it went in.
+        let list: toml::Value = toml::from_str::<toml::Table>("a = [{ name = \"x\" }]").unwrap()["a"].clone();
+        options::set("phone", "list", list.clone());
+        assert_eq!(options::value("phone", "list"), Some(list));
         // A broken file is never replaced.
         std::fs::write(&file, "[clock\n").unwrap();
         options::set("phone", "island", "never");

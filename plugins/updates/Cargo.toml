@@ -3,7 +3,7 @@ name = "nirikara-plugin-updates"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "nirikara plugin: pending system updates, from checkupdates (Arch)"
+description = "nirikara plugin: pending updates, from pacman, the AUR, Flatpak or any command"
 
 [lib]
 name = "updates"
@@ -13,3 +13,4 @@ crate-type = ["cdylib"]
 gtk.workspace = true
 adw.workspace = true
 nirikara-plugin.workspace = true
+serde.workspace = true
