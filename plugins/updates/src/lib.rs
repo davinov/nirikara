@@ -263,10 +263,16 @@ impl UpdatesIcon {
         self.imp().requested.replace(sources.clone());
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
+            // Each check starts now, so they run at the same time, then wait in order.
+            let checks: Vec<_> = sources
+                .into_iter()
+                .map(|source| glib::spawn_future_local(async move { (pending(&source.check).await, source) }))
+                .collect();
             let mut counts = Vec::new();
-            for source in sources {
-                let found = pending(&source.check).await;
-                counts.push((source, found));
+            for check in checks {
+                if let Ok((found, source)) = check.await {
+                    counts.push((source, found));
+                }
             }
             if let Some(o) = weak.upgrade().filter(|o| o.imp().generation.get() == generation) {
                 let counts = keep_on_failure(&o.imp().counts.borrow(), counts);
