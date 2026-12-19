@@ -29,6 +29,14 @@ pub fn sidebar(stage: &Rc<Stage>, first: Option<&str>) -> gtk::Widget {
             nirikara_settings::show_module("night_light");
         }),
     ));
+    // A plugin's settings page, on the gallery's own options file.
+    stories.push((
+        "Settings: System Updates",
+        Story::Own(|s| {
+            crate::settings::open(s);
+            nirikara_settings::show_module("plugin.updates");
+        }),
+    ));
     stories.push(("Lock screen", Story::Own(crate::lock::open)));
 
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).width_request(220).build();

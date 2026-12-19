@@ -71,8 +71,9 @@ const PRESETS: [Preset; 4] = [
 ];
 
 impl Preset {
+    /// In the gallery every preset is installed, so its story is the same on every machine.
     fn installed(&self) -> bool {
-        glib::find_program_in_path(self.program).is_some()
+        is_gallery() || glib::find_program_in_path(self.program).is_some()
     }
 
     fn source(&self) -> Source {
@@ -541,7 +542,7 @@ impl Extension for UpdatesPrefs {
         fill(&list, &menu, &sources, None);
         let group = adw::PreferencesGroup::builder()
             .title("Update Sources")
-            .description("A check command prints one line per update. A click on the icon runs the update commands in your default terminal.")
+            .description("A check command prints one line per update. The update command runs in your default terminal.")
             .header_suffix(&add)
             .build();
         group.insert_action_group("updates", Some(&actions));
