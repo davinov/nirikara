@@ -19,6 +19,7 @@ The change is immediate: the shell does not restart.
 | Calendar Events | The events of the selected day under the calendar, and a mark on days with events. Reads your calendars from `evolution-data-server`, so GNOME Online Accounts calendars show too. |
 | Media Controls | While music or a video plays: its cover in the island, and a page with the controls. |
 | Clipboard | Keeps what you copy and lets you paste it again. Entries can be pinned. |
+| Emoji | A page to pick an emoji. It is copied, and typed in your window if `wtype` is installed. GTK apps also have their own picker on <kbd>Ctrl</kbd>+<kbd>.</kbd>. |
 | System Monitor | A page with the system's load and busiest apps, and alerts when something goes wrong. While an alert holds, its icon stays in the island: memory, heat, disk or a busy app. Click it to open the page. |
 | Keyboard Layout | The keyboard layout, like "EN", when niri has more than one. A click switches to the next one. The layouts are set in niri's config. |
 | Battery | The battery icon and level. |

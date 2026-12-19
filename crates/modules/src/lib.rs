@@ -8,6 +8,7 @@ pub mod bluetooth;
 pub mod brightness;
 pub mod screenshots;
 pub mod clipboard;
+pub mod emoji;
 pub mod dark_style;
 pub mod drives;
 pub mod events;
@@ -92,6 +93,7 @@ pub fn all() -> Vec<Module> {
         notifications::MODULE,
         events::MODULE,
         clipboard::MODULE,
+        emoji::MODULE,
         screenshots::MODULE,
         mirror::MODULE,
         // Before the other status zones: its icons come right after the clock.

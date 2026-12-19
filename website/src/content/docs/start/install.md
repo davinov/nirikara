@@ -26,7 +26,8 @@ Optional:
 
 | Install | To get |
 | --- | --- |
-| `wl-clipboard` | Clipboard history |
+| `wl-clipboard` | Clipboard history, emoji picker |
+| `wtype` | The emoji picker types the emoji in your window, not only copies it |
 | `fprintd` | Fingerprint unlock |
 | `evolution-data-server` | Calendar events |
 | `udisks2` | Removable drives |
