@@ -13,7 +13,7 @@ rebuilding the shell. Plugins are loaded with [libpeas](https://gitlab.gnome.org
 
 | Plugin | What it does | Needs |
 |---|---|---|
-| System Updates | An island badge with the number of pending updates. A click runs an update command, by default `sudo pacman -Syu` in your default terminal. | `checkupdates` (pacman-contrib), `xdg-terminal-exec` |
+| System Updates | An island badge with the number of pending updates, from pacman, the AUR (paru or yay), Flatpak or your own commands. It starts with the tools you have installed. A click opens a page with each source's count: update one source, or all of them, in your default terminal. | `checkupdates` (pacman-contrib) for pacman, `xdg-terminal-exec` |
 | KDE Connect | Your phone in quick settings, and a page to ring it, send it the clipboard or browse its files. Its battery shows in the island when it is low. | `kdeconnectd`, with a paired phone |
 | AI Usage | How much of your AI plans is left, next to the tray. It turns orange, then red, near a limit. A click shows each limit and when it resets. Claude, Codex, Copilot, Cursor, Z.ai, Mistral, DeepSeek and more, through [ai-usagebar](https://github.com/akitaonrails/ai-usagebar). | `~/.config/ai-usagebar/config.toml`: nothing is fetched until it exists. Its page in Settings creates it. |
 | Weather | The weather now and in the next hours, under the calendar, like GNOME. Data from [Open-Meteo](https://open-meteo.com), with no key. | A city, on its page in Settings (`[plugins.weather] city = "Paris"`). Nothing is fetched until it is set. `curl`. |
@@ -54,8 +54,15 @@ A plugin can have options. They show on its page in the settings app, and live
 in the shell's config file, in the plugin's own table:
 
 ```toml
-[plugins.updates]
-command = "ghostty -e sh -c 'sudo pacman -Syu'"
+[[plugins.updates.sources]]
+name = "pacman"
+check = "checkupdates"            # prints one line per update
+update = "sudo pacman -Syu"       # runs in your default terminal
+
+[[plugins.updates.sources]]
+name = "Flatpak"
+check = "flatpak remote-ls --updates --columns=application"
+update = "flatpak update"
 ```
 
 ## Write your own

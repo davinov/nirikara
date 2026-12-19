@@ -3177,6 +3177,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "nirikara-plugin",
+ "serde",
 ]
 
 [[package]]
