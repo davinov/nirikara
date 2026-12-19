@@ -277,13 +277,25 @@ impl UpdatesIcon {
     }
 
     /// A check that the user did not ask for: skipped on a metered network.
+    /// Then a source list that changed still applies at once, with no network:
+    /// a removed source must not stay, nor run with Update All.
     fn auto_check(&self) {
-        if gio::NetworkMonitor::default().is_network_metered() {
-            self.imp().paused.set(true);
-            self.notify_summary();
-        } else {
-            self.check();
+        if !gio::NetworkMonitor::default().is_network_metered() {
+            return self.check();
         }
+        self.imp().paused.set(true);
+        let sources = sources();
+        if *self.imp().requested.borrow() != sources {
+            // A running check has the old list: drop its results.
+            self.imp().generation.set(self.imp().generation.get().wrapping_add(1));
+            self.imp().requested.replace(sources.clone());
+            let counts = reconcile(&self.imp().counts.borrow(), sources);
+            // Not a check: keep the time of the last one.
+            let checked = self.imp().checked.borrow().clone();
+            self.show(counts);
+            self.imp().checked.replace(checked);
+        }
+        self.notify_summary();
     }
 
     fn check(&self) {
@@ -314,6 +326,18 @@ impl UpdatesIcon {
             }
         });
     }
+}
+
+/// The new source list, each with what the last check found for the same
+/// check command. A new source has found nothing yet.
+fn reconcile(old: &[(Source, Found)], sources: Vec<Source>) -> Vec<(Source, Found)> {
+    sources
+        .into_iter()
+        .map(|s| {
+            let found = old.iter().find(|o| o.0.check == s.check).map(|o| o.1.clone()).unwrap_or_default();
+            (s, found)
+        })
+        .collect()
 }
 
 /// The update script: `;`, not `&&`, so a failing source does not stop the
@@ -721,6 +745,15 @@ mod tests {
             script,
             "sudo pacman -Syu; flatpak update; gapplication action dev.nirikara.Shell plugin.updates-check; read -rp 'Done. Press Enter to close.'"
         );
+    }
+
+    #[test]
+    fn a_new_source_list_keeps_what_was_found_for_the_sources_that_stay() {
+        let (pacman, paru, flatpak) = (PRESETS[0].source(), PRESETS[1].source(), PRESETS[3].source());
+        let found = Found { lines: vec!["linux".into()], failed: false };
+        let old = vec![(pacman.clone(), found.clone()), (paru, found.clone())];
+        let new = reconcile(&old, vec![pacman.clone(), flatpak.clone()]);
+        assert_eq!(new, vec![(pacman, found), (flatpak, Found::default())]);
     }
 
     #[test]
