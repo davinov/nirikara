@@ -19,16 +19,16 @@ struct Entry {
 
 pub fn add(p: &mut Prefs) {
     let Some(gs) = providers::settings() else { return };
-    let choices = Rc::new(RefCell::new(Choices::read(&gs)));
+    let choices = Choices::read(&gs);
     let apps: Vec<gio::AppInfo> = gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect();
     let mut list = providers::installed(&apps);
-    choices.borrow().sort(&mut list);
+    choices.sort(&mut list);
 
     let rows = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
-    rows.set_sensitive(!choices.borrow().off);
+    rows.set_sensitive(!choices.off);
     let g = gs.clone();
     let r = rows.clone();
-    let all = switch_row("Results From Other Apps", !choices.borrow().off, move |on| {
+    let all = switch_row("Results From Other Apps", !choices.off, move |on| {
         r.set_sensitive(on);
         if let Err(e) = g.set_boolean("disable-external", !on) {
             eprintln!("cannot save search providers: {e}");
@@ -70,7 +70,7 @@ pub fn add(p: &mut Prefs) {
 }
 
 /// The row for one provider: its app, a switch and a menu to move it.
-fn entry(info: &Info, gs: &gio::Settings, choices: &Rc<RefCell<Choices>>, mover: Weak<Mover>) -> Entry {
+fn entry(info: &Info, gs: &gio::Settings, choices: &Choices, mover: Weak<Mover>) -> Entry {
     let row = adw::ActionRow::builder().title(info.name.as_str()).use_markup(false).build();
     let icon = match &info.icon {
         Some(i) => gtk::Image::from_gicon(i),
@@ -80,11 +80,11 @@ fn entry(info: &Info, gs: &gio::Settings, choices: &Rc<RefCell<Choices>>, mover:
     row.add_prefix(&icon);
 
     let switch = gtk::Switch::builder()
-        .active(choices.borrow().allows(&info.id, info.default_disabled))
+        .active(choices.allows(&info.id, info.default_disabled))
         .valign(gtk::Align::Center)
         .build();
-    let (g, c, id, off) = (gs.clone(), choices.clone(), info.id.clone(), info.default_disabled);
-    switch.connect_active_notify(move |s| c.borrow_mut().set(&g, &id, off, s.is_active()));
+    let (g, id, off) = (gs.clone(), info.id.clone(), info.default_disabled);
+    switch.connect_active_notify(move |s| Choices::set(&g, &id, off, s.is_active()));
     row.add_suffix(&switch);
     row.set_activatable_widget(Some(&switch));
 

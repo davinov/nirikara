@@ -105,8 +105,11 @@ impl Choices {
     }
 
     /// Turns a provider on or off, and saves it as GNOME Settings does.
-    pub fn set(&mut self, gs: &gio::Settings, id: &str, default_disabled: bool, on: bool) {
-        let (key, list) = self.turn(id, default_disabled, on);
+    /// It reads the keys again first: GNOME Settings may have changed them
+    /// since, and we must not undo that.
+    pub fn set(gs: &gio::Settings, id: &str, default_disabled: bool, on: bool) {
+        let mut now = Self::read(gs);
+        let (key, list) = now.turn(id, default_disabled, on);
         if let Err(e) = gs.set_strv(key, list) {
             eprintln!("cannot save search providers: {e}");
         }
