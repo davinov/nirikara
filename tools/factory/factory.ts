@@ -12,7 +12,11 @@
 //     bun test                # check the sorting rules
 //     bun run build           # one program: dist/factory
 
+// The website's logo, inlined in the program at build time.
+import logoSvg from "../../website/public/favicon.svg" with { type: "text" };
+
 const REPO = "davinov/nirikara";
+const LOGO = `data:image/svg+xml,${encodeURIComponent(logoSvg)}`;
 export const AGENT = "claude";
 export const CODEX = "chatgpt-codex-connector";
 export const TEST_MARK = "<!-- nirikara-test -->";
@@ -230,36 +234,61 @@ async function page(): Promise<string> {
     `<p class="when">Updated ${new Date().toTimeString().slice(0, 8)}</p>`;
 }
 
+// Colors from libadwaita and the website: Adwaita's grays, blue accent and status colors.
 const STYLE = `
-:root { color-scheme: light dark; --bg: #fafafb; --card: #fff; --fg: #222226; --dim: #0007; --line: #0001;
-  --accent: #3584e4; --good: #2ec27e; --warn: #e5a50a; --bad: #e01b24; }
-@media (prefers-color-scheme: dark) { :root { --bg: #222226; --card: #2e2e32; --fg: #fff; --dim: #fff9; --line: #fff1; } }
-body { margin: 0 auto; max-width: 1200px; padding: 24px; font: 15px system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: start; }
+:root { color-scheme: light dark; --bg: #fafafb; --card: #fff; --fg: #1d1d20; --dim: rgb(0 0 6 / 55%);
+  --line: rgb(0 0 6 / 8%); --shade: rgb(0 0 6 / 7%); --accent: #1c71d8; --accent-bg: #3584e4;
+  --good: #1b8553; --warn: #9c6e03; --bad: #c01c28; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1d1d20; --card: #26262a; --fg: #fff; --dim: rgb(255 255 255 / 60%);
+  --line: rgb(255 255 255 / 7%); --shade: rgb(0 0 6 / 30%); --accent: #78aeed;
+  --good: #8ff0a4; --warn: #f8e45c; --bad: #ff7b63; } }
+html { background: var(--bg); color: var(--fg); }
+body { margin: 0 auto; max-width: 1200px; padding: 0 24px 32px;
+  font: 15px/1.4 "Adwaita Sans", "Inter Variable", Inter, Cantarell, system-ui, sans-serif; }
+/* A faint aurora behind the header, from the logo's colors. */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: 260px; z-index: -1; pointer-events: none;
+  background: radial-gradient(40% 100% at 15% 0, rgb(58 168 232 / 16%), transparent),
+    radial-gradient(40% 100% at 55% 0, rgb(138 63 208 / 14%), transparent),
+    radial-gradient(35% 100% at 90% 0, rgb(192 64 159 / 10%), transparent); }
+header { display: flex; align-items: center; gap: 12px; padding: 28px 0 24px; }
+header img { width: 40px; height: 40px; }
+header h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+header h1 span { color: var(--dim); font-weight: 600; }
+main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; align-items: start; }
 @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
-h2 { font-size: 15px; margin: 0 0 10px; }
-.count { color: var(--dim); font-weight: normal; }
-.card { background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
-  box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--line); }
-.card:hover { box-shadow: 0 0 0 2px var(--accent); }
-.card a { color: inherit; text-decoration: none; }
-button { margin-top: 10px; font: inherit; font-weight: 600; border: 0; border-radius: 99px; padding: 5px 14px;
-  background: var(--accent); color: #fff; cursor: pointer; }
-.kind { color: var(--dim); font-size: 13px; }
-.pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 9px; margin: 8px 6px 0 0;
-  background: var(--line); }
-a.pill { color: inherit; text-decoration: none; }
+h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; margin: 0 0 12px 4px; }
+.count { min-width: 22px; padding: 0 7px; box-sizing: border-box; border-radius: 99px; background: var(--line);
+  color: var(--dim); font-size: 12px; line-height: 22px; text-align: center; }
+.card { background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+  box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--shade); transition: box-shadow 0.15s; }
+.card:hover { box-shadow: 0 0 0 2px var(--accent), 0 1px 3px var(--shade); }
+.card > a { display: block; color: inherit; text-decoration: none; font-weight: 600; }
+button { margin-top: 10px; font: inherit; font-weight: 700; border: 0; border-radius: 99px; padding: 6px 16px;
+  background: var(--accent-bg); color: #fff; cursor: pointer; }
+button:hover { filter: brightness(1.08); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kind { color: var(--dim); font-size: 13px; font-weight: 400; }
+.pill { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 99px; padding: 2px 10px; margin: 8px 6px 0 0;
+  background: var(--line); color: var(--dim); }
+a.pill { text-decoration: none; }
 a.pill:hover { text-decoration: underline; }
-.pill.accent { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.pill.good { background: color-mix(in srgb, var(--good) 22%, transparent); }
-.pill.warn { background: color-mix(in srgb, var(--warn) 25%, transparent); }
-.pill.bad { background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.pill.accent { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.pill.good { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
+.pill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.pill.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
+.empty { margin: 0; padding: 18px; border-radius: 12px; border: 1px dashed var(--line); text-align: center; }
 .empty, .when { color: var(--dim); font-size: 13px; }
-.recent { margin-top: 28px; }
-ul { list-style: none; padding: 0; margin: 0; }
-li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.recent { margin-top: 36px; }
+/* Like libadwaita's boxed-list. */
+ul { list-style: none; padding: 0; margin: 0; background: var(--card); border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--shade); overflow: hidden; }
+li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
+li + li { border-top: 1px solid var(--line); }
 li a { color: inherit; text-decoration: none; }
-li .pill { margin: 0 6px 0 0; }
+li a:hover { text-decoration: underline; }
+li .pill { margin: 0 8px 0 0; }
+li .when { white-space: nowrap; }
+body > .when { margin: 16px 4px 0; }
 `;
 
 export async function handle(req: Request): Promise<Response> {
@@ -268,7 +297,9 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method === "GET") {
     if (path !== "/") return new Response("Not found", { status: 404 });
     const out = '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="60">' +
-      `<style>${STYLE}</style>${await page()}`;
+      `<link rel="icon" href="${LOGO}"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+      `<style>${STYLE}</style><header><img src="${LOGO}" alt=""><h1>nirikara <span>factory</span></h1></header>` +
+      await page();
     return new Response(out, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
   if (req.method !== "POST") return new Response("Not implemented", { status: 501 });
