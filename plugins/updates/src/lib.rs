@@ -129,6 +129,8 @@ mod imp {
         pub counts: RefCell<Vec<(Source, u32)>>,
         /// Grows with each check: an older check that ends late is dropped.
         pub generation: Cell<u32>,
+        /// The sources of the last check started, even if it has not ended yet.
+        pub requested: RefCell<Vec<Source>>,
         pub timer: RefCell<Option<glib::SourceId>>,
         pub monitor: RefCell<Option<gio::FileMonitor>>,
     }
@@ -163,8 +165,7 @@ mod imp {
             let weak = obj.downgrade();
             self.monitor.replace(options::watch(move || {
                 let Some(o) = weak.upgrade() else { return };
-                let old: Vec<Source> = o.imp().counts.borrow().iter().map(|c| c.0.clone()).collect();
-                if old != sources() {
+                if *o.imp().requested.borrow() != sources() {
                     o.check();
                 }
             }));
@@ -234,10 +235,12 @@ impl UpdatesIcon {
     fn check(&self) {
         let generation = self.imp().generation.get().wrapping_add(1);
         self.imp().generation.set(generation);
+        let sources = sources();
+        self.imp().requested.replace(sources.clone());
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
             let mut counts = Vec::new();
-            for source in sources() {
+            for source in sources {
                 let n = pending(&source.check).await;
                 counts.push((source, n));
             }
