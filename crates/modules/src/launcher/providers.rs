@@ -43,11 +43,57 @@ pub struct Provider {
     last: RefCell<Option<(Vec<String>, Vec<String>)>>,
 }
 
-/// The providers installed, sorted by app name. `apps` are the apps a user
-/// sees: a provider whose app is missing or hidden is left out.
+/// GNOME's choices for search providers, made in GNOME Settings > Search.
+#[derive(Default)]
+struct Choices {
+    /// No provider at all.
+    off: bool,
+    disabled: Vec<String>,
+    /// Providers that are off by default, turned on.
+    enabled: Vec<String>,
+    /// Desktop ids, first ones first.
+    order: Vec<String>,
+}
+
+impl Choices {
+    fn load() -> Self {
+        const SCHEMA: &str = "org.gnome.desktop.search-providers";
+        if gio::SettingsSchemaSource::default().and_then(|s| s.lookup(SCHEMA, true)).is_none() {
+            return Self::default();
+        }
+        let gs = gio::Settings::new(SCHEMA);
+        let strv = |key: &str| -> Vec<String> { gs.strv(key).iter().map(|s| s.to_string()).collect() };
+        Self {
+            off: gs.boolean("disable-external"),
+            disabled: strv("disabled"),
+            enabled: strv("enabled"),
+            order: strv("sort-order"),
+        }
+    }
+
+    /// As in GNOME: a provider that is off by default must be in `enabled`,
+    /// the others must not be in `disabled`.
+    fn allows(&self, id: &str, default_disabled: bool) -> bool {
+        let has = |l: &[String]| l.iter().any(|s| s == id);
+        if default_disabled { has(&self.enabled) } else { !has(&self.disabled) }
+    }
+
+    /// Where `id` goes: the ones in `sort-order` first, the others after.
+    fn rank(&self, id: &str) -> usize {
+        self.order.iter().position(|s| s == id).unwrap_or(usize::MAX)
+    }
+}
+
+/// The providers installed and turned on, in GNOME's order, then by app name.
+/// `apps` are the apps a user sees: a provider whose app is missing or hidden
+/// is left out.
 pub fn load(apps: &[gio::AppInfo]) -> Vec<Rc<Provider>> {
     if nirikara_core::is_fake() {
         return fake();
+    }
+    let choices = Choices::load();
+    if choices.off {
+        return Vec::new();
     }
     let mut seen = Vec::new();
     let mut list = Vec::new();
@@ -57,26 +103,29 @@ pub fn load(apps: &[gio::AppInfo]) -> Vec<Rc<Provider>> {
             files.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "ini")).collect();
         files.sort();
         for file in files {
-            let Some((id, p)) = read(&file, apps) else { continue };
+            let Some((id, p)) = read(&file, apps, &choices) else { continue };
             // The first data dir wins, as for desktop files.
             if !seen.contains(&id) {
+                list.push((choices.rank(&id), Rc::new(p)));
                 seen.push(id);
-                list.push(Rc::new(p));
             }
         }
     }
-    list.sort_by_key(|p| p.name.to_lowercase());
-    list
+    list.sort_by_key(|(rank, p)| (*rank, p.name.to_lowercase()));
+    list.into_iter().map(|(_, p)| p).collect()
 }
 
-fn read(file: &std::path::Path, apps: &[gio::AppInfo]) -> Option<(String, Provider)> {
+fn read(file: &std::path::Path, apps: &[gio::AppInfo], choices: &Choices) -> Option<(String, Provider)> {
     let kf = glib::KeyFile::new();
     kf.load_from_file(file, glib::KeyFileFlags::NONE).ok()?;
     let get = |key: &str| kf.string(GROUP, key).ok().map(String::from);
-    if kf.integer(GROUP, "Version").ok()? != 2 || kf.boolean(GROUP, "DefaultDisabled").unwrap_or(false) {
+    if kf.integer(GROUP, "Version").ok()? != 2 {
         return None;
     }
     let id = get("DesktopId")?;
+    if !choices.allows(&id, kf.boolean(GROUP, "DefaultDisabled").unwrap_or(false)) {
+        return None;
+    }
     let app = apps.iter().find(|a| a.id().as_deref() == Some(id.as_str()))?;
     let source = Source::Bus { name: get("BusName")?, path: get("ObjectPath")? };
     Some((id, Provider { name: app.display_name().into(), icon: app.icon(), source, last: RefCell::default() }))
@@ -280,5 +329,21 @@ mod tests {
         assert_eq!(fake_calculator(&terms("12*7"))[0].name, "84");
         assert_eq!(fake_calculator(&terms("-2 + 3"))[0].name, "1");
         assert!(fake_calculator(&terms("screen")).is_empty());
+    }
+
+    #[test]
+    fn choices() {
+        let c = Choices {
+            off: false,
+            disabled: terms("a.desktop"),
+            enabled: terms("b.desktop"),
+            order: terms("c.desktop d.desktop"),
+        };
+        assert!(!c.allows("a.desktop", false));
+        assert!(c.allows("b.desktop", true));
+        assert!(!c.allows("c.desktop", true));
+        assert!(c.allows("c.desktop", false));
+        assert!(c.rank("d.desktop") > c.rank("c.desktop"));
+        assert!(c.rank("a.desktop") > c.rank("d.desktop"));
     }
 }
