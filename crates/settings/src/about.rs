@@ -158,6 +158,7 @@ fn details_dialog(parent: &adw::ActionRow, software: &[Info]) {
     toasts.set_child(Some(&page));
 
     let copy = gtk::Button::builder().icon_name("edit-copy-symbolic").tooltip_text("Copy Details").build();
+    nirikara_core::widgets::name(&copy, "Copy Details");
     let text = details_text(&sections);
     let t = toasts.clone();
     copy.connect_clicked(move |b| {

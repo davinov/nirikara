@@ -47,6 +47,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let n = net.clone();
     reg.status_icon(move |_| {
         let icon = gtk::Image::from_icon_name("network-vpn-symbolic");
+        nirikara_core::widgets::name(&icon, "VPN");
         let i = icon.clone();
         n.state.subscribe(move |s| i.set_visible(s.vpns.iter().any(|v| v.active)));
         icon.upcast()

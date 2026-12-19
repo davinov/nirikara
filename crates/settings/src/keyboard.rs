@@ -55,6 +55,7 @@ impl Shortcuts {
         label.set_valign(gtk::Align::Center);
         let row = adw::ActionRow::builder().title(title).activatable(true).build();
         let reset = gtk::Button::builder().icon_name("edit-undo-symbolic").tooltip_text("Reset to Default").valign(gtk::Align::Center).css_classes(["flat", "circular"]).build();
+        nirikara_core::widgets::name(&reset, "Reset to Default");
         row.add_suffix(&reset);
         row.add_suffix(&label);
         // Weak: the rows are kept in self, so a strong link would never be freed.

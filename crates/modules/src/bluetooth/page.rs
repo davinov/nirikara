@@ -109,6 +109,7 @@ fn paired_row(bt: &Rc<Bluetooth>, d: &Device) -> adw::ActionRow {
         .valign(gtk::Align::Center)
         .css_classes(["flat", "circular"])
         .build();
+    nirikara_core::widgets::name(&forget, "Forget Device");
     let (b, path) = (bt.clone(), d.path.clone());
     forget.connect_clicked(move |button| {
         if button.has_css_class("destructive-action") {

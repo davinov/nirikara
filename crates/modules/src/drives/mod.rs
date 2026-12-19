@@ -59,6 +59,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     // Shown while a drive is mounted. A click ejects every mounted drive.
     reg.status_zone(None, move |_| {
         let button = gtk::Button::builder().icon_name("media-eject-symbolic").css_classes(["flat"]).build();
+        nirikara_core::widgets::name(&button, "Eject");
         let d = drives.clone();
         button.connect_clicked(move |_| {
             let mut done = Vec::new();
@@ -73,7 +74,9 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         drives.list.subscribe(move |l| {
             let mounted: Vec<_> = l.iter().filter(|x| x.mount.is_some()).map(|x| x.name.as_str()).collect();
             b.set_visible(!mounted.is_empty());
-            b.set_tooltip_text(Some(&format!("Eject {}", mounted.join(", "))));
+            let text = format!("Eject {}", mounted.join(", "));
+            b.set_tooltip_text(Some(&text));
+            nirikara_core::widgets::name(&b, &text);
         });
         button.upcast()
     });

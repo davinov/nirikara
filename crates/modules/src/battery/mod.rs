@@ -52,6 +52,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let btn = button.clone();
         b.state.subscribe(move |b| {
             label.set_label(&format!("{:.0} %", b.percent));
+            nirikara_core::widgets::name(&btn, &format!("Battery Details, {:.0} %", b.percent));
             icon.set_icon_name(Some(&b.icon));
             btn.set_visible(b.present);
         });
