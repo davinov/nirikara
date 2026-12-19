@@ -526,12 +526,36 @@ fn fill_page(icon: &UpdatesIcon, state: &gtk::Label, list: &gtk::ListBox, all: &
             (true, n) => format!("{}, check failed", updates(n)),
             (false, n) => updates(n),
         };
-        let row = adw::ActionRow::builder().title(&source.name).subtitle(subtitle).build();
-        if n > 0 {
-            let button = gtk::Button::builder().label("Update").valign(gtk::Align::Center).build();
-            button.connect_clicked(move |_| run(Some(i)));
-            row.add_suffix(&button);
+        if n == 0 {
+            list.append(&adw::ActionRow::builder().title(&source.name).subtitle(subtitle).build());
+            continue;
         }
+        // A source with updates opens to list them, as its check printed them.
+        // The gallery shows the first list open, for its story.
+        let row = adw::ExpanderRow::builder().title(&source.name).subtitle(subtitle).expanded(is_gallery() && i == 0).build();
+        let button = gtk::Button::builder().label("Update").valign(gtk::Align::Center).build();
+        button.connect_clicked(move |_| run(Some(i)));
+        row.add_suffix(&button);
+        let packages = gtk::Label::builder()
+            .label(found.lines.join("\n"))
+            .xalign(0.0)
+            .selectable(true)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .css_classes(["caption", "monospace"])
+            .margin_top(8)
+            .margin_bottom(8)
+            .margin_start(12)
+            .margin_end(12)
+            .build();
+        // A long list scrolls, so the page stays on screen.
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(&packages)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(200)
+            .build();
+        row.add_row(&scroll);
         list.append(&row);
     }
 }
