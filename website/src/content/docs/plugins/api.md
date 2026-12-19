@@ -100,7 +100,8 @@ The `nirikara-plugin` crate holds everything a Rust plugin needs. See
 | `is_gallery()` | True in the gallery: show fake data, and run no service. |
 | `Tile::new(icon, title)` | A quick-settings tile built like the shell's own. When it is on, add the `suggested-action` class to `button`. Set `subtitle`. |
 | `options::get(module, key)` | Reads an option from `[plugins.<module>]`. |
-| `options::set(module, key, value)` | Writes an option. The settings app calls it, from the `Prefs` row. |
+| `options::value(module, key)` | Reads an option as a TOML value: a list, a table… Turn it into your own types with `try_into` (serde). |
+| `options::set(module, key, value)` | Writes an option: text, or any TOML value. The settings app calls it, from the `Prefs` row. Use the `toml` crate that `nirikara_plugin` re-exports. |
 | `options::watch(f)` | Calls `f` when the config file changes. Keep the returned monitor while the plugin is on. |
 | `launch::app(&app_info)` | Starts an app in its own systemd scope, like GNOME does. |
 | `launch::command(&argv)` | Starts a command in its own scope. |
