@@ -36,9 +36,9 @@ query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) 
 
 // GitHub's JSON, as it comes.
 type Any = any;
-// A pill: label, tone, and an optional link.
-type Pill = [string, string, string?];
-type Entry = { kind: string; item: Any; why: string; tone: string; run: Any; tags: Pill[]; ask: boolean };
+// One step of a card, always in the same slot. State is "good", "bad", "warn", "run", "now" or "idle".
+export type Step = { name: string; state: string; label: string; url?: string };
+type Entry = { kind: string; item: Any; why: string; tone: string; run: Any; steps: Step[]; ask: boolean };
 type Buckets = Record<"you" | "running" | "bots", Entry[]>;
 
 async function gh(...args: string[]): Promise<Any> {
@@ -102,6 +102,43 @@ function testResult(pr: Any): [string | null, string | null] {
   return [null, null];
 }
 
+const FAILED = ["failure", "timed_out", "startup_failure"];
+// The issue status flow, as the project board has it.
+const FLOW = ["Draft", "Backlog", "Todo", "In progress", "In review"];
+
+/** The four steps of a PR: agent, CI, review and test. */
+function prSteps(pr: Any, agentRun: Any, ci: string | undefined, codex: Any, asked: boolean, old: boolean,
+  test: string | null, testUrl: string | null): Step[] {
+  const agent: Step = !agentRun ? { name: "Agent", state: "idle", label: "Idle" }
+    : agentRun.status !== "completed" ? { name: "Agent", state: "run", label: "Running", url: agentRun.url }
+    : FAILED.includes(agentRun.conclusion) ? { name: "Agent", state: "bad", label: "Last run failed", url: agentRun.url }
+    : { name: "Agent", state: "idle", label: "Idle", url: agentRun.url };
+  const checks = `${pr.url}/checks`;
+  const ciStep: Step = ci === "PENDING" || ci === "EXPECTED" ? { name: "CI", state: "run", label: "Running", url: checks }
+    : ci === "SUCCESS" ? { name: "CI", state: "good", label: "Passed", url: checks }
+    : ci === "FAILURE" || ci === "ERROR" ? { name: "CI", state: "bad", label: "Failed", url: checks }
+    : { name: "CI", state: "idle", label: "No checks" };
+  const review: Step = asked || (codex && codex.status !== "completed")
+    ? { name: "Review", state: "run", label: "In progress", url: codex?.url }
+    : !codex ? { name: "Review", state: "idle", label: "Not asked" }
+    : old ? { name: "Review", state: "warn", label: "Stale: older commit", url: codex.url }
+    : codex.has_unresolved_findings
+    ? { name: "Review", state: "warn", label: "Changes requested", url: openThread(pr) ?? codex.url }
+    : { name: "Review", state: "good", label: "Passed", url: codex.url };
+  const testStep: Step = test === "pass" ? { name: "Test", state: "good", label: "Passed", url: testUrl! }
+    : test === "fail" ? { name: "Test", state: "bad", label: "Failed", url: testUrl! }
+    : test ? { name: "Test", state: "warn", label: "No result", url: testUrl! }
+    : { name: "Test", state: "idle", label: "No test yet" };
+  return [agent, ciStep, review, testStep];
+}
+
+/** The issue's place in the status flow: done steps, the current one, and the ones to come. */
+function flow(status: string | undefined, run: Any): Step[] {
+  const at = status === "Done" ? FLOW.length : FLOW.indexOf(status ?? "");
+  return FLOW.map((name, i) => ({ name, label: name, url: i === at ? run?.url : undefined,
+    state: at < 0 || i > at ? "idle" : i < at ? "good" : run ? "run" : "now" }));
+}
+
 /** Put each open item in one bucket: "you", "running" or "bots". Returns the buckets. */
 export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
   const active = new Map<string, Any>();
@@ -112,38 +149,36 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
   }
   const buckets: Buckets = { you: [], running: [], bots: [] };
   const add = (bucket: keyof Buckets, kind: string, item: Any, why: string,
-    { tone = "", run = null as Any, tags = [] as Pill[], ask = false } = {}) => {
-    buckets[bucket].push({ kind, item, why, tone, run, tags, ask });
+    { tone = "", run = null as Any, steps = [] as Step[], ask = false } = {}) => {
+    buckets[bucket].push({ kind, item, why, tone, run, steps, ask });
   };
 
   const inPr = new Set<number>();
   for (const pr of prs) {
     const closes: Any[] = pr.closingIssuesReferences.nodes;
     for (const i of closes) inPr.add(i.number);
-    const title = [pr.title, ...closes.map((i) => i.title)].find((t) => active.has(t));
+    const titles = [pr.title, ...closes.map((i) => i.title)];
+    const title = titles.find((t) => active.has(t));
     const run = title === undefined ? null : active.get(title);
     const ci = pr.commits.nodes[0]?.commit?.statusCheckRollup ?? {};
     const codex = codexState(pr);
+    const asked = askedCodex(pr, codex);
+    // Codex reviews your pushes on its own, but not the agent's.
+    const old = !!codex && !pr.headRefOid.startsWith(codex.commit_sha || "-");
     const [test, testUrl] = testResult(pr);
+    const agentRun = runs.find((r) => r.workflowName === "Agent" && r.conclusion !== "skipped" &&
+      titles.includes(r.displayTitle));
+    const steps = prSteps(pr, agentRun, ci.state, codex, asked, old, test, testUrl);
     if (run) {
-      add("running", "PR", pr, run.workflowName, { run });
+      add("running", "PR", pr, run.workflowName, { run, steps });
     } else if (["PENDING", "EXPECTED"].includes(ci.state)) {
-      add("bots", "PR", pr, "CI is running");
-    } else if (askedCodex(pr, codex) || (codex && codex.status !== "completed")) {
-      add("bots", "PR", pr, "Review in progress");
+      add("bots", "PR", pr, "CI is running", { steps });
+    } else if (asked || (codex && codex.status !== "completed")) {
+      add("bots", "PR", pr, "Review in progress", { steps });
     } else if (!codex) {
-      add("you", "PR", pr, "Ask for a review", { tone: "warn", ask: true });
+      add("you", "PR", pr, "Ask for a review", { tone: "warn", ask: true, steps });
     } else {
-      // Codex reviews your pushes on its own, but not the agent's.
-      const old = !pr.headRefOid.startsWith(codex.commit_sha || "-");
-      const tags: Pill[] = [];
-      if (["FAILURE", "ERROR"].includes(ci.state)) tags.push(["CI fails", "bad"]);
-      if (old) tags.push(["Review stale", "warn", codex.url]);
-      else if (codex.has_unresolved_findings) tags.push(["Changes requested", "warn", openThread(pr) ?? codex.url]);
-      else tags.push(["Review passed", "good", codex.url]);
-      if (test) tags.push([`Test ${test}`, test === "pass" ? "good" : "bad", testUrl ?? undefined]);
-      if (pr.isDraft) tags.push(["Draft", ""]);
-      add("you", "PR", pr, "Review and merge", { tags, ask: old });
+      add("you", "PR", pr, "Review and merge", { steps, ask: old });
     }
   }
 
@@ -152,21 +187,22 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
     const run = active.get(issue.title);
     const last = issue.comments.nodes[0];
     const said: string = last && last.author?.login === AGENT ? last.body.replace(/^[*_ ]+/, "") : "";
+    const steps = flow(status, run);
     if (run) {
-      add("running", "Issue", issue, status === "Backlog" ? "Triage" : "Implement", { run });
+      add("running", "Issue", issue, status === "Backlog" ? "Triage" : "Implement", { run, steps });
     } else if (status === "Draft") {
-      add("you", "Issue", issue, "New idea: judge it");
+      add("you", "Issue", issue, "Judge the new idea", { steps });
     } else if (status === "Backlog") {
-      if (said.startsWith("Question:")) add("you", "Issue", issue, "Agent asks a question", { tone: "warn" });
+      if (said.startsWith("Question:")) add("you", "Issue", issue, "Answer the agent's question", { steps, tone: "warn" });
       else if (said.startsWith("Waiting for your decision:")) {
-        add("you", "Issue", issue, "Plan ready: move to Todo to start", { tone: "good" });
-      } else add("you", "Issue", issue, "Not triaged");
+        add("you", "Issue", issue, "Approve the plan: move it to Todo", { steps, tone: "good" });
+      } else add("you", "Issue", issue, "Not triaged", { steps });
     } else if (status === "Todo" || status === "In progress") {
-      add("you", "Issue", issue, `${status}, but no agent runs`, { tone: "bad" });
+      add("you", "Issue", issue, `${status}, but no agent runs`, { steps, tone: "bad" });
     } else if (status === "In review" && !inPr.has(issue.number)) {
-      add("you", "Issue", issue, "In review, but no open PR", { tone: "bad" });
+      add("you", "Issue", issue, "In review, but no open PR", { steps, tone: "bad" });
     } else if (status !== "In review" && status !== "Done") {
-      add("you", "Issue", issue, "No status");
+      add("you", "Issue", issue, "No status", { steps });
     }
   }
 
@@ -176,7 +212,7 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
     const key = JSON.stringify([r.workflowName, r.displayTitle]);
     if (r.conclusion === "skipped" || seen.has(key)) continue;
     seen.add(key);
-    if (["failure", "timed_out", "startup_failure"].includes(r.conclusion)) {
+    if (FAILED.includes(r.conclusion)) {
       add("you", "Run", { title: r.displayTitle, url: r.url, number: null }, `${r.workflowName} run failed`,
         { tone: "bad" });
     }
@@ -194,20 +230,37 @@ function ago(stamp: string): string {
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" };
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
 
-function card(e: Entry): string {
+// A glyph for each state, so color is never the only sign.
+const GLYPH: Record<string, string> = { good: "✓", bad: "✕", warn: "!", run: "", now: "•", idle: "" };
+
+const link = (url: string | undefined, html: string, cls = "") =>
+  url ? `<a class="${cls}" href="${esc(url)}" target="_blank">${html}</a>` : `<span class="${cls}">${html}</span>`;
+const icon = (state: string) => `<span class="ico ${state}" aria-hidden="true">${GLYPH[state]}</span>`;
+
+function card(e: Entry, bucket: keyof Buckets): string {
   const it = e.item;
   const num = it.number ? `#${it.number} ` : "";
-  let pills: Pill[] = [[e.why, e.tone], ...e.tags];
-  if (e.run) pills = [[`${e.why} · since ${ago(e.run.startedAt)}`, "accent", e.run.url]];
-  const pillHtml = pills.map(([label, tone, url]) => url
-    ? `<a class="pill ${tone}" href="${esc(url)}" target="_blank">${esc(label)}</a>`
-    : `<span class="pill ${tone}">${esc(label)}</span>`).join("");
+  const draft = it.isDraft ? '<span class="draft">Draft</span>' : "";
+  // The PR steps are rows, like GitHub's checks. The issue steps are a progress line.
+  const steps = e.kind === "Issue"
+    ? `<ol class="flow">${e.steps.map((s) => `<li class="${s.state}" title="${esc(s.label)}">` +
+      link(s.url, `${icon(s.state)}<span>${esc(s.label)}</span>`) + "</li>").join("")}</ol>`
+    : e.steps.length
+    ? `<div class="steps">${e.steps.map((s) => link(s.url,
+      `${icon(s.state)}<b>${esc(s.name)}</b><span>${esc(s.label)}</span>`, `step ${s.state}`)).join("")}</div>`
+    : "";
   const ask = e.ask
     ? `<form method="post" action="/ask-codex"><input type="hidden" name="pr" value="${it.number}">` +
       "<button>Ask for a review</button></form>"
     : "";
-  return `<div class="card"><a href="${esc(it.url)}" target="_blank">` +
-    `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a><div>${pillHtml}</div>${ask}</div>`;
+  // What the card waits for: you, a run, or a bot.
+  const why = e.run ? `${e.why} · since ${ago(e.run.startedAt)}` : e.why;
+  let need = "";
+  if (bucket === "you" && why !== "Ask for a review") need = `<div class="need ${e.tone}">${esc(why)}</div>`;
+  else if (bucket !== "you") need = link(e.run?.url, esc(why), "wait");
+  return `<div class="card"><a class="title" href="${esc(it.url)}" target="_blank">` +
+    `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a>${draft}${steps}` +
+    `<div class="foot">${need}${ask}</div></div>`;
 }
 
 async function page(): Promise<string> {
@@ -221,7 +274,7 @@ async function page(): Promise<string> {
   const cols: [string, keyof Buckets][] = [["Needs you", "you"], ["Running now", "running"], ["Waiting on bots", "bots"]];
   const body = cols.map(([title, k]) =>
     `<section><h2>${title} <span class="count">${b[k].length}</span></h2>` +
-    (b[k].map(card).join("") || '<p class="empty">Nothing</p>') + "</section>").join("");
+    (b[k].map((e) => card(e, k)).join("") || '<p class="empty">Nothing</p>') + "</section>").join("");
   const recent = runs.filter((r: Any) => r.status === "completed" && r.conclusion !== "skipped").slice(0, 10);
   const rows = recent.map((r: Any) =>
     `<li><a href="${esc(r.url)}" target="_blank">` +
@@ -262,7 +315,51 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .card { background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
   box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--shade); transition: box-shadow 0.15s; }
 .card:hover { box-shadow: 0 0 0 2px var(--accent), 0 1px 3px var(--shade); }
-.card > a { display: block; color: inherit; text-decoration: none; font-weight: 600; }
+.card a { color: inherit; text-decoration: none; }
+.card a:hover { text-decoration: underline; }
+.title { font-weight: 600; }
+.draft { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim);
+  font-size: 12px; font-weight: 700; vertical-align: 1px; }
+/* Status icons: a filled disc with a glyph, a spinning ring, or an empty ring. */
+.ico { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; box-sizing: border-box;
+  border-radius: 50%; color: var(--card); font-size: 11px; font-weight: 900; line-height: 1; }
+.ico.good { background: var(--good); }
+.ico.bad { background: var(--bad); }
+.ico.warn { background: var(--warn); }
+.ico.now { background: var(--accent); font-size: 16px; }
+.ico.idle { border: 1.5px dashed var(--dim); opacity: 0.6; }
+.ico.run { border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent);
+  animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .ico.run { animation: none; } }
+.steps { display: grid; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+.step { display: grid; grid-template-columns: 16px 52px 1fr; align-items: center; gap: 8px; padding: 3px 0;
+  font-size: 13px; }
+.step b { font-weight: 600; }
+.step span:last-child { color: var(--dim); }
+.step.good span:last-child { color: var(--good); }
+.step.bad span:last-child { color: var(--bad); }
+.step.warn span:last-child { color: var(--warn); }
+.step.run span:last-child { color: var(--accent); }
+.step.idle { color: var(--dim); }
+/* The issue flow: one dot per status, joined by a line. */
+.flow { display: grid; grid-template-columns: repeat(5, 1fr); list-style: none; margin: 12px 0 0; padding: 0;
+  background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+.flow li { position: relative; display: block; padding: 0; border: 0; text-align: center; }
+.flow li + li::before { content: ""; position: absolute; top: 7px; right: calc(50% + 12px); left: calc(-50% + 12px);
+  border-top: 2px solid var(--line); }
+.flow li.good + li::before { border-color: var(--good); }
+.flow > li > * { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.flow > li > * > span:last-child { font-size: 11px; color: var(--dim); line-height: 1.2; }
+.flow .now > * > span:last-child, .flow .run > * > span:last-child { color: var(--fg); font-weight: 700; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.foot:empty { display: none; }
+.need { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.need::before { content: "→ "; }
+.need.warn { color: var(--warn); }
+.need.bad { color: var(--bad); }
+.need.good { color: var(--good); }
+.wait { margin-top: 10px; font-size: 13px; color: var(--dim); }
 button { margin-top: 10px; font: inherit; font-weight: 700; border: 0; border-radius: 99px; padding: 6px 16px;
   background: var(--accent-bg); color: #fff; cursor: pointer; }
 button:hover { filter: brightness(1.08); }

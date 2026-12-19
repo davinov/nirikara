@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AGENT, CODEX, TEST_MARK, handle, sort } from "./factory.ts";
+import { AGENT, CODEX, type Step, TEST_MARK, handle, sort } from "./factory.ts";
 
 function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc", asked = "" } = {}) {
   const comments: any[] = [];
@@ -40,14 +40,16 @@ test("sort puts each item in the right bucket", () => {
     runs);
   const where: Record<string, [string, string]> = {};
   const ask = new Set<string>();
+  const steps: Record<string, string[]> = {};
   for (const [k, es] of Object.entries(b)) {
     for (const e of es) {
       where[e.item.title] = [k, e.why];
+      steps[e.item.title] = e.steps.map((s: Step) => `${s.name}: ${s.state} ${s.label}`);
       if (e.ask) ask.add(e.item.title);
     }
   }
   expect(where.busy).toEqual(["running", "Implement"]);
-  expect(where.q).toEqual(["you", "Agent asks a question"]);
+  expect(where.q).toEqual(["you", "Answer the agent's question"]);
   expect(where.stuck[0]).toBe("you");
   expect(where.done).toEqual(["you", "In review, but no open PR"]);
   expect(where.ready[0]).toBe("you");
@@ -57,6 +59,31 @@ test("sort puts each item in the right bucket", () => {
   expect(ask).toEqual(new Set(["no codex", "old"])); // Codex's review of "old" is for an older commit
   expect(where.ci).toEqual(["bots", "CI is running"]);
   expect(where.x).toBeUndefined(); // the newer run passed
+
+  // Each PR shows the same four steps, in the same order, even before they happen.
+  expect(steps.ready).toEqual(["Agent: idle Idle", "CI: good Passed", "Review: good Passed", "Test: good Passed"]);
+  expect(steps["no codex"]).toEqual(["Agent: idle Idle", "CI: good Passed", "Review: idle Not asked",
+    "Test: idle No test yet"]);
+  expect(steps.ci[1]).toBe("CI: run Running");
+  expect(steps.asked[2]).toBe("Review: run In progress");
+  expect(steps.old[2]).toBe("Review: warn Stale: older commit");
+  // Issues show where they are in the status flow.
+  expect(steps.busy).toEqual(["Draft: good Draft", "Backlog: good Backlog", "Todo: run Todo",
+    "In progress: idle In progress", "In review: idle In review"]);
+  expect(b.you.find((e) => e.item.title === "q")!.steps.map((s: Step) => s.state)).toEqual(["good", "now", "idle", "idle", "idle"]);
+});
+
+test("PR steps show failures and link to their source", () => {
+  const p = pr("broken", { codex: "remarks", ci: "FAILURE", test: "fail" });
+  (p.reviewThreads.nodes as any[]).push({ isResolved: false,
+    comments: { nodes: [{ author: { login: CODEX }, url: "thread" }] } });
+  const runs = [{ workflowName: "Agent", status: "completed", conclusion: "failure", displayTitle: "broken", url: "run" }];
+  const e = sort([], [p], runs).you.find((e) => e.kind === "PR")!;
+  const by = Object.fromEntries(e.steps.map((s: Step) => [s.name, s]));
+  expect(by.Agent).toEqual({ name: "Agent", state: "bad", label: "Last run failed", url: "run" });
+  expect(by.CI.state).toBe("bad");
+  expect(by.Review).toMatchObject({ state: "warn", label: "Changes requested", url: "thread" });
+  expect(by.Test).toMatchObject({ state: "bad", label: "Failed", url: "t" });
 });
 
 test("ask-codex refuses posts from other pages", async () => {
