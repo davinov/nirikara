@@ -93,7 +93,7 @@ fn data_ok(w: i32, h: i32, stride: i32, alpha: bool, bits: i32, channels: i32, l
 }
 
 /// Raw pixels from the `image-data` hint: (iiibiiay).
-fn icon_from_data(v: &Variant) -> Option<gio::Icon> {
+pub(crate) fn icon_from_data(v: &Variant) -> Option<gio::Icon> {
     let (w, h, stride, alpha, bits, channels, data) = v.get::<(i32, i32, i32, bool, i32, i32, Vec<u8>)>()?;
     let format = if alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
     if !data_ok(w, h, stride, alpha, bits, channels, data.len()) {

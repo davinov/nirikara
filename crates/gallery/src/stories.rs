@@ -29,6 +29,14 @@ pub fn sidebar(stage: &Rc<Stage>, first: Option<&str>) -> gtk::Widget {
             nirikara_settings::show_module("night_light");
         }),
     ));
+    // Search providers: GNOME's keys, in memory.
+    stories.push((
+        "Settings: App Launcher",
+        Story::Own(|s| {
+            crate::settings::open(s);
+            nirikara_settings::show_module("launcher");
+        }),
+    ));
     // A plugin's settings page, on the gallery's own options file.
     stories.push((
         "Settings: System Updates",
