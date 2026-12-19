@@ -1,0 +1,9 @@
+.emoji entry {
+  min-height: 38px;
+  border-radius: 99px;
+}
+
+.emoji-grid flowboxchild {
+  padding: 4px;
+  border-radius: 8px;
+}
