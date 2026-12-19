@@ -284,9 +284,14 @@ fn reply<F: Future<Output = nmrs::Result<()>> + 'static>(
 pub fn register(agent: &Rc<Agent>) {
     let (tx, rx) = async_channel::unbounded::<Incoming>();
     let (appeared_tx, appeared) = async_channel::unbounded::<()>();
+    // With no system bus (a container), there is no NetworkManager to serve.
+    // gio::bus_watch_name would panic there: GLib calls its "vanished" callback with no connection.
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) else {
+        return eprintln!("network: no system bus, no secret agent");
+    };
     let weak = Rc::downgrade(agent);
-    let watch = gio::bus_watch_name(
-        gio::BusType::System,
+    let watch = gio::bus_watch_name_on_connection(
+        &bus,
         "org.freedesktop.NetworkManager",
         gio::BusNameWatcherFlags::NONE,
         move |_, _, _| {
