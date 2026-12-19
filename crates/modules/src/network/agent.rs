@@ -271,11 +271,12 @@ impl Agent {
     pub fn answer(&self, values: Vec<String>) {
         let Some(req) = self.queue.borrow_mut().pop_front() else { return };
         let mut answers: HashMap<String, String> = req.view.fields.iter().map(|f| f.key.clone()).zip(values).collect();
-        let password = answers.remove("password").unwrap_or_default().to_variant();
+        // VPN plugins may name a field "password" too: take it out only for Wi-Fi.
+        let mut password = || answers.remove("password").unwrap_or_default().to_variant();
         match req.kind {
-            Kind::Psk => reply(req.call, "802-11-wireless-security", [("psk", password)]),
+            Kind::Psk => reply(req.call, "802-11-wireless-security", [("psk", password())]),
             Kind::Eap => {
-                let mut secrets = vec![("password", password)];
+                let mut secrets = vec![("password", password())];
                 secrets.extend(answers.remove("identity").map(|i| ("identity", i.to_variant())));
                 reply(req.call, "802-1x", secrets);
             }
@@ -363,11 +364,17 @@ pub fn register(agent: &Rc<Agent>) {
         };
         let info = gio::DBusNodeInfo::for_xml(XML).expect("valid XML").lookup_interface(IFACE).expect("in the XML");
         let w = weak.clone();
+        // gio calls us outside the module's scope. Enter it again, so a VPN
+        // dialog task stops when the module stops.
+        let scope = nirikara_core::Scope::current().as_ref().map(Rc::downgrade);
         let object = conn
             .register_object(PATH, &info)
-            .method_call(move |_, sender, _, _, method, args, call| match w.upgrade() {
-                Some(a) => a.handle(sender, method, &args, call),
-                None => fail(Some(call), "NoSecrets"),
+            .method_call(move |_, sender, _, _, method, args, call| {
+                match (w.upgrade(), scope.as_ref().map(|s| s.upgrade())) {
+                    (Some(a), None) => a.handle(sender, method, &args, call),
+                    (Some(a), Some(Some(s))) => s.run(|| a.handle(sender, method, &args, call)),
+                    _ => fail(Some(call), "NoSecrets"),
+                }
             })
             .build();
         let id = match object {
