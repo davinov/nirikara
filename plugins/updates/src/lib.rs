@@ -26,6 +26,8 @@ const MODULE: &str = "updates";
 const KEY: &str = "sources";
 /// The app action that opens and closes the island page.
 const PAGE: &str = "plugin.updates";
+/// The app action that checks now. The update script runs it when it ends.
+const CHECK: &str = "plugin.updates-check";
 
 /// Where updates come from.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -182,6 +184,16 @@ mod imp {
                 glib::ControlFlow::Continue
             });
             self.timer.replace(Some(id));
+            let action = gio::SimpleAction::new(CHECK, None);
+            let weak = obj.downgrade();
+            action.connect_activate(move |_, _| {
+                if let Some(o) = weak.upgrade() {
+                    o.check();
+                }
+            });
+            if let Some(shell) = gio::Application::default() {
+                shell.add_action(&action);
+            }
             // The whole config file: check only when the sources changed.
             let weak = obj.downgrade();
             self.monitor.replace(options::watch(move || {
@@ -198,6 +210,9 @@ mod imp {
                 id.remove();
             }
             self.monitor.take();
+            if let Some(shell) = gio::Application::default() {
+                shell.remove_action(CHECK);
+            }
         }
     }
 }
@@ -218,8 +233,7 @@ impl UpdatesIcon {
     }
 
     /// Runs the update command of source `only`, or of every source with updates,
-    /// in one terminal. Then checks again every 2 minutes for 20 minutes, so the
-    /// count drops once the update is done.
+    /// in one terminal. When they end, the script asks the shell to check again.
     fn update(&self, only: Option<usize>) {
         if is_gallery() {
             return eprintln!("updates: update {only:?} (gallery: nothing runs)");
@@ -236,21 +250,10 @@ impl UpdatesIcon {
         if commands.is_empty() {
             return;
         }
-        // `;`, not `&&`: a failing source does not stop the others. The terminal stays open at the end.
-        let script = format!("{}; read -rp 'Done. Press Enter to close.'", commands.join("; "));
-        launch::command(&["xdg-terminal-exec", "sh", "-c", &script]);
-        let weak = self.downgrade();
-        let mut left = 10;
-        glib::timeout_add_seconds_local(120, move || {
-            left -= 1;
-            match weak.upgrade() {
-                Some(o) if left > 0 => {
-                    o.check();
-                    glib::ControlFlow::Continue
-                }
-                _ => glib::ControlFlow::Break,
-            }
-        });
+        // The terminal's process cannot tell when it ends: Ghostty or Ptyxis may
+        // run every window in one process. So the script calls the shell back.
+        let shell = gio::Application::default().and_then(|a| a.application_id()).unwrap_or_else(|| "dev.nirikara.Shell".into());
+        launch::command(&["xdg-terminal-exec", "sh", "-c", &script(&commands, &shell)]);
     }
 
     fn check(&self) {
@@ -271,6 +274,12 @@ impl UpdatesIcon {
             }
         });
     }
+}
+
+/// The update script: `;`, not `&&`, so a failing source does not stop the
+/// others. Then the shell checks again, and the terminal stays open.
+fn script(commands: &[String], shell: &str) -> String {
+    format!("{}; gapplication action {shell} {CHECK}; read -rp 'Done. Press Enter to close.'", commands.join("; "))
 }
 
 /// A failed check keeps what the check before found for the same source.
@@ -609,6 +618,15 @@ mod tests {
         let new = keep_on_failure(&old, vec![(pacman, None), (flatpak, Some(vec!["app".into()]))]);
         assert_eq!(new[0].1, Found { lines: vec!["linux".into()], failed: true });
         assert_eq!(new[1].1, Found { lines: vec!["app".into()], failed: false });
+    }
+
+    #[test]
+    fn the_script_runs_every_command_then_asks_for_a_check() {
+        let script = script(&["sudo pacman -Syu".into(), "flatpak update".into()], "dev.nirikara.Shell");
+        assert_eq!(
+            script,
+            "sudo pacman -Syu; flatpak update; gapplication action dev.nirikara.Shell plugin.updates-check; read -rp 'Done. Press Enter to close.'"
+        );
     }
 
     #[test]
