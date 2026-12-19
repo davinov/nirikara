@@ -1,14 +1,19 @@
-//! A nirikara plugin: an island icon with the number of pending updates,
-//! from `checkupdates` (pacman-contrib). Hidden when the system is up to date.
-//! A click runs the "Update Command" option (by default, pacman in a terminal).
+//! A nirikara plugin: an island icon with the number of pending updates. Hidden
+//! when the system is up to date. The updates come from a list of sources (pacman,
+//! the AUR, Flatpak, or the user's own): each one has a check command, which prints
+//! one line per update, and an update command. A click runs the update commands of
+//! the sources with updates, in the default terminal (xdg-terminal-exec).
 //! Built as `libupdates.so`; install it next to `updates.plugin` (see the plugin docs in website/).
 //! In the gallery it runs nothing: a knob sets the count.
 
 use gtk::glib::{self, subclass::prelude::*};
 use gtk::{gio, prelude::*};
 use adw::prelude::*;
-use nirikara_plugin::{Extension, Point, implement, is_gallery, launch, options};
+use nirikara_plugin::{Extension, Point, implement, is_gallery, launch, options, toml};
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::ffi::c_void;
+use std::rc::Rc;
 
 /// How often to check, in seconds.
 const EVERY: u32 = 3600;
@@ -16,12 +21,66 @@ const EVERY: u32 = 3600;
 const GALLERY_COUNT: u32 = 3;
 /// The plugin's module name, for its options.
 const MODULE: &str = "updates";
-/// The update command when none is set. The default terminal (xdg-terminal-exec), kept open at the end.
-const DEFAULT_COMMAND: &str = "xdg-terminal-exec sh -c 'sudo pacman -Syu; read -rp \"Done. Press Enter to close.\"'";
+/// The option that holds the sources.
+const KEY: &str = "sources";
 
-/// The "Update Command" option.
-fn command() -> String {
-    options::get(MODULE, "command").filter(|c| !c.trim().is_empty()).unwrap_or_else(|| DEFAULT_COMMAND.into())
+/// Where updates come from.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Source {
+    pub name: String,
+    /// Prints one line per pending update.
+    check: String,
+    /// Installs them. It runs in a terminal, so it may ask for a password.
+    update: String,
+}
+
+/// A known tool, offered only when `program` is installed.
+struct Preset {
+    name: &'static str,
+    program: &'static str,
+    check: &'static str,
+    update: &'static str,
+}
+
+const PRESETS: [Preset; 4] = [
+    Preset { name: "pacman", program: "checkupdates", check: "checkupdates", update: "sudo pacman -Syu" },
+    Preset { name: "AUR (paru)", program: "paru", check: "paru -Qua", update: "paru -Sua" },
+    Preset { name: "AUR (yay)", program: "yay", check: "yay -Qua", update: "yay -Sua" },
+    Preset { name: "Flatpak", program: "flatpak", check: "flatpak remote-ls --updates --columns=application", update: "flatpak update" },
+];
+
+impl Preset {
+    fn installed(&self) -> bool {
+        glib::find_program_in_path(self.program).is_some()
+    }
+
+    fn source(&self) -> Source {
+        Source { name: self.name.into(), check: self.check.into(), update: self.update.into() }
+    }
+}
+
+/// The "sources" option. When it is not set: every installed preset, with one AUR helper only.
+fn sources() -> Vec<Source> {
+    if let Some(list) = options::value(MODULE, KEY).and_then(|v| v.try_into().ok()) {
+        return list;
+    }
+    let paru = PRESETS[1].installed();
+    PRESETS.iter().filter(|p| p.installed() && !(paru && p.program == "yay")).map(Preset::source).collect()
+}
+
+fn save(sources: &[Source]) {
+    match toml::Value::try_from(sources) {
+        Ok(v) => options::set(MODULE, KEY, v),
+        Err(e) => eprintln!("nirikara updates: cannot save the sources: {e}"),
+    }
+}
+
+/// "12 updates: 9 from pacman, 3 from Flatpak."
+fn summary(counts: &[(Source, u32)]) -> String {
+    let total: u32 = counts.iter().map(|c| c.1).sum();
+    let parts: Vec<String> = counts.iter().filter(|c| c.1 > 0).map(|(s, n)| format!("{n} from {}", s.name)).collect();
+    format!("{total} updates: {}. Click to update.", parts.join(", "))
 }
 
 thread_local! {
@@ -31,15 +90,21 @@ thread_local! {
 
 mod imp {
     use super::*;
-    use std::cell::{Cell, RefCell};
+    use std::cell::Cell;
 
     #[derive(Default, glib::Properties)]
     #[properties(wrapper_type = super::UpdatesIcon)]
     pub struct UpdatesIcon {
-        /// Pending updates.
+        /// Pending updates, from all sources.
         #[property(get, set)]
         pub count: Cell<u32>,
+        /// What the count is made of.
+        #[property(get, set)]
+        pub summary: RefCell<String>,
+        /// Each source of the last check, with its count.
+        pub counts: RefCell<Vec<(Source, u32)>>,
         pub timer: RefCell<Option<glib::SourceId>>,
+        pub monitor: RefCell<Option<gio::FileMonitor>>,
     }
 
     #[glib::object_subclass]
@@ -50,13 +115,13 @@ mod imp {
 
     #[glib::derived_properties]
     impl ObjectImpl for UpdatesIcon {
-        /// The plugin turned on: check now, then every hour.
+        /// The plugin turned on: check now, every hour, and when the sources change.
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
             ICON.with(|i| i.set(Some(&*obj)));
             if is_gallery() {
-                obj.set_count(GALLERY_COUNT);
+                obj.show(vec![(PRESETS[0].source(), GALLERY_COUNT)]);
                 return;
             }
             obj.check();
@@ -68,6 +133,15 @@ mod imp {
                 glib::ControlFlow::Continue
             });
             self.timer.replace(Some(id));
+            // The whole config file: check only when the sources changed.
+            let weak = obj.downgrade();
+            self.monitor.replace(options::watch(move || {
+                let Some(o) = weak.upgrade() else { return };
+                let old: Vec<Source> = o.imp().counts.borrow().iter().map(|c| c.0.clone()).collect();
+                if old != sources() {
+                    o.check();
+                }
+            }));
         }
 
         /// The plugin turned off.
@@ -75,6 +149,7 @@ mod imp {
             if let Some(id) = self.timer.take() {
                 id.remove();
             }
+            self.monitor.take();
         }
     }
 }
@@ -84,16 +159,25 @@ glib::wrapper! {
 }
 
 impl UpdatesIcon {
-    /// Runs the update command, then checks again every 2 minutes for 20 minutes,
-    /// so the count drops once the update is done.
+    fn show(&self, counts: Vec<(Source, u32)>) {
+        self.set_summary(summary(&counts));
+        self.set_count(counts.iter().map(|c| c.1).sum::<u32>());
+        self.imp().counts.replace(counts);
+    }
+
+    /// Runs the update commands of the sources with updates, in one terminal, then
+    /// checks again every 2 minutes for 20 minutes, so the count drops once the update is done.
     fn update(&self) {
         if is_gallery() {
             return;
         }
-        match glib::shell_parse_argv(command()) {
-            Ok(argv) => launch::command(&argv.iter().map(|a| a.to_str().unwrap_or_default()).collect::<Vec<_>>()),
-            Err(e) => eprintln!("nirikara updates: the update command does not parse: {e}"),
+        let commands: Vec<String> = self.imp().counts.borrow().iter().filter(|c| c.1 > 0 && !c.0.update.trim().is_empty()).map(|c| c.0.update.clone()).collect();
+        if commands.is_empty() {
+            return;
         }
+        // `;`, not `&&`: a failing source does not stop the others. The terminal stays open at the end.
+        let script = format!("{}; read -rp 'Done. Press Enter to close.'", commands.join("; "));
+        launch::command(&["xdg-terminal-exec", "sh", "-c", &script]);
         let weak = self.downgrade();
         let mut left = 10;
         glib::timeout_add_seconds_local(120, move || {
@@ -111,23 +195,31 @@ impl UpdatesIcon {
     fn check(&self) {
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
-            let n = pending().await;
-            if let (Some(o), Some(n)) = (weak.upgrade(), n) {
-                o.set_count(n);
+            let mut counts = Vec::new();
+            for source in sources() {
+                let n = pending(&source.check).await;
+                counts.push((source, n));
+            }
+            if let Some(o) = weak.upgrade() {
+                o.show(counts);
             }
         });
     }
 }
 
-/// `checkupdates` prints one line per update, and exits with 2 when there is none.
-/// `None` when it is missing or fails (no network): keep the last count.
-async fn pending() -> Option<u32> {
+/// The number of lines `check` prints. Its exit code is not used: tools disagree
+/// on it (`checkupdates` exits with 2 when there is nothing, `paru -Qua` with 1).
+/// shortcut: a failed check (no network) counts as 0, so the icon may hide until
+/// the next check; keep the last count per source if that gets annoying.
+async fn pending(check: &str) -> u32 {
+    if check.trim().is_empty() {
+        return 0;
+    }
     let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
-    let proc = gio::Subprocess::newv(&["checkupdates".as_ref()], flags).ok()?;
-    let (out, _) = proc.communicate_utf8_future(None).await.ok()?;
-    match proc.exit_status() {
-        0 | 2 => Some(out.map_or(0, |o| o.lines().filter(|l| !l.trim().is_empty()).count() as u32)),
-        _ => None,
+    let Ok(proc) = gio::Subprocess::newv(&["sh".as_ref(), "-c".as_ref(), check.as_ref()], flags) else { return 0 };
+    match proc.communicate_utf8_future(None).await {
+        Ok((Some(out), _)) => out.lines().filter(|l| !l.trim().is_empty()).count() as u32,
+        _ => 0,
     }
 }
 
@@ -140,10 +232,7 @@ impl Extension for UpdatesIcon {
         row.append(&label);
         self.bind_property("count", &label, "label").sync_create().build();
         self.bind_property("count", &row, "visible").transform_to(|_, n: u32| Some(n > 0)).sync_create().build();
-        self.bind_property("count", &row, "tooltip-text")
-            .transform_to(|_, n: u32| Some(format!("{n} updates available. Click to update.")))
-            .sync_create()
-            .build();
+        self.bind_property("summary", &row, "tooltip-text").sync_create().build();
         let click = gtk::GestureClick::new();
         let weak = self.downgrade();
         click.connect_released(move |_, _, _, _| {
@@ -184,7 +273,7 @@ impl Extension for UpdatesKnobs {
         count.set_value(GALLERY_COUNT.into());
         count.connect_value_notify(|r| {
             if let Some(icon) = ICON.with(|i| i.upgrade()) {
-                icon.set_count(r.value() as u32);
+                icon.show(vec![(PRESETS[0].source(), r.value() as u32)]);
             }
         });
         section.add_row(&count);
@@ -208,17 +297,99 @@ mod prefs_imp {
 }
 
 glib::wrapper! {
-    /// The plugin's settings: the update command.
+    /// The plugin's settings: the list of sources.
     pub struct UpdatesPrefs(ObjectSubclass<prefs_imp::UpdatesPrefs>);
+}
+
+/// The list being edited, shared by the rows and the add menu.
+type Sources = Rc<RefCell<Vec<Source>>>;
+
+/// Rebuilds the rows, and the add menu: the installed presets that are not in the
+/// list yet, then a custom source. `open` is the row to expand.
+fn fill(list: &gtk::ListBox, menu: &gio::Menu, sources: &Sources, open: Option<usize>) {
+    list.remove_all();
+    let current = sources.borrow().clone();
+    for (i, s) in current.iter().enumerate() {
+        let row = adw::ExpanderRow::builder().title(&s.name).subtitle(&s.check).expanded(open == Some(i)).build();
+        let remove = gtk::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .tooltip_text("Remove")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        let (l, m, all) = (list.clone(), menu.clone(), sources.clone());
+        remove.connect_clicked(move |_| {
+            all.borrow_mut().remove(i);
+            save(&all.borrow());
+            fill(&l, &m, &all, None);
+        });
+        row.add_suffix(&remove);
+        let fields: [(&str, fn(&mut Source) -> &mut String); 3] = [
+            ("Name", |s| &mut s.name),
+            ("Check Command", |s| &mut s.check),
+            ("Update Command", |s| &mut s.update),
+        ];
+        for (title, field) in fields {
+            let entry = adw::EntryRow::builder().title(title).show_apply_button(true).build();
+            entry.set_text(field(&mut s.clone()));
+            let (all, expander) = (sources.clone(), row.clone());
+            // Saved on Enter or the apply button, not on each key.
+            entry.connect_apply(move |e| {
+                let mut list = all.borrow_mut();
+                *field(&mut list[i]) = e.text().trim().to_string();
+                expander.set_title(&list[i].name);
+                expander.set_subtitle(&list[i].check);
+                save(&list);
+            });
+            row.add_row(&entry);
+        }
+        list.append(&row);
+    }
+    menu.remove_all();
+    let presets = gio::Menu::new();
+    for p in PRESETS.iter().filter(|p| p.installed() && !sources.borrow().iter().any(|s| s.check == p.check)) {
+        presets.append(Some(p.name), Some(&format!("updates.add('{}')", p.name)));
+    }
+    menu.append_section(None, &presets);
+    let custom = gio::Menu::new();
+    custom.append(Some("Custom Source"), Some("updates.add('')"));
+    menu.append_section(None, &custom);
 }
 
 impl Extension for UpdatesPrefs {
     fn create(&self) -> gtk::Widget {
-        let row = adw::EntryRow::builder().title("Update Command").show_apply_button(true).text(command()).build();
-        // Saved on Enter or the apply button, not on each key.
-        row.connect_apply(|r| options::set(MODULE, "command", r.text().trim()));
-        let group = adw::PreferencesGroup::builder().title("Options").build();
-        group.add(&row);
+        let sources: Sources = Rc::new(RefCell::new(sources()));
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        let empty = gtk::Label::builder().label("No sources: the icon never shows").css_classes(["dim-label"]).margin_top(12).margin_bottom(12).build();
+        list.set_placeholder(Some(&empty));
+        let menu = gio::Menu::new();
+        let add = gtk::MenuButton::builder()
+            .icon_name("list-add-symbolic")
+            .tooltip_text("Add a Source")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .menu_model(&menu)
+            .build();
+        let action = gio::SimpleAction::new("add", Some(glib::VariantTy::STRING));
+        let (l, m, all) = (list.clone(), menu.clone(), sources.clone());
+        action.connect_activate(move |_, name| {
+            let name = name.and_then(|n| n.str()).unwrap_or_default();
+            let source = PRESETS.iter().find(|p| p.name == name).map_or_else(|| Source { name: "Custom".into(), ..Default::default() }, Preset::source);
+            all.borrow_mut().push(source);
+            save(&all.borrow());
+            let last = all.borrow().len() - 1;
+            fill(&l, &m, &all, Some(last));
+        });
+        let actions = gio::SimpleActionGroup::new();
+        actions.add_action(&action);
+        fill(&list, &menu, &sources, None);
+        let group = adw::PreferencesGroup::builder()
+            .title("Update Sources")
+            .description("A check command prints one line per update. A click on the icon runs the update commands in your default terminal.")
+            .header_suffix(&add)
+            .build();
+        group.insert_action_group("updates", Some(&actions));
+        group.add(&list);
         let page = adw::PreferencesPage::new();
         page.add(&group);
         page.upcast()
@@ -235,5 +406,24 @@ pub unsafe extern "C" fn peas_register_types(module: *mut c_void) {
         implement::<UpdatesIcon>(module, Point::StatusIcon);
         implement::<UpdatesPrefs>(module, Point::Prefs);
         implement::<UpdatesKnobs>(module, Point::GalleryKnobs);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summary_names_each_source_with_updates() {
+        let flatpak = PRESETS[3].source();
+        let counts = vec![(PRESETS[0].source(), 9), (PRESETS[1].source(), 0), (flatpak, 3)];
+        assert_eq!(summary(&counts), "12 updates: 9 from pacman, 3 from Flatpak. Click to update.");
+    }
+
+    #[test]
+    fn sources_survive_a_round_trip_through_toml() {
+        let list = vec![PRESETS[0].source(), Source { name: "Mine".into(), ..Default::default() }];
+        let value = toml::Value::try_from(&list).unwrap();
+        assert_eq!(value.try_into::<Vec<Source>>().unwrap(), list);
     }
 }
