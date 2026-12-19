@@ -67,5 +67,9 @@ mod tests {
     fn label_is_two_upper_letters() {
         assert_eq!(super::label("English (US)"), "EN");
         assert_eq!(super::label("french"), "FR");
+        // Non-letters are skipped, and letters outside ASCII work.
+        assert_eq!(super::label("(US) intl"), "US");
+        assert_eq!(super::label("Ελληνικά"), "ΕΛ");
+        assert_eq!(super::label("1"), "");
     }
 }
