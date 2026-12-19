@@ -1,36 +1,86 @@
-//! NetworkManager secret agent: NetworkManager asks it for a Wi-Fi password when
-//! a connection has none, or the saved one was refused. The agent asks the user
-//! in the island, one request at a time. nmrs serves the D-Bus side.
+//! NetworkManager secret agent: NetworkManager asks it for a Wi-Fi or VPN
+//! password when a connection has none, or the saved one was refused. The agent
+//! asks the user in the island, one request at a time. nmrs serves the D-Bus side.
 //!
 //! Only root may call an agent (NetworkManager's bus policy), so another app
 //! cannot fake a prompt to phish a password.
 
+use super::vpn_auth;
 use futures_lite::StreamExt;
 use futures_lite::stream::Boxed;
 use gtk::gio;
+use gtk::gio::prelude::*;
 use nirikara_core::{Observable, Shell};
 use nmrs::agent::{SecretAgent, SecretAgentFlags, SecretAgentHandle, SecretRequest, SecretResponder, SecretSetting};
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::rc::{Rc, Weak};
 
 pub const PAGE: &str = "network-secrets";
 
+/// One entry of the prompt.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Field {
+    /// The secret's name for NetworkManager, or the VPN plugin.
+    pub key: String,
+    pub label: String,
+    /// Hidden as you type.
+    pub secret: bool,
+    /// Filled in at first.
+    pub value: String,
+}
+
 /// What the prompt shows.
 #[derive(Clone, Default, PartialEq)]
 pub struct View {
-    /// The network's name.
-    pub name: String,
-    /// 802.1X (enterprise) asks for a user name when the connection has none.
-    pub ask_identity: bool,
-    /// WPA personal: a passphrase is 8 to 63 characters.
+    pub icon: &'static str,
+    pub title: String,
+    pub message: String,
+    pub fields: Vec<Field>,
+    /// The shortest a secret field may be. WPA personal: 8 characters.
     pub min_len: usize,
+}
+
+impl View {
+    fn wifi(name: &str, ask_identity: bool, min_len: usize) -> View {
+        let field = |key: &str, label: &str, secret| Field {
+            key: key.into(),
+            label: label.into(),
+            secret,
+            value: String::new(),
+        };
+        let mut fields = vec![field("password", "Password", true)];
+        if ask_identity {
+            // 802.1X (enterprise) asks for a user name when the connection has none.
+            fields.insert(0, field("identity", "User name", false));
+        }
+        let message = format!("Enter the password for “{name}”.");
+        View { icon: "network-wireless-symbolic", title: "Wi-Fi Password".into(), message, fields, min_len }
+    }
+
+    fn vpn(name: &str, answer: &vpn_auth::Answer) -> View {
+        let or = |s: &str, default: String| if s.is_empty() { default } else { s.to_string() };
+        View {
+            icon: "network-vpn-symbolic",
+            title: or(&answer.title, "VPN Password".into()),
+            message: or(&answer.message, format!("Enter the password for “{name}”.")),
+            fields: answer.fields.clone(),
+            min_len: 0,
+        }
+    }
+}
+
+enum Kind {
+    Psk,
+    Eap,
+    /// The secrets the plugin already knows, sent with the user's answers.
+    Vpn(HashMap<String, String>),
 }
 
 struct Request {
     path: String,
     view: View,
-    eap: bool,
+    kind: Kind,
     /// `None` in the gallery.
     responder: Option<SecretResponder>,
 }
@@ -44,33 +94,89 @@ pub struct Agent {
     shell: Weak<Shell>,
     pub view: Rc<Observable<Option<View>>>,
     queue: RefCell<VecDeque<Request>>,
+    /// VPN requests whose auth dialog has not answered yet, by connection path.
+    /// Withdrawing one cancels it, even before its dialog starts.
+    vpn: RefCell<Vec<(String, gio::Cancellable)>>,
 }
 
 impl Agent {
     pub fn new(shell: &Rc<Shell>) -> Rc<Self> {
-        Rc::new(Agent { shell: Rc::downgrade(shell), view: Observable::new(None), queue: RefCell::default() })
+        let view = Observable::new(None);
+        Rc::new(Agent { shell: Rc::downgrade(shell), view, queue: RefCell::default(), vpn: RefCell::default() })
     }
 
     /// Gallery: a sample request.
     pub fn fake_request(&self) {
-        let view = View { name: "Café Wi-Fi".into(), ask_identity: false, min_len: 8 };
-        self.begin(Request { path: "gallery".into(), view, eap: false, responder: None });
+        let view = View::wifi("Café Wi-Fi", false, 8);
+        self.begin(Request { path: "gallery".into(), view, kind: Kind::Psk, responder: None });
     }
 
-    fn ask(&self, req: SecretRequest) {
+    /// Gallery: a sample VPN request, as OpenVPN asks it.
+    pub fn fake_vpn_request(&self) {
+        let field =
+            |key: &str, label: &str| Field { key: key.into(), label: label.into(), secret: true, value: String::new() };
+        let answer = vpn_auth::Answer {
+            title: "Authentication required".into(),
+            message: "You need to authenticate to access the Virtual Private Network “Work”.".into(),
+            fields: vec![
+                field("password", "Password"),
+                field("x-dynamic-challenge:challenge-response", "Challenge response"),
+            ],
+            known: HashMap::new(),
+        };
+        let view = View::vpn("Work", &answer);
+        self.begin(Request { path: "gallery-vpn".into(), view, kind: Kind::Vpn(answer.known), responder: None });
+    }
+
+    fn ask(self: &Rc<Self>, req: SecretRequest) {
         let interactive = req.flags.contains(SecretAgentFlags::ALLOW_INTERACTION);
-        let (view, eap) = match &req.setting {
-            SecretSetting::WifiPsk { ssid } if interactive => {
-                (View { name: ssid.clone(), ask_identity: false, min_len: 8 }, false)
-            }
+        let (view, kind) = match &req.setting {
+            SecretSetting::WifiPsk { ssid } if interactive => (View::wifi(ssid, false, 8), Kind::Psk),
             SecretSetting::WifiEap { identity, .. } if interactive => {
-                (View { name: req.connection_id.clone(), ask_identity: identity.is_none(), min_len: 1 }, true)
+                (View::wifi(&req.connection_id, identity.is_none(), 1), Kind::Eap)
             }
-            // shortcut: VPN secrets need each plugin's auth dialog; add them when a VPN needs it.
+            // Like GNOME Shell, run the plugin's dialog even without interaction: it may know the secrets.
+            SecretSetting::Vpn { service_type, .. } if let Some(plugin) = vpn_auth::find(service_type) => {
+                // Track it now: NetworkManager may withdraw it before the task runs.
+                let cancel = gio::Cancellable::new();
+                self.vpn.borrow_mut().push((req.connection_path.to_string(), cancel.clone()));
+                let this = self.clone();
+                nirikara_core::spawn(async move { this.ask_vpn(plugin, req, cancel).await });
+                return;
+            }
             // NoSecrets (not UserCanceled) lets NetworkManager ask the next agent.
             _ => return reply(Some(req.responder), |r| r.no_secrets()),
         };
-        self.begin(Request { path: req.connection_path.to_string(), view, eap, responder: Some(req.responder) });
+        self.begin(Request { path: req.connection_path.to_string(), view, kind, responder: Some(req.responder) });
+    }
+
+    async fn ask_vpn(&self, plugin: vpn_auth::Plugin, req: SecretRequest, cancel: gio::Cancellable) {
+        // Withdrawn: nmrs already answered NetworkManager, so stay quiet.
+        let answer = if cancel.is_cancelled() {
+            None
+        } else {
+            let stop = |child: gio::Subprocess| {
+                cancel.connect_cancelled_local(move |_| child.force_exit());
+            };
+            // The task stops when the module stops: close the dialog with it.
+            let mut guard = CancelOnDrop(Some(cancel.clone()));
+            let answer = vpn_auth::run(&plugin, &req, stop).await;
+            guard.0 = None;
+            answer
+        };
+        self.vpn.borrow_mut().retain(|(_, c)| *c != cancel);
+        if cancel.is_cancelled() {
+            return;
+        }
+        let path = req.connection_path.to_string();
+        match answer {
+            None => reply(Some(req.responder), |r| r.cancel()),
+            Some(a) if a.fields.is_empty() => reply(Some(req.responder), move |r| r.vpn_secrets(a.known)),
+            Some(a) => {
+                let view = View::vpn(&req.connection_id, &a);
+                self.begin(Request { path, view, kind: Kind::Vpn(a.known), responder: Some(req.responder) });
+            }
+        }
     }
 
     fn begin(&self, req: Request) {
@@ -97,15 +203,21 @@ impl Agent {
         }
     }
 
-    /// The user's answer. `identity` is used only when the prompt asked for it.
-    pub fn answer(&self, identity: &str, password: &str) {
+    /// The user's answers, one per field of the view.
+    pub fn answer(&self, values: Vec<String>) {
         let Some(req) = self.queue.borrow_mut().pop_front() else { return };
-        let (identity, password) = (identity.to_string(), password.to_string());
-        if req.eap {
-            let identity = req.view.ask_identity.then_some(identity);
-            reply(req.responder, move |r| r.wifi_eap(identity, password));
-        } else {
-            reply(req.responder, move |r| r.wifi_psk(password));
+        let mut answers: HashMap<String, String> = req.view.fields.iter().map(|f| f.key.clone()).zip(values).collect();
+        let mut password = || answers.remove("password").unwrap_or_default();
+        match req.kind {
+            Kind::Psk => reply(req.responder, move |r| r.wifi_psk(password())),
+            Kind::Eap => {
+                let password = password();
+                reply(req.responder, move |r| r.wifi_eap(answers.remove("identity"), password))
+            }
+            Kind::Vpn(mut known) => {
+                known.extend(answers);
+                reply(req.responder, move |r| r.vpn_secrets(known));
+            }
         }
         self.show_front();
     }
@@ -119,6 +231,8 @@ impl Agent {
 
     /// NetworkManager stopped: drops every request and closes the prompt.
     fn withdraw_all(&self) {
+        let all: Vec<_> = self.vpn.borrow().iter().map(|(_, c)| c.clone()).collect();
+        all.iter().for_each(|c| c.cancel());
         let had = !self.queue.borrow().is_empty();
         self.queue.borrow_mut().clear();
         if had {
@@ -128,10 +242,23 @@ impl Agent {
 
     /// NetworkManager withdrew a request. nmrs already answered it.
     fn withdraw(&self, path: &str) {
+        let vpn: Vec<_> = self.vpn.borrow().iter().filter(|(p, _)| p == path).map(|(_, c)| c.clone()).collect();
+        vpn.iter().for_each(|c| c.cancel());
         let front = self.queue.borrow().front().is_some_and(|r| r.path == path);
         self.queue.borrow_mut().retain(|r| r.path != path);
         if front {
             self.show_front();
+        }
+    }
+}
+
+/// Cancels when dropped, unless it was cleared first.
+struct CancelOnDrop(Option<gio::Cancellable>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        if let Some(c) = self.0.take() {
+            c.cancel();
         }
     }
 }

@@ -1,11 +1,12 @@
 //! Network: Wi-Fi, wired and VPN, through NetworkManager.
-//! Status icon, Wi-Fi and VPN tiles, and their sub-pages, and the Wi-Fi password prompt.
+//! Status icon, Wi-Fi and VPN tiles, and their sub-pages, and the Wi-Fi and VPN password prompt.
 
 mod agent;
 mod gallery;
 mod icons;
 mod secret_page;
 mod service;
+mod vpn_auth;
 mod vpn_page;
 mod wifi_page;
 
@@ -27,6 +28,8 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         gallery::add(&net, reg);
         let a = agent.clone();
         reg.gallery_story("Wi-Fi Password", move |_| a.fake_request());
+        let a = agent.clone();
+        reg.gallery_story("VPN Password", move |_| a.fake_vpn_request());
     } else {
         agent::register(&agent);
     }
