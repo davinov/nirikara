@@ -2,5 +2,5 @@
 Module=updates
 Name=System Updates
 Icon=software-update-available-symbolic
-Description=The number of pending updates, from pacman, the AUR, Flatpak or your own commands. A click installs them in your default terminal
+Description=The number of pending updates, from pacman, the AUR, Flatpak or your own commands. Update one source or all of them, in your default terminal
 X-Niri-Shell-API=1

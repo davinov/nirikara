@@ -1,8 +1,9 @@
 //! A nirikara plugin: an island icon with the number of pending updates. Hidden
 //! when the system is up to date. The updates come from a list of sources (pacman,
 //! the AUR, Flatpak, or the user's own): each one has a check command, which prints
-//! one line per update, and an update command. A click runs the update commands of
-//! the sources with updates, in the default terminal (xdg-terminal-exec).
+//! one line per update, and an update command. A click opens an island page with
+//! each source's count. It runs the update commands, of one source or of all
+//! sources with updates, in the default terminal (xdg-terminal-exec).
 //! Built as `libupdates.so`; install it next to `updates.plugin` (see the plugin docs in website/).
 //! In the gallery it runs nothing: a knob sets the count.
 
@@ -23,6 +24,8 @@ const GALLERY_COUNT: u32 = 3;
 const MODULE: &str = "updates";
 /// The option that holds the sources.
 const KEY: &str = "sources";
+/// The app action that opens and closes the island page.
+const PAGE: &str = "plugin.updates";
 
 /// Where updates come from.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -76,11 +79,32 @@ fn save(sources: &[Source]) {
     }
 }
 
-/// "12 updates: 9 from pacman, 3 from Flatpak."
+/// "12 updates: 9 from pacman, 3 from Flatpak"
 fn summary(counts: &[(Source, u32)]) -> String {
     let total: u32 = counts.iter().map(|c| c.1).sum();
     let parts: Vec<String> = counts.iter().filter(|c| c.1 > 0).map(|(s, n)| format!("{n} from {}", s.name)).collect();
-    format!("{total} updates: {}. Click to update.", parts.join(", "))
+    format!("{}: {}", updates(total), parts.join(", "))
+}
+
+/// "1 update", "3 updates", or "Up to date".
+fn updates(n: u32) -> String {
+    match n {
+        0 => "Up to date".into(),
+        1 => "1 update".into(),
+        n => format!("{n} updates"),
+    }
+}
+
+/// The gallery's fake counts: `n` from pacman, 2 from the AUR when `n` is not 0, none from Flatpak.
+fn fake(n: u32) -> Vec<(Source, u32)> {
+    vec![(PRESETS[0].source(), n), (PRESETS[1].source(), if n > 0 { 2 } else { 0 }), (PRESETS[3].source(), 0)]
+}
+
+/// Opens or closes the island page.
+fn toggle_page() {
+    if let Some(shell) = gio::Application::default() {
+        shell.activate_action(PAGE, None);
+    }
 }
 
 thread_local! {
@@ -123,7 +147,7 @@ mod imp {
             let obj = self.obj();
             ICON.with(|i| i.set(Some(&*obj)));
             if is_gallery() {
-                obj.show(vec![(PRESETS[0].source(), GALLERY_COUNT)]);
+                obj.show(fake(GALLERY_COUNT));
                 return;
             }
             obj.check();
@@ -161,19 +185,32 @@ glib::wrapper! {
 }
 
 impl UpdatesIcon {
+    /// Counts first, then the notify: the page redraws from them. It notifies even
+    /// when the text did not change, as a source with no updates may have come or gone.
     fn show(&self, counts: Vec<(Source, u32)>) {
-        self.set_summary(summary(&counts));
-        self.set_count(counts.iter().map(|c| c.1).sum::<u32>());
+        let total = counts.iter().map(|c| c.1).sum::<u32>();
+        self.imp().summary.replace(summary(&counts));
         self.imp().counts.replace(counts);
+        self.set_count(total);
+        self.notify_summary();
     }
 
-    /// Runs the update commands of the sources with updates, in one terminal, then
-    /// checks again every 2 minutes for 20 minutes, so the count drops once the update is done.
-    fn update(&self) {
+    /// Runs the update command of source `only`, or of every source with updates,
+    /// in one terminal. Then checks again every 2 minutes for 20 minutes, so the
+    /// count drops once the update is done.
+    fn update(&self, only: Option<usize>) {
         if is_gallery() {
-            return;
+            return eprintln!("updates: update {only:?} (gallery: nothing runs)");
         }
-        let commands: Vec<String> = self.imp().counts.borrow().iter().filter(|c| c.1 > 0 && !c.0.update.trim().is_empty()).map(|c| c.0.update.clone()).collect();
+        let commands: Vec<String> = self
+            .imp()
+            .counts
+            .borrow()
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| only.map_or(c.1 > 0, |o| o == *i) && !c.0.update.trim().is_empty())
+            .map(|(_, c)| c.0.update.clone())
+            .collect();
         if commands.is_empty() {
             return;
         }
@@ -236,15 +273,8 @@ impl Extension for UpdatesIcon {
         row.append(&label);
         self.bind_property("count", &label, "label").sync_create().build();
         self.bind_property("count", &row, "visible").transform_to(|_, n: u32| Some(n > 0)).sync_create().build();
+        // A click opens the island page: the shell handles it.
         self.bind_property("summary", &row, "tooltip-text").sync_create().build();
-        let click = gtk::GestureClick::new();
-        let weak = self.downgrade();
-        click.connect_released(move |_, _, _, _| {
-            if let Some(o) = weak.upgrade() {
-                o.update();
-            }
-        });
-        row.add_controller(click);
         row.upcast()
     }
 }
@@ -277,7 +307,7 @@ impl Extension for UpdatesKnobs {
         count.set_value(GALLERY_COUNT.into());
         count.connect_value_notify(|r| {
             if let Some(icon) = ICON.with(|i| i.upgrade()) {
-                icon.show(vec![(PRESETS[0].source(), r.value() as u32)]);
+                icon.show(fake(r.value() as u32));
             }
         });
         section.add_row(&count);
@@ -400,6 +430,104 @@ impl Extension for UpdatesPrefs {
     }
 }
 
+mod page_imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct UpdatesPage;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for UpdatesPage {
+        const NAME: &'static str = "NirikaraUpdatesPage";
+        type Type = super::UpdatesPage;
+    }
+
+    impl ObjectImpl for UpdatesPage {}
+}
+
+glib::wrapper! {
+    /// The island page: each source with its count, and buttons to update.
+    pub struct UpdatesPage(ObjectSubclass<page_imp::UpdatesPage>);
+}
+
+/// Runs an update from the page, then closes it.
+fn run(only: Option<usize>) {
+    toggle_page();
+    if let Some(icon) = ICON.with(|i| i.upgrade()) {
+        icon.update(only);
+    }
+}
+
+/// Rebuilds the page from the icon's last check.
+fn fill_page(icon: &UpdatesIcon, state: &gtk::Label, list: &gtk::ListBox, all: &gtk::Button) {
+    state.set_label(&updates(icon.count()));
+    all.set_sensitive(icon.count() > 0);
+    list.remove_all();
+    for (i, (source, n)) in icon.imp().counts.borrow().iter().enumerate() {
+        let row = adw::ActionRow::builder().title(&source.name).subtitle(updates(*n)).build();
+        if *n > 0 {
+            let button = gtk::Button::builder().label("Update").valign(gtk::Align::Center).build();
+            button.connect_clicked(move |_| run(Some(i)));
+            row.add_suffix(&button);
+        }
+        list.append(&row);
+    }
+}
+
+impl Extension for UpdatesPage {
+    fn create(&self) -> gtk::Widget {
+        // Laid out like the KDE Connect page: a title with a link to the settings,
+        // the list, then the main action.
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .css_classes(["island-page", "panel"])
+            .width_request(340)
+            .build();
+        let head = gtk::Box::builder().spacing(6).build();
+        let titles = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Center).build();
+        titles.append(&gtk::Label::builder().label("System Updates").css_classes(["title-4"]).xalign(0.0).build());
+        let state = gtk::Label::builder().css_classes(["caption", "dim-label"]).xalign(0.0).build();
+        titles.append(&state);
+        head.append(&titles);
+        let settings = gtk::Button::builder()
+            .icon_name("emblem-system-symbolic")
+            .tooltip_text("Update Sources")
+            .css_classes(["round"])
+            .valign(gtk::Align::Center)
+            .build();
+        settings.connect_clicked(|_| {
+            toggle_page();
+            if !is_gallery() {
+                launch::settings(Some(PAGE));
+            }
+        });
+        head.append(&settings);
+        root.append(&head);
+
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        let empty = gtk::Label::builder().label("No update sources").css_classes(["dim-label"]).margin_top(12).margin_bottom(12).build();
+        list.set_placeholder(Some(&empty));
+        root.append(&list);
+
+        let all = gtk::Button::builder().label("Update All").halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+        all.connect_clicked(|_| run(None));
+        root.append(&all);
+
+        // The icon object holds the counts: the shell creates every object before any widget.
+        if let Some(icon) = ICON.with(|i| i.upgrade()) {
+            fill_page(&icon, &state, &list, &all);
+            let (state, list, all) = (state.downgrade(), list.downgrade(), all.downgrade());
+            icon.connect_summary_notify(move |icon| {
+                if let (Some(s), Some(l), Some(a)) = (state.upgrade(), list.upgrade(), all.upgrade()) {
+                    fill_page(icon, &s, &l, &a);
+                }
+            });
+        }
+        root.upcast()
+    }
+}
+
 /// libpeas calls it when it loads the plugin.
 ///
 /// # Safety
@@ -408,6 +536,7 @@ impl Extension for UpdatesPrefs {
 pub unsafe extern "C" fn peas_register_types(module: *mut c_void) {
     unsafe {
         implement::<UpdatesIcon>(module, Point::StatusIcon);
+        implement::<UpdatesPage>(module, Point::IslandPage);
         implement::<UpdatesPrefs>(module, Point::Prefs);
         implement::<UpdatesKnobs>(module, Point::GalleryKnobs);
     }
@@ -421,7 +550,9 @@ mod tests {
     fn summary_names_each_source_with_updates() {
         let flatpak = PRESETS[3].source();
         let counts = vec![(PRESETS[0].source(), 9), (PRESETS[1].source(), 0), (flatpak, 3)];
-        assert_eq!(summary(&counts), "12 updates: 9 from pacman, 3 from Flatpak. Click to update.");
+        assert_eq!(summary(&counts), "12 updates: 9 from pacman, 3 from Flatpak");
+        assert_eq!(updates(0), "Up to date");
+        assert_eq!(updates(1), "1 update");
     }
 
     #[test]
