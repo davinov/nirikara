@@ -1,12 +1,12 @@
 //! Removable drives (UDisks2): a notification to open or eject a drive
 //! when it is plugged in, and an eject button while one is mounted.
 
+mod gallery;
 mod service;
 
 pub use service::*;
 
 use adw::prelude::*;
-use nirikara_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
 use nirikara_core::{Module, Registry, Shell};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,7 +23,7 @@ pub const MODULE: Module = Module {
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let drives = Drives::new();
     if nirikara_core::is_fake() {
-        gallery(&drives, reg);
+        gallery::add(&drives, reg);
     }
 
     // The notification goes through the notifications module: none while it is off.
@@ -79,27 +79,5 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
             nirikara_core::widgets::name(&b, &text);
         });
         button.upcast()
-    });
-}
-
-/// Gallery: a drive knob, and a story for a drive being plugged in.
-fn gallery(drives: &Rc<Drives>, reg: &mut Registry) {
-    let usb = Drive { block: "/fake/sdb1".into(), drive: "/fake/usb".into(), name: "USB Stick".into(), mount: None };
-    let row = section("Removable Drive");
-    let mounted = switch_row("Mounted", true);
-    row.add_row(&mounted);
-    let (r, m, st, u) = (row.clone(), mounted.clone(), drives.list.clone(), usb.clone());
-    let apply: Apply = Rc::new(move || {
-        let mount = m.is_active().then(|| "/run/media/me/USB".to_string());
-        st.update(if r.enables_expansion() { vec![Drive { mount, ..u.clone() }] } else { Vec::new() });
-    });
-    apply();
-    on_enable(&row, &apply);
-    on_switch(&mounted, &apply);
-    reg.gallery_row("hardware", "", &row);
-    let d = drives.clone();
-    reg.gallery_story("Island: drive plugged in", move |_| {
-        d.list.update(vec![usb.clone()]);
-        d.plugged.set(Some(usb.clone()));
     });
 }

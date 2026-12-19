@@ -1,10 +1,11 @@
 //! The title of the window in view, with its app icon, in the top-left wing.
 //! Each screen shows the active window of its own workspace.
 
+mod gallery;
+
 use adw::prelude::*;
-use nirikara_core::knobs::switch;
 use nirikara_core::layer::Side;
-use nirikara_core::niri::{NiriState, Win, fake};
+use nirikara_core::niri::{NiriState, Win};
 use nirikara_core::prefs::{Prefs, spin_row, switch_row};
 use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
@@ -15,7 +16,7 @@ pub const MODULE: Module = Module { id: "window-title", title: "Window Title", i
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     if nirikara_core::is_fake() {
-        gallery(shell, reg);
+        gallery::add(shell, reg);
     }
     let finder = Finder::new();
     reg.wing_item(Side::TopLeft, move |ctx| {
@@ -82,23 +83,6 @@ fn show_title(labels: &gtk::Stack, title: &str) {
 fn in_view<'a>(s: &'a NiriState, connector: Option<&str>) -> Option<&'a Win> {
     let ws = s.workspaces.iter().find(|w| w.is_active && w.output.as_deref() == connector)?;
     s.windows.iter().find(|w| Some(w.id) == ws.active_window_id)
-}
-
-/// Gallery: the first window is in view, with a short or a long title.
-fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
-    let niri = shell.niri.state.clone();
-    let set = move |long: bool| {
-        let mut s = niri.get();
-        let Some(ws) = s.workspaces.iter_mut().find(|w| w.is_active) else { return };
-        ws.active_window_id = Some(1);
-        let id = ws.id;
-        if let Some(w) = s.windows.iter_mut().find(|w| w.id == 1) {
-            w.workspace_id = Some(id);
-            w.title = Some(if long { "Quarterly report — final version (2) — reviewed by the whole team.odt" } else { fake::TITLE }.into());
-        }
-        niri.update(s);
-    };
-    reg.gallery_row("shell", "Wings", &switch("Long Window Title", false, set));
 }
 
 #[cfg(test)]

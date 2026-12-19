@@ -1,12 +1,12 @@
 //! Screen brightness, through the backlight in sysfs.
 //! Slider in quick settings, and the OSD on each change.
 
+mod gallery;
 mod service;
 
 pub use service::*;
 
 use adw::prelude::*;
-use nirikara_core::knobs::{bind, on_spin, section, spin_row};
 use nirikara_core::widgets::slider::Slider;
 use nirikara_core::{Module, Registry, Shell};
 use std::cell::Cell;
@@ -19,7 +19,7 @@ pub const ICON: &str = "display-brightness-symbolic";
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let brightness = Brightness::new();
     if nirikara_core::is_fake() {
-        gallery(&brightness, reg);
+        gallery::add(&brightness, reg);
     }
 
     let started = Cell::new(false);
@@ -48,16 +48,4 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         });
         slider.root.upcast()
     });
-}
-
-/// Gallery: a backlight section.
-fn gallery(brightness: &Rc<Brightness>, reg: &mut Registry) {
-    brightness.level.set(Some(0.8));
-    let row = section("Backlight");
-    let level = spin_row("Brightness", 1.0, 0.05, 0.8);
-    row.add_row(&level);
-    let (l, w) = (level.clone(), level.clone());
-    let apply = bind(&row, &brightness.level, move || l.value(), move |v| w.set_value(*v));
-    on_spin(&level, &apply);
-    reg.gallery_row("hardware", "", &row);
 }
