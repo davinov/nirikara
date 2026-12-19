@@ -2,8 +2,9 @@
 //! to the next layout. niri owns the layouts: the shell only reads them.
 
 use gtk::prelude::*;
-use niri_ipc::{Action, KeyboardLayouts, LayoutSwitchTarget};
+use niri_ipc::{Action, LayoutSwitchTarget};
 use nirikara_core::knobs::spin;
+use nirikara_core::niri::fake;
 use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
@@ -62,15 +63,12 @@ fn short(name: &str) -> String {
 
 /// Gallery: a number of fake layouts. One layout hides the label.
 fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
-    const NAMES: [&str; 4] = ["English (US)", "English (UK)", "French", "German"];
     let niri = shell.niri.state.clone();
-    let set = move |n: usize| {
+    let row = spin("Keyboard Layouts", 0.0, fake::LAYOUTS.len() as f64, 1.0, 2.0, move |v| {
         let mut s = niri.get();
-        s.keyboard = (n > 0).then(|| KeyboardLayouts { names: NAMES[..n].iter().map(|n| n.to_string()).collect(), current_idx: 0 });
+        s.keyboard = fake::keyboard(v as usize);
         niri.update(s);
-    };
-    set(2);
-    let row = spin("Keyboard Layouts", 0.0, NAMES.len() as f64, 1.0, 2.0, move |v| set(v as usize));
+    });
     reg.gallery_row("hardware", "", &row);
 }
 

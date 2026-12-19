@@ -4,7 +4,7 @@
 use adw::prelude::*;
 use nirikara_core::knobs::switch;
 use nirikara_core::layer::Side;
-use nirikara_core::niri::{NiriState, Win};
+use nirikara_core::niri::{NiriState, Win, fake};
 use nirikara_core::prefs::{Prefs, spin_row, switch_row};
 use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
@@ -94,11 +94,10 @@ fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
         let id = ws.id;
         if let Some(w) = s.windows.iter_mut().find(|w| w.id == 1) {
             w.workspace_id = Some(id);
-            w.title = Some(if long { "Quarterly report — final version (2) — reviewed by the whole team.odt" } else { "Documents" }.into());
+            w.title = Some(if long { "Quarterly report — final version (2) — reviewed by the whole team.odt" } else { fake::TITLE }.into());
         }
         niri.update(s);
     };
-    set(false);
     reg.gallery_row("shell", "Wings", &switch("Long Window Title", false, set));
 }
 

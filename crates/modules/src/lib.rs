@@ -106,10 +106,8 @@ pub fn all() -> Vec<Module> {
         // After the other modules with a status icon: the battery last.
         battery::MODULE,
         workspaces::MODULE,
-        // After workspaces: its gallery resets the fake niri state.
         keyboard::MODULE,
         dock::MODULE,
-        // After the dock: its gallery gives a title to the dock's fake windows.
         window_title::MODULE,
         tray::MODULE,
         background::MODULE,

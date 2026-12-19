@@ -9,7 +9,7 @@ use niri_ipc::{Action, Workspace, WorkspaceReferenceArg};
 use nirikara_core::autohide::{self, EdgeStrip, Parker};
 use nirikara_core::knobs::spin;
 use nirikara_core::layer::{self, Side};
-use nirikara_core::niri::NiriState;
+use nirikara_core::niri::{NiriState, fake};
 use nirikara_core::prefs::{Prefs, switch_row};
 use nirikara_core::{Module, Registry, Shell, css, widgets, wings};
 use std::cell::{Cell, RefCell};
@@ -260,28 +260,12 @@ fn dot(niri: &Rc<nirikara_core::niri::Niri>, ws: &Workspace) -> gtk::Button {
     b
 }
 
-/// Gallery: `count` workspaces on the gallery's screen (no connector), the first one active.
-fn workspaces(count: u8) -> NiriState {
-    let ws = |idx: u8| Workspace {
-        id: idx.into(),
-        idx,
-        name: None,
-        output: None,
-        is_urgent: false,
-        is_active: idx == 1,
-        is_focused: idx == 1,
-        active_window_id: None,
-    };
-    NiriState { workspaces: (1..=count).map(ws).collect(), ..Default::default() }
-}
-
+/// Gallery: a knob for the number of workspaces.
 fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
-    shell.niri.state.set(workspaces(4));
     let niri = shell.niri.state.clone();
-    // Only the workspaces: other modules fake the rest of the state (the dock's windows).
     let row = spin("Workspaces", 0.0, 9.0, 1.0, 4.0, move |v| {
         let mut s = niri.get();
-        s.workspaces = workspaces(v as u8).workspaces;
+        s.workspaces = fake::workspaces(v as u8);
         niri.update(s);
     });
     reg.gallery_row("shell", "Wings", &row);

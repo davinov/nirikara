@@ -12,7 +12,7 @@ use nirikara_core::autohide::{self, EdgeStrip, Parker};
 use niri_ipc::Action;
 use nirikara_core::knobs::{spin, switch};
 use nirikara_core::layer::{self, Side};
-use nirikara_core::niri::{NiriState, Win};
+use nirikara_core::niri::{NiriState, Win, fake};
 use nirikara_core::prefs::{Prefs, spin_row};
 use nirikara_core::{Module, Observable, Registry, Shell, css, on_drop, widgets, wings};
 use std::cell::{Cell, RefCell};
@@ -553,17 +553,13 @@ fn prefs(p: &mut Prefs) {
 
 /// Gallery: a few windows of common apps, and whether one is under the dock.
 fn gallery(shell: &Rc<Shell>, reg: &mut Registry, cover: &Rc<Observable<bool>>) {
-    const APPS: [&str; 4] = ["org.gnome.Nautilus", "firefox", "org.gnome.Console", "org.gnome.Calculator"];
     let niri = shell.niri.state.clone();
-    let set = move |n: usize| {
+    let set = move |v: f64| {
         let mut s = niri.get();
-        s.windows = (0..n)
-            .map(|i| Win { id: i as u64 + 1, app_id: Some(APPS[i % APPS.len()].into()), is_focused: i == 0, ..Default::default() })
-            .collect();
+        s.windows = fake::windows(v as usize);
         niri.update(s);
     };
-    set(3);
-    reg.gallery_row("shell", "Dock", &spin("Open Windows", 0.0, 8.0, 1.0, 3.0, move |v| set(v as usize)));
+    reg.gallery_row("shell", "Dock", &spin("Open Windows", 0.0, 8.0, 1.0, 3.0, set));
     let c = cover.clone();
     reg.gallery_row("shell", "Dock", &switch("A Window Has the Focus", false, move |on| c.update(on)));
 }
