@@ -42,6 +42,21 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         Page { widget: picker.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())), on_hide: None }
     });
     reg.gallery_story("Emoji", |i| i.show("emoji"));
+    reg.gallery_story("Emoji: nothing found", |i| {
+        i.show("emoji");
+        if let Some(e) = find_entry(&i.root, false) {
+            e.set_text("xyzzy");
+        }
+    });
+}
+
+/// The search entry of the emoji page, for the gallery.
+fn find_entry(w: &gtk::Widget, inside: bool) -> Option<gtk::SearchEntry> {
+    let inside = inside || w.has_css_class("emoji");
+    if let Some(e) = w.downcast_ref::<gtk::SearchEntry>().filter(|_| inside) {
+        return Some(e.clone());
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| find_entry(&c, inside))
 }
 
 struct Picker {
@@ -128,9 +143,7 @@ impl Picker {
             p.terms.replace(data::fold(&e.text()));
             p.grid.invalidate_filter();
             p.scroll.vadjustment().set_value(0.0);
-            let none = p.first_visible().is_none();
-            p.scroll.set_visible(!none);
-            p.empty.set_visible(none);
+            p.show_empty();
         });
         // Typing while the grid has the focus goes to the search.
         // Not the entry's key capture: it would also take the arrow keys.
@@ -248,9 +261,12 @@ impl Picker {
                     p.grid.append(&c);
                 }
                 if start.elapsed() > Duration::from_millis(4) {
+                    // A search may have run before its emoji were added.
+                    p.show_empty();
                     return glib::ControlFlow::Continue;
                 }
             }
+            p.show_empty();
             glib::ControlFlow::Break
         });
     }
@@ -263,6 +279,13 @@ impl Picker {
         let Some(e) = usize::try_from(index).ok().and_then(|i| self.shown.borrow().get(i).cloned()) else { return true };
         // The recent ones are also in their group: shown once.
         index as usize >= self.recent.get() && e.matches(&terms)
+    }
+
+    /// Shows "No emoji found" in place of the grid when nothing matches.
+    fn show_empty(&self) {
+        let none = self.first_visible().is_none();
+        self.scroll.set_visible(!none);
+        self.empty.set_visible(none);
     }
 
     fn first_visible(&self) -> Option<usize> {
