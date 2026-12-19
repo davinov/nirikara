@@ -1,2 +1,8 @@
 target/
 /shots/
+# makepkg output in contrib/arch: the git clone, the build folders and the package.
+/contrib/arch/nirikara/
+/contrib/arch/src/
+/contrib/arch/pkg/
+/contrib/arch/*.pkg.tar.zst
+/contrib/arch/*.log
