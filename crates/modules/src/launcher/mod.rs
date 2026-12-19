@@ -1,6 +1,7 @@
 //! App launcher: an island page. Type to filter, Enter or click to start.
 
 mod page;
+mod prefs;
 mod providers;
 
 use adw::prelude::*;
@@ -57,4 +58,5 @@ fn prefs(p: &mut Prefs) {
     let row = switch_row("Button in the Island", on, p.set(|c, on: bool| c.launcher.island_button = on));
     row.set_subtitle("A button at the start of the island opens the launcher");
     p.row("shell", "Behavior", &row);
+    prefs::add(p);
 }

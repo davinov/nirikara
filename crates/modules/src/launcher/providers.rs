@@ -34,8 +34,19 @@ enum Source {
     Fake(fn(&[String]) -> Vec<Meta>),
 }
 
-pub struct Provider {
+/// A provider that is installed, turned on or not.
+pub struct Info {
+    /// The app's desktop id: GNOME's settings name providers by it.
+    pub id: String,
     /// The provider's app: its name and icon head its group.
+    pub name: String,
+    pub icon: Option<gio::Icon>,
+    /// Off until the user turns it on.
+    pub default_disabled: bool,
+    source: Source,
+}
+
+pub struct Provider {
     pub name: String,
     pub icon: Option<gio::Icon>,
     source: Source,
@@ -43,11 +54,27 @@ pub struct Provider {
     last: RefCell<Option<(Vec<String>, Vec<String>)>>,
 }
 
-/// GNOME's choices for search providers, made in GNOME Settings > Search.
+const SCHEMA: &str = "org.gnome.desktop.search-providers";
+
+/// GNOME's search settings, or `None` when the schema is missing. In fake
+/// mode they stay in memory: the gallery never writes to dconf.
+pub fn settings() -> Option<gio::Settings> {
+    gio::SettingsSchemaSource::default()?.lookup(SCHEMA, true)?;
+    if !nirikara_core::is_fake() {
+        return Some(gio::Settings::new(SCHEMA));
+    }
+    thread_local! {
+        static MEMORY: gio::Settings = gio::Settings::with_backend(SCHEMA, &gio::memory_settings_backend_new());
+    }
+    Some(MEMORY.with(|s| s.clone()))
+}
+
+/// GNOME's choices for search providers, made in GNOME Settings > Search
+/// or in the launcher's settings.
 #[derive(Default)]
-struct Choices {
+pub struct Choices {
     /// No provider at all.
-    off: bool,
+    pub off: bool,
     disabled: Vec<String>,
     /// Providers that are off by default, turned on.
     enabled: Vec<String>,
@@ -56,12 +83,11 @@ struct Choices {
 }
 
 impl Choices {
-    fn load() -> Self {
-        const SCHEMA: &str = "org.gnome.desktop.search-providers";
-        if gio::SettingsSchemaSource::default().and_then(|s| s.lookup(SCHEMA, true)).is_none() {
-            return Self::default();
-        }
-        let gs = gio::Settings::new(SCHEMA);
+    pub fn load() -> Self {
+        settings().map(|gs| Self::read(&gs)).unwrap_or_default()
+    }
+
+    pub fn read(gs: &gio::Settings) -> Self {
         let strv = |key: &str| -> Vec<String> { gs.strv(key).iter().map(|s| s.to_string()).collect() };
         Self {
             off: gs.boolean("disable-external"),
@@ -73,49 +99,88 @@ impl Choices {
 
     /// As in GNOME: a provider that is off by default must be in `enabled`,
     /// the others must not be in `disabled`.
-    fn allows(&self, id: &str, default_disabled: bool) -> bool {
+    pub fn allows(&self, id: &str, default_disabled: bool) -> bool {
         let has = |l: &[String]| l.iter().any(|s| s == id);
         if default_disabled { has(&self.enabled) } else { !has(&self.disabled) }
+    }
+
+    /// Turns a provider on or off, and saves it as GNOME Settings does.
+    pub fn set(&mut self, gs: &gio::Settings, id: &str, default_disabled: bool, on: bool) {
+        let (key, list) = self.turn(id, default_disabled, on);
+        if let Err(e) = gs.set_strv(key, list) {
+            eprintln!("cannot save search providers: {e}");
+        }
+    }
+
+    /// Changes the list that holds `id`, and returns its key and new value.
+    fn turn(&mut self, id: &str, default_disabled: bool, on: bool) -> (&'static str, &[String]) {
+        let (key, list) =
+            if default_disabled { ("enabled", &mut self.enabled) } else { ("disabled", &mut self.disabled) };
+        list.retain(|s| s != id);
+        if on == default_disabled {
+            list.push(id.into());
+        }
+        (key, list.as_slice())
     }
 
     /// Where `id` goes: the ones in `sort-order` first, the others after.
     fn rank(&self, id: &str) -> usize {
         self.order.iter().position(|s| s == id).unwrap_or(usize::MAX)
     }
+
+    /// Puts `list` in GNOME's order. It must be sorted by name before.
+    pub fn sort(&self, list: &mut [Info]) {
+        list.sort_by_key(|i| self.rank(&i.id));
+    }
 }
 
-/// The providers installed and turned on, in GNOME's order, then by app name.
+/// Saves the providers' order, all of them, as GNOME Settings does.
+pub fn save_order(gs: &gio::Settings, ids: &[String]) {
+    if let Err(e) = gs.set_strv("sort-order", ids) {
+        eprintln!("cannot save search providers: {e}");
+    }
+}
+
+/// The providers turned on, in GNOME's order, then by app name.
 /// `apps` are the apps a user sees: a provider whose app is missing or hidden
 /// is left out.
 pub fn load(apps: &[gio::AppInfo]) -> Vec<Rc<Provider>> {
-    if nirikara_core::is_fake() {
-        return fake();
-    }
     let choices = Choices::load();
     if choices.off {
         return Vec::new();
     }
-    let mut seen = Vec::new();
-    let mut list = Vec::new();
+    let mut list: Vec<Info> =
+        installed(apps).into_iter().filter(|i| choices.allows(&i.id, i.default_disabled)).collect();
+    choices.sort(&mut list);
+    list.into_iter()
+        .map(|i| Rc::new(Provider { name: i.name, icon: i.icon, source: i.source, last: RefCell::default() }))
+        .collect()
+}
+
+/// All the providers installed for `apps`, on or off, by app name.
+pub fn installed(apps: &[gio::AppInfo]) -> Vec<Info> {
+    if nirikara_core::is_fake() {
+        return fake();
+    }
+    let mut list: Vec<Info> = Vec::new();
     for dir in glib::system_data_dirs() {
         let Ok(files) = std::fs::read_dir(dir.join("gnome-shell/search-providers")) else { continue };
         let mut files: Vec<_> =
             files.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "ini")).collect();
         files.sort();
         for file in files {
-            let Some((id, p)) = read(&file, apps, &choices) else { continue };
+            let Some(info) = read(&file, apps) else { continue };
             // The first data dir wins, as for desktop files.
-            if !seen.contains(&id) {
-                list.push((choices.rank(&id), Rc::new(p)));
-                seen.push(id);
+            if !list.iter().any(|i| i.id == info.id) {
+                list.push(info);
             }
         }
     }
-    list.sort_by_key(|(rank, p)| (*rank, p.name.to_lowercase()));
-    list.into_iter().map(|(_, p)| p).collect()
+    list.sort_by_key(|i| i.name.to_lowercase());
+    list
 }
 
-fn read(file: &std::path::Path, apps: &[gio::AppInfo], choices: &Choices) -> Option<(String, Provider)> {
+fn read(file: &std::path::Path, apps: &[gio::AppInfo]) -> Option<Info> {
     let kf = glib::KeyFile::new();
     kf.load_from_file(file, glib::KeyFileFlags::NONE).ok()?;
     let get = |key: &str| kf.string(GROUP, key).ok().map(String::from);
@@ -123,12 +188,14 @@ fn read(file: &std::path::Path, apps: &[gio::AppInfo], choices: &Choices) -> Opt
         return None;
     }
     let id = get("DesktopId")?;
-    if !choices.allows(&id, kf.boolean(GROUP, "DefaultDisabled").unwrap_or(false)) {
-        return None;
-    }
     let app = apps.iter().find(|a| a.id().as_deref() == Some(id.as_str()))?;
-    let source = Source::Bus { name: get("BusName")?, path: get("ObjectPath")? };
-    Some((id, Provider { name: app.display_name().into(), icon: app.icon(), source, last: RefCell::default() }))
+    Some(Info {
+        id,
+        name: app.display_name().into(),
+        icon: app.icon(),
+        default_disabled: kf.boolean(GROUP, "DefaultDisabled").unwrap_or(false),
+        source: Source::Bus { name: get("BusName")?, path: get("ObjectPath")? },
+    })
 }
 
 impl Provider {
@@ -236,16 +303,31 @@ fn meta(m: &HashMap<String, Variant>) -> Meta {
 
 // Gallery: a few providers on fake data.
 
-fn fake() -> Vec<Rc<Provider>> {
-    let provider = |name: &str, icons: &[&str], f| {
-        let icon = gio::ThemedIcon::from_names(icons).upcast();
-        Rc::new(Provider { name: name.into(), icon: Some(icon), source: Source::Fake(f), last: RefCell::default() })
-    };
-    vec![
-        provider("Calculator", &["org.gnome.Calculator", "accessories-calculator"], fake_calculator),
-        provider("Files", &["org.gnome.Nautilus", "system-file-manager"], fake_files),
-        provider("Settings", &["org.gnome.Settings", "preferences-system"], fake_settings),
-    ]
+/// (app, name, fallback icon, off by default, results). Characters is off,
+/// as in GNOME, to show that state in the settings.
+type Fake = (&'static str, &'static str, &'static str, bool, fn(&[String]) -> Vec<Meta>);
+
+const FAKE: [Fake; 4] = [
+    ("org.gnome.Calculator", "Calculator", "accessories-calculator", false, fake_calculator),
+    ("org.gnome.Characters", "Characters", "accessories-character-map", true, fake_none),
+    ("org.gnome.Nautilus", "Files", "system-file-manager", false, fake_files),
+    ("org.gnome.Settings", "Settings", "preferences-system", false, fake_settings),
+];
+
+fn fake() -> Vec<Info> {
+    FAKE.iter()
+        .map(|&(app, name, icon, default_disabled, f)| Info {
+            id: format!("{app}.desktop"),
+            name: name.into(),
+            icon: Some(gio::ThemedIcon::from_names(&[app, icon]).upcast()),
+            default_disabled,
+            source: Source::Fake(f),
+        })
+        .collect()
+}
+
+fn fake_none(_: &[String]) -> Vec<Meta> {
+    Vec::new()
 }
 
 fn fake_meta(name: &str, description: &str, icon: Option<&str>) -> Meta {
@@ -345,5 +427,20 @@ mod tests {
         assert!(c.allows("c.desktop", false));
         assert!(c.rank("d.desktop") > c.rank("c.desktop"));
         assert!(c.rank("a.desktop") > c.rank("d.desktop"));
+    }
+
+    #[test]
+    fn turn() {
+        let mut c = Choices::default();
+        assert_eq!(c.turn("a.desktop", false, false), ("disabled", &terms("a.desktop")[..]));
+        assert!(!c.allows("a.desktop", false));
+        assert_eq!(c.turn("a.desktop", false, true), ("disabled", &[][..]));
+        assert!(c.allows("a.desktop", false));
+        assert_eq!(c.turn("b.desktop", true, true), ("enabled", &terms("b.desktop")[..]));
+        assert!(c.allows("b.desktop", true));
+        c.turn("b.desktop", true, true);
+        assert_eq!(c.enabled.len(), 1);
+        c.turn("b.desktop", true, false);
+        assert!(!c.allows("b.desktop", true));
     }
 }
