@@ -7,7 +7,7 @@ mod service;
 pub use service::*;
 
 use adw::prelude::*;
-use nirikara_core::knobs::{Apply, on_enable, section};
+use nirikara_core::knobs::{bind, section};
 use nirikara_core::widgets::tile::Tile;
 use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
@@ -69,17 +69,14 @@ fn gallery(pp: &Rc<PowerProfiles>, reg: &mut Registry) {
     let row = section("Power Profiles");
     let profile = adw::ComboRow::builder().title("Profile").model(&gtk::StringList::new(&PROFILES)).selected(1).build();
     row.add_row(&profile);
-    let (r, p, st) = (row.clone(), profile.clone(), pp.active.clone());
-    let apply: Apply =
-        Rc::new(move || st.update(r.enables_expansion().then(|| PROFILES[p.selected() as usize].to_string())));
-    on_enable(&row, &apply);
-    let a = apply.clone();
-    profile.connect_selected_notify(move |_| a());
+    let (p, w) = (profile.clone(), profile.clone());
     // The Power Mode tile and page change the profile.
-    pp.active.subscribe(move |v| {
-        if let Some(i) = v.as_deref().and_then(|v| PROFILES.iter().position(|p| *p == v)) {
-            profile.set_selected(i as u32);
+    let write = move |v: &String| {
+        if let Some(i) = PROFILES.iter().position(|p| p == v) {
+            w.set_selected(i as u32);
         }
-    });
+    };
+    let apply = bind(&row, &pp.active, move || PROFILES[p.selected() as usize].to_string(), write);
+    profile.connect_selected_notify(move |_| apply());
     reg.gallery_row("hardware", "", &row);
 }
