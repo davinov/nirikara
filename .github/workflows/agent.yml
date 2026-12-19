@@ -50,15 +50,44 @@ jobs:
         run: |
           gh api graphql -f query='mutation { setIssueStatus(input: {issueId: "${{ github.event.issue.node_id }}", statusId: "IS_kgAA"}) { clientMutationId } }'
 
+  # What to do on an issue event comes from the issue's status: Backlog is triage,
+  # Todo is implement, any other status is nothing. A new issue starts in Backlog: its
+  # "opened" event triages it, and the status event that comes with it is skipped.
+  # A light job, so a status with nothing to do skips the agent before its container starts.
+  task:
+    if: github.event_name == 'issues' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    outputs:
+      task: ${{ steps.task.outputs.task }}
+    steps:
+      - id: task
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ toJSON(github.event.changes.status.from) }}
+        run: |
+          status=$(gh api graphql -f query='query($id: ID!) { node(id: $id) { ... on Issue { status { name } } } }' -f id=${{ github.event.issue.node_id }} -q .data.node.status.name)
+          case $status in
+          Backlog) task=triage ;;
+          Todo) task=implement ;;
+          *) task= ;;
+          esac
+          if [ "${{ github.event.action }}" = status_changed ] && [ "$FROM" = null ]; then task=; fi
+          echo "status: $status, task: ${task:-none}"
+          echo "task=$task" >> "$GITHUB_OUTPUT"
+
   agent:
+    needs: task
     # A Codex review starts it too, but only on a PR from this repository, by the owner or the agent.
+    # !cancelled(): the task job is skipped on events other than issues, and that must not skip this one.
     if: >
-      (github.actor == github.repository_owner &&
+      !cancelled() &&
+      (github.event_name != 'issues' || needs.task.outputs.task != '') &&
+      ((github.actor == github.repository_owner &&
        (github.event_name == 'issues' || contains(github.event.comment.body, '@claude'))) ||
       (github.event_name == 'pull_request_review' &&
        github.event.review.user.login == 'chatgpt-codex-connector[bot]' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
-       (github.event.pull_request.user.login == github.repository_owner || github.event.pull_request.user.login == 'claude[bot]'))
+       (github.event.pull_request.user.login == github.repository_owner || github.event.pull_request.user.login == 'claude[bot]')))
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 90
@@ -112,25 +141,7 @@ jobs:
             target
           key: cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-
-      # What to do on an issue event comes from the issue's status: Backlog is triage,
-      # Todo is implement, any other status is nothing. A new issue starts in Backlog: its
-      # "opened" event triages it, and the status event that comes with it is skipped.
-      - id: task
-        if: github.event_name == 'issues'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FROM: ${{ toJSON(github.event.changes.status.from) }}
-        run: |
-          status=$(gh api graphql -f query='query($id: ID!) { node(id: $id) { ... on Issue { status { name } } } }' -f id=${{ github.event.issue.node_id }} -q .data.node.status.name)
-          case $status in
-          Backlog) task=triage ;;
-          Todo) task=implement ;;
-          *) task= ;;
-          esac
-          if [ "${{ github.event.action }}" = status_changed ] && [ "$FROM" = null ]; then task=; fi
-          echo "status: $status, task: ${task:-none}"
-          echo "task=$task" >> "$GITHUB_OUTPUT"
-      - if: steps.task.outputs.task == 'triage'
+      - if: needs.task.outputs.task == 'triage'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -153,7 +164,7 @@ jobs:
             - Otherwise leave it in "Backlog": it waits for the owner. Start the comment with "Question:" when you need an answer,
               or with "Waiting for your decision:" when the plan is clear but needs the owner's go. The owner moves it to Todo to say go.
       - id: after
-        if: steps.task.outputs.task == 'triage'
+        if: needs.task.outputs.task == 'triage'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -162,7 +173,7 @@ jobs:
       # triage did on an issue the owner wrote. The author check is here, not only in the prompt.
       - id: implement
         if: >
-          steps.task.outputs.task == 'implement' ||
+          needs.task.outputs.task == 'implement' ||
           (steps.after.outputs.status == 'Todo' && github.event.issue.user.login == github.repository_owner)
         env:
           GH_TOKEN: ${{ github.token }}
