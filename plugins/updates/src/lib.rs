@@ -38,6 +38,21 @@ pub struct Source {
     update: String,
 }
 
+/// What the last check of a source found.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    /// One per pending update, as the check command printed them.
+    pub lines: Vec<String>,
+    /// The last check failed (no network…): `lines` are from the check before.
+    pub failed: bool,
+}
+
+impl Found {
+    fn count(&self) -> u32 {
+        self.lines.len() as u32
+    }
+}
+
 /// A known tool, offered only when `program` is installed.
 struct Preset {
     name: &'static str,
@@ -80,9 +95,9 @@ fn save(sources: &[Source]) {
 }
 
 /// "12 updates: 9 from pacman, 3 from Flatpak"
-fn summary(counts: &[(Source, u32)]) -> String {
-    let total: u32 = counts.iter().map(|c| c.1).sum();
-    let parts: Vec<String> = counts.iter().filter(|c| c.1 > 0).map(|(s, n)| format!("{n} from {}", s.name)).collect();
+fn summary(counts: &[(Source, Found)]) -> String {
+    let total: u32 = counts.iter().map(|c| c.1.count()).sum();
+    let parts: Vec<String> = counts.iter().filter(|c| c.1.count() > 0).map(|(s, f)| format!("{} from {}", f.count(), s.name)).collect();
     format!("{}: {}", updates(total), parts.join(", "))
 }
 
@@ -95,9 +110,15 @@ fn updates(n: u32) -> String {
     }
 }
 
-/// The gallery's fake counts: `n` from pacman, 2 from the AUR when `n` is not 0, none from Flatpak.
-fn fake(n: u32) -> Vec<(Source, u32)> {
-    vec![(PRESETS[0].source(), n), (PRESETS[1].source(), if n > 0 { 2 } else { 0 }), (PRESETS[3].source(), 0)]
+/// The gallery's fake counts: `n` from pacman, 2 from the AUR when `n` is not 0,
+/// and a Flatpak check that failed.
+fn fake(n: u32) -> Vec<(Source, Found)> {
+    let lines = |n: u32, name: &str| (1..=n).map(|i| format!("{name}-{i} 1.{i}-1 -> 1.{}-1", i + 1)).collect();
+    vec![
+        (PRESETS[0].source(), Found { lines: lines(n, "package"), failed: false }),
+        (PRESETS[1].source(), Found { lines: lines(if n > 0 { 2 } else { 0 }, "aur-package"), failed: false }),
+        (PRESETS[3].source(), Found { lines: vec![], failed: true }),
+    ]
 }
 
 /// Opens or closes the island page.
@@ -125,8 +146,8 @@ mod imp {
         /// What the count is made of.
         #[property(get, set)]
         pub summary: RefCell<String>,
-        /// Each source of the last check, with its count.
-        pub counts: RefCell<Vec<(Source, u32)>>,
+        /// Each source of the last check, with what it found.
+        pub counts: RefCell<Vec<(Source, Found)>>,
         /// Grows with each check: an older check that ends late is dropped.
         pub generation: Cell<u32>,
         /// The sources of the last check started, even if it has not ended yet.
@@ -188,8 +209,8 @@ glib::wrapper! {
 impl UpdatesIcon {
     /// Counts first, then the notify: the page redraws from them. It notifies even
     /// when the text did not change, as a source with no updates may have come or gone.
-    fn show(&self, counts: Vec<(Source, u32)>) {
-        let total = counts.iter().map(|c| c.1).sum::<u32>();
+    fn show(&self, counts: Vec<(Source, Found)>) {
+        let total = counts.iter().map(|c| c.1.count()).sum::<u32>();
         self.imp().summary.replace(summary(&counts));
         self.imp().counts.replace(counts);
         self.set_count(total);
@@ -209,7 +230,7 @@ impl UpdatesIcon {
             .borrow()
             .iter()
             .enumerate()
-            .filter(|(i, c)| only.map_or(c.1 > 0, |o| o == *i) && !c.0.update.trim().is_empty())
+            .filter(|(i, c)| only.map_or(c.1.count() > 0, |o| o == *i) && !c.0.update.trim().is_empty())
             .map(|(_, c)| c.0.update.clone())
             .collect();
         if commands.is_empty() {
@@ -241,30 +262,47 @@ impl UpdatesIcon {
         glib::spawn_future_local(async move {
             let mut counts = Vec::new();
             for source in sources {
-                let n = pending(&source.check).await;
-                counts.push((source, n));
+                let found = pending(&source.check).await;
+                counts.push((source, found));
             }
             if let Some(o) = weak.upgrade().filter(|o| o.imp().generation.get() == generation) {
+                let counts = keep_on_failure(&o.imp().counts.borrow(), counts);
                 o.show(counts);
             }
         });
     }
 }
 
-/// The number of lines `check` prints. Its exit code is not used: tools disagree
-/// on it (`checkupdates` exits with 2 when there is nothing, `paru -Qua` with 1).
-/// shortcut: a failed check (no network) counts as 0, so the icon may hide until
-/// the next check; keep the last count per source if that gets annoying.
-async fn pending(check: &str) -> u32 {
+/// A failed check keeps what the check before found for the same source.
+fn keep_on_failure(old: &[(Source, Found)], new: Vec<(Source, Option<Vec<String>>)>) -> Vec<(Source, Found)> {
+    new.into_iter()
+        .map(|(source, lines)| {
+            let found = match lines {
+                Some(lines) => Found { lines, failed: false },
+                None => {
+                    let before = old.iter().find(|o| o.0.check == source.check).map(|o| o.1.lines.clone());
+                    Found { lines: before.unwrap_or_default(), failed: true }
+                }
+            };
+            (source, found)
+        })
+        .collect()
+}
+
+/// The lines `check` prints, one per update. `None` when it failed.
+/// Tools disagree on exit codes: `checkupdates` exits with 2 when there is
+/// nothing, `paru -Qua` with 1. So a check failed only when it exits with an
+/// error, prints nothing, and writes to stderr (`checkupdates` with no network).
+async fn pending(check: &str) -> Option<Vec<String>> {
     if check.trim().is_empty() {
-        return 0;
+        return Some(vec![]);
     }
-    let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
-    let Ok(proc) = gio::Subprocess::newv(&["sh".as_ref(), "-c".as_ref(), check.as_ref()], flags) else { return 0 };
-    match proc.communicate_utf8_future(None).await {
-        Ok((Some(out), _)) => out.lines().filter(|l| !l.trim().is_empty()).count() as u32,
-        _ => 0,
-    }
+    let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE;
+    let proc = gio::Subprocess::newv(&["sh".as_ref(), "-c".as_ref(), check.as_ref()], flags).ok()?;
+    let (out, err) = proc.communicate_utf8_future(None).await.ok()?;
+    let lines: Vec<String> = out.unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+    let failed = proc.exit_status() != 0 && lines.is_empty() && err.is_some_and(|e| !e.trim().is_empty());
+    (!failed).then_some(lines)
 }
 
 impl Extension for UpdatesIcon {
@@ -466,9 +504,15 @@ fn fill_page(icon: &UpdatesIcon, state: &gtk::Label, list: &gtk::ListBox, all: &
     state.set_label(&updates(icon.count()));
     all.set_sensitive(icon.count() > 0);
     list.remove_all();
-    for (i, (source, n)) in icon.imp().counts.borrow().iter().enumerate() {
-        let row = adw::ActionRow::builder().title(&source.name).subtitle(updates(*n)).build();
-        if *n > 0 {
+    for (i, (source, found)) in icon.imp().counts.borrow().iter().enumerate() {
+        let n = found.count();
+        let subtitle = match (found.failed, n) {
+            (true, 0) => "Check failed".to_string(),
+            (true, n) => format!("{}, check failed", updates(n)),
+            (false, n) => updates(n),
+        };
+        let row = adw::ActionRow::builder().title(&source.name).subtitle(subtitle).build();
+        if n > 0 {
             let button = gtk::Button::builder().label("Update").valign(gtk::Align::Center).build();
             button.connect_clicked(move |_| run(Some(i)));
             row.add_suffix(&button);
@@ -551,11 +595,20 @@ mod tests {
 
     #[test]
     fn summary_names_each_source_with_updates() {
-        let flatpak = PRESETS[3].source();
-        let counts = vec![(PRESETS[0].source(), 9), (PRESETS[1].source(), 0), (flatpak, 3)];
+        let found = |n: usize| Found { lines: vec!["x".into(); n], failed: false };
+        let counts = vec![(PRESETS[0].source(), found(9)), (PRESETS[1].source(), found(0)), (PRESETS[3].source(), found(3))];
         assert_eq!(summary(&counts), "12 updates: 9 from pacman, 3 from Flatpak");
         assert_eq!(updates(0), "Up to date");
         assert_eq!(updates(1), "1 update");
+    }
+
+    #[test]
+    fn a_failed_check_keeps_the_lines_from_before() {
+        let (pacman, flatpak) = (PRESETS[0].source(), PRESETS[3].source());
+        let old = vec![(pacman.clone(), Found { lines: vec!["linux".into()], failed: false })];
+        let new = keep_on_failure(&old, vec![(pacman, None), (flatpak, Some(vec!["app".into()]))]);
+        assert_eq!(new[0].1, Found { lines: vec!["linux".into()], failed: true });
+        assert_eq!(new[1].1, Found { lines: vec!["app".into()], failed: false });
     }
 
     #[test]
