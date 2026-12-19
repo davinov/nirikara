@@ -30,26 +30,39 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         });
         let b = button.clone();
         ctx.shell.niri.state.subscribe(move |s| {
-            let current = s.keyboard.as_ref().filter(|k| k.names.len() > 1).and_then(|k| k.names.get(k.current_idx as usize));
+            let current = s.keyboard.as_ref().filter(|k| k.names.len() > 1).and_then(|k| Some((k.names.get(k.current_idx as usize)?, &k.names)));
             b.set_visible(current.is_some());
-            if let Some(name) = current {
-                b.set_label(&label(name));
+            if let Some((name, names)) = current {
+                b.set_label(&label(name, names));
                 b.set_tooltip_text(Some(name));
+                // The full name: set_label made "EN" the name, through labelled-by.
+                b.reset_relation(gtk::AccessibleRelation::LabelledBy);
+                nirikara_core::widgets::name(&b, name);
             }
         });
         button.upcast()
     });
 }
 
-/// "English (US)" → "EN".
-// shortcut: two layouts with the same first letters ("English (US)", "English (UK)") get the same label; the tooltip has the full name.
-fn label(name: &str) -> String {
+/// "English (US)" → "EN". When another layout also gives "EN", add the part
+/// in parentheses: "EN-US" and "EN-UK".
+fn label(name: &str, names: &[String]) -> String {
+    let first = short(name);
+    let clash = names.iter().any(|n| n != name && short(n) == first);
+    match name.split_once('(').and_then(|(_, rest)| rest.split_once(')')) {
+        Some((variant, _)) if clash && !variant.trim().is_empty() => format!("{first}-{}", variant.trim().to_uppercase()),
+        _ => first,
+    }
+}
+
+/// The first two letters, in upper case.
+fn short(name: &str) -> String {
     name.chars().filter(|c| c.is_alphabetic()).take(2).collect::<String>().to_uppercase()
 }
 
 /// Gallery: a number of fake layouts. One layout hides the label.
 fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
-    const NAMES: [&str; 3] = ["English (US)", "French", "German"];
+    const NAMES: [&str; 4] = ["English (US)", "English (UK)", "French", "German"];
     let niri = shell.niri.state.clone();
     let set = move |n: usize| {
         let mut s = niri.get();
@@ -63,9 +76,35 @@ fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
 
 #[cfg(test)]
 mod tests {
+    use super::{label, short};
+
+    fn names(n: &[&str]) -> Vec<String> {
+        n.iter().map(|n| n.to_string()).collect()
+    }
+
     #[test]
     fn label_is_two_upper_letters() {
-        assert_eq!(super::label("English (US)"), "EN");
-        assert_eq!(super::label("french"), "FR");
+        let n = names(&["English (US)", "french"]);
+        assert_eq!(label("English (US)", &n), "EN");
+        assert_eq!(label("french", &n), "FR");
+        // Non-letters are skipped, and letters outside ASCII work.
+        assert_eq!(short("(US) intl"), "US");
+        assert_eq!(short("Ελληνικά"), "ΕΛ");
+        assert_eq!(short("1"), "");
+    }
+
+    #[test]
+    fn clash_adds_the_part_in_parentheses() {
+        let n = names(&["English (US)", "English (UK)", "French"]);
+        assert_eq!(label("English (US)", &n), "EN-US");
+        assert_eq!(label("English (UK)", &n), "EN-UK");
+        assert_eq!(label("French", &n), "FR");
+    }
+
+    #[test]
+    fn clash_without_parentheses_stays_short() {
+        let n = names(&["English", "English (UK)"]);
+        assert_eq!(label("English", &n), "EN");
+        assert_eq!(label("English (UK)", &n), "EN-UK");
     }
 }

@@ -144,7 +144,15 @@ impl Shell {
 
         let monitors = gdk::Display::default().expect("a display").monitors();
         let weak = Rc::downgrade(&this);
-        monitors.connect_items_changed(move |_, _, _, _| {
+        monitors.connect_items_changed(move |_, _, removed, _| {
+            // Now, not later: gtk4-layer-shell unrealizes and maps again every layer
+            // window that lost its screen, at each monitor change. After a suspend, a
+            // burst of changes does that to half-torn windows, and GTK crashes.
+            if removed > 0
+                && let Some(this) = weak.upgrade()
+            {
+                this.drop_gone_outputs();
+            }
             // Monitor details (connector) arrive a moment after the add.
             let weak = weak.clone();
             glib::idle_add_local_once(move || {
@@ -425,6 +433,18 @@ impl Shell {
 
     /// Builds the windows of new screens and drops those of gone ones. A screen
     /// that stays keeps its windows, so it does not blink.
+    /// Destroys the windows of the screens that are gone.
+    fn drop_gone_outputs(&self) {
+        let monitors: Vec<gdk::Monitor> = gdk::Display::default().expect("a display").monitors().iter().flatten().collect();
+        let gone: Vec<Output> = {
+            let mut outputs = self.outputs.borrow_mut();
+            let (kept, gone) = outputs.drain(..).partition(|o| o.monitor.as_ref().is_none_or(|m| monitors.contains(m)));
+            *outputs = kept;
+            gone
+        };
+        gone.into_iter().for_each(Output::destroy);
+    }
+
     fn rebuild_outputs(self: &Rc<Self>) {
         let intro = self.intro();
         let attached = self.config.get().appearance.attached;

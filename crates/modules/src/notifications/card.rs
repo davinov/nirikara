@@ -151,3 +151,11 @@ pub fn card(n: &Notification, svc: &Rc<Notifications>) -> gtk::Widget {
     }
     root.upcast()
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn one_paragraph_keeps_the_breaks() {
+        assert_eq!(super::one_paragraph("a\r\nb\nc\rd"), "a\u{2028}b\u{2028}c\u{2028}d");
+    }
+}

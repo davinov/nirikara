@@ -102,7 +102,9 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         m.active.subscribe(move |a| {
             i.set_visible(a.is_some());
             if let Some(a) = a {
-                i.set_tooltip_text(Some(&format!("Mirroring {} on {}", title(&a.source), title(&a.target))));
+                let text = format!("Mirroring {} on {}", title(&a.source), title(&a.target));
+                i.set_tooltip_text(Some(&text));
+                nirikara_core::widgets::name(&i, &text);
             }
         });
         icon.upcast()

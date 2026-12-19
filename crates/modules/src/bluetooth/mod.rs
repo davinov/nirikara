@@ -23,6 +23,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let b = bt.clone();
     reg.status_icon(move |_| {
         let icon = gtk::Image::from_icon_name("bluetooth-active-symbolic");
+        nirikara_core::widgets::name(&icon, "Bluetooth Connected");
         let i = icon.clone();
         b.state.subscribe(move |s| i.set_visible(s.devices.iter().any(|d| d.connected)));
         icon.upcast()

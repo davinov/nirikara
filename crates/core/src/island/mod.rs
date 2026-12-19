@@ -31,6 +31,15 @@ pub const QUICK_SETTINGS: &str = "quick-settings";
 pub fn zone(content: &impl IsA<gtk::Widget>, island: Weak<Island>, page: &'static str) -> gtk::Button {
     let button = gtk::Button::builder().child(content).focus_on_click(false).css_classes(["flat", "island-zone"]).build();
     content.bind_property("visible", &button, "visible").sync_create().build();
+    // A screen reader reads the content's tooltip: an icon and a number alone say little.
+    let b = button.downgrade();
+    let tip = move |c: &gtk::Widget| {
+        if let (Some(b), Some(t)) = (b.upgrade(), c.tooltip_text()) {
+            crate::widgets::name(&b, &t);
+        }
+    };
+    tip(content.upcast_ref());
+    content.upcast_ref::<gtk::Widget>().connect_tooltip_text_notify(tip);
     button.connect_clicked(move |_| {
         if let Some(island) = island.upgrade() {
             island.toggle(page);

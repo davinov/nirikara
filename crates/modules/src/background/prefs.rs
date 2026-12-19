@@ -25,6 +25,7 @@ pub fn page(c: &Config, e: &Edit) -> adw::PreferencesPage {
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
+    nirikara_core::widgets::name(&clear, "No Image");
     let choose = gtk::Button::builder().label("Choose…").valign(gtk::Align::Center).build();
     image.add_suffix(&clear);
     image.add_suffix(&choose);

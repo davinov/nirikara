@@ -364,6 +364,7 @@ impl Extension for UsagePage {
             .css_classes(["round"])
             .valign(gtk::Align::Center)
             .build();
+        settings.update_property(&[gtk::accessible::Property::Label("Settings")]);
         settings.connect_clicked(|_| {
             toggle_page();
             if is_gallery() {
@@ -378,6 +379,7 @@ impl Extension for UsagePage {
             .css_classes(["round"])
             .valign(gtk::Align::Center)
             .build();
+        refresh.update_property(&[gtk::accessible::Property::Label("Refresh")]);
         head.append(&refresh);
         root.append(&head);
 

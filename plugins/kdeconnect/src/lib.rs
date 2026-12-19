@@ -477,6 +477,7 @@ impl Extension for PhonePage {
                 .css_classes(["round"])
                 .valign(gtk::Align::Center)
                 .build();
+            open.update_property(&[gtk::accessible::Property::Label("Open KDE Connect")]);
             open.connect_clicked(move |_| {
                 // Activating the page's action again closes it.
                 toggle_page();

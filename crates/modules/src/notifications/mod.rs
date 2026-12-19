@@ -51,6 +51,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let sh = shell.clone();
     reg.status_icon(move |_| {
         let img = gtk::Image::builder().icon_name("notifications-disabled-symbolic").tooltip_text("Do Not Disturb").build();
+        nirikara_core::widgets::name(&img, "Do Not Disturb");
         let i = img.clone();
         sh.config.subscribe(move |c| i.set_visible(c.notifications.do_not_disturb));
         img.upcast()

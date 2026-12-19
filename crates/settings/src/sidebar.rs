@@ -143,6 +143,7 @@ pub fn build(panels: Vec<Panel>, in_window: bool) -> adw::NavigationSplitView {
 
     // Adwaita Demo's layout: a search button in the header opens the search bar.
     let toggle = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text("Search").build();
+    nirikara_core::widgets::name(&toggle, "Search");
     toggle.bind_property("active", &search_bar, "search-mode-enabled").bidirectional().sync_create().build();
     let side_header = adw::HeaderBar::builder().show_start_title_buttons(in_window).show_end_title_buttons(false).build();
     side_header.pack_start(&toggle);

@@ -273,3 +273,26 @@ impl Launcher {
         self.entry.grab_focus();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(name: &str, exe: &str, desc: &str) -> App {
+        let info = gio::AppInfo::create_from_commandline("true", None, gio::AppInfoCreateFlags::NONE).unwrap();
+        App { info, name: name.into(), exe: exe.into(), desc: desc.into(), row: OnceCell::new() }
+    }
+
+    #[test]
+    fn score_ranks_name_start_then_word_then_inside_then_rest() {
+        let files = app("gnome files", "/usr/bin/nautilus", "access and organize files");
+        assert_eq!(score(&files, ""), Some(0));
+        assert_eq!(score(&files, "gno"), Some(0));
+        assert_eq!(score(&files, "fil"), Some(1));
+        assert_eq!(score(&files, "ome"), Some(2));
+        assert_eq!(score(&files, "nautilus"), Some(3));
+        assert_eq!(score(&files, "organize"), Some(3));
+        assert_eq!(score(&files, "music"), None);
+    }
+}
+
