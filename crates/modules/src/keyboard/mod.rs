@@ -73,7 +73,7 @@ fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
 
 #[cfg(test)]
 mod tests {
-    use super::label;
+    use super::{label, short};
 
     fn names(n: &[&str]) -> Vec<String> {
         n.iter().map(|n| n.to_string()).collect()
@@ -84,6 +84,10 @@ mod tests {
         let n = names(&["English (US)", "french"]);
         assert_eq!(label("English (US)", &n), "EN");
         assert_eq!(label("french", &n), "FR");
+        // Non-letters are skipped, and letters outside ASCII work.
+        assert_eq!(short("(US) intl"), "US");
+        assert_eq!(short("Ελληνικά"), "ΕΛ");
+        assert_eq!(short("1"), "");
     }
 
     #[test]

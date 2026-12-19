@@ -50,7 +50,7 @@ unset NIRI_SOCKET WAYLAND_DISPLAY
 cargo build --manifest-path "$root/Cargo.toml"
 
 # Each one in its own process group, so the cleanup also stops their children.
-setsid weston --backend=headless --socket=headless-host --width=1920 --height=1080 \
+setsid weston --backend=headless --shell=kiosk --socket=headless-host --width=1920 --height=1080 \
     >"$logs/weston.log" 2>&1 &
 weston=$!
 nested=

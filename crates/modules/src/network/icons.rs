@@ -20,3 +20,12 @@ pub fn network(s: &NetworkState) -> &'static str {
         Primary::None => "network-wireless-disabled-symbolic",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn wifi_signal_levels() {
+        let level = |s| super::wifi_signal(s).split('-').nth(3).unwrap();
+        assert_eq!([0, 25, 26, 50, 51, 75, 76, 100].map(level), ["weak", "weak", "ok", "ok", "good", "good", "excellent", "excellent"]);
+    }
+}

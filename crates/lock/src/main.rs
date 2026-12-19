@@ -3,7 +3,7 @@
 //! lock holds, and exits after a correct password.
 
 use adw::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use gtk4_session_lock::Instance;
 use nirikara_lock::{View, auth, shots};
 use nirikara_config::Config;
@@ -18,17 +18,19 @@ use std::rc::Rc;
 fn main() -> glib::ExitCode {
     // Demo mode accepts "demo" and skips PAM, to test in a nested niri. Debug builds only.
     let demo = cfg!(debug_assertions) && std::env::args().any(|a| a == "--demo");
-    // One lock at a time: a second start just exits.
-    let app = adw::Application::builder().application_id("dev.nirikara.Lock").build();
-    app.connect_activate(move |app| {
-        if app.windows().is_empty() {
-            start(app, demo);
-        }
-    });
+    // Before sleep: lock at once, with no screenshots and no wait for the wallpaper.
+    let quick = std::env::args().any(|a| a == "--quick");
+    // Not unique: another process could own the D-Bus name first and so stop the
+    // lock. niri allows one lock at a time: a second lock is refused and exits.
+    let app = adw::Application::builder()
+        .application_id("dev.nirikara.Lock")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.connect_activate(move |app| start(app, demo, quick));
     app.run_with_args(&[] as &[&str])
 }
 
-fn start(app: &adw::Application, demo: bool) {
+fn start(app: &adw::Application, demo: bool, quick: bool) {
     if !gtk4_session_lock::is_supported() {
         eprintln!("lock: the compositor does not support ext-session-lock");
         return;
@@ -46,9 +48,9 @@ fn start(app: &adw::Application, demo: bool) {
     let background = Background::new(&Observable::new(config), &nirikara_core::appearance::Appearance::new().dark);
     glib::spawn_future_local(async move {
         // Before locking: once locked, a screenshot would only show the lock.
-        let shots = shots::take().await;
+        let shots = if quick { shots::Shots::default() } else { shots::take().await };
         // So the fade shows the wallpaper, not its color alone. It loads while the screenshots are taken.
-        if has_image {
+        if has_image && !quick {
             let (tx, rx) = async_channel::bounded(1);
             background.look.subscribe(move |look| {
                 if look.texture.is_some() {
@@ -64,8 +66,9 @@ fn start(app: &adw::Application, demo: bool) {
 fn lock(app: &adw::Application, demo: bool, shots: shots::Shots, background: Rc<Background>) {
     let lock = Instance::new();
     lock.connect_locked(|_| {
-        println!("locked");
-        let _ = std::io::stdout().flush();
+        // Not println: it panics when the shell is gone and the pipe is closed.
+        let mut out = std::io::stdout();
+        let _ = writeln!(out, "locked").and_then(|_| out.flush());
     });
     let a = app.clone();
     lock.connect_failed(move |_| {

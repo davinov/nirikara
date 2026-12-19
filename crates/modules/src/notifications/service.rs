@@ -87,11 +87,16 @@ fn icon_from_str(s: &str) -> Option<gio::Icon> {
     }
 }
 
+/// Only 8-bit RGB or RGBA, which is what the spec allows, with sizes that fit the data.
+fn data_ok(w: i32, h: i32, stride: i32, alpha: bool, bits: i32, channels: i32, len: usize) -> bool {
+    bits == 8 && channels == if alpha { 4 } else { 3 } && crate::pixels_fit(w, h, stride, channels, len)
+}
+
 /// Raw pixels from the `image-data` hint: (iiibiiay).
 fn icon_from_data(v: &Variant) -> Option<gio::Icon> {
-    let (w, h, stride, alpha, _bits, _channels, data) = v.get::<(i32, i32, i32, bool, i32, i32, Vec<u8>)>()?;
+    let (w, h, stride, alpha, bits, channels, data) = v.get::<(i32, i32, i32, bool, i32, i32, Vec<u8>)>()?;
     let format = if alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
-    if w <= 0 || h <= 0 || stride <= 0 || data.len() < (stride * (h - 1)) as usize {
+    if !data_ok(w, h, stride, alpha, bits, channels, data.len()) {
         return None;
     }
     let tex = gdk::MemoryTexture::new(w, h, format, &glib::Bytes::from_owned(data), stride as usize);
@@ -326,5 +331,135 @@ impl Notifications {
         for n in self.list.get() {
             self.close(n.id, DISMISSED);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_data_checks() {
+        assert!(data_ok(2, 2, 6, false, 8, 3, 12));
+        assert!(data_ok(2, 2, 8, true, 8, 4, 16));
+        // Channels must match alpha, and only 8 bits.
+        assert!(!data_ok(2, 2, 8, false, 8, 4, 16));
+        assert!(!data_ok(2, 2, 12, true, 16, 4, 24));
+        // The crash from the review: (100, 1, 1, false, 8, 3, []).
+        assert!(!data_ok(100, 1, 1, false, 8, 3, 0));
+        let bad = (100i32, 1i32, 1i32, false, 8i32, 3i32, Vec::<u8>::new()).to_variant();
+        assert!(icon_from_data(&bad).is_none());
+    }
+
+    /// A service with no D-Bus.
+    fn service() -> Rc<Notifications> {
+        nirikara_core::enable_fake();
+        Notifications::new()
+    }
+
+    /// The `Notify` call of an app.
+    fn call(replaces: u32, actions: &[&str], hints: &[(&str, Variant)], timeout: i32) -> Variant {
+        let actions: Vec<String> = actions.iter().map(|s| s.to_string()).collect();
+        let hints: HashMap<String, Variant> = hints.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+        ("Mail".to_string(), replaces, String::new(), "Dana".to_string(), "Hi".to_string(), actions, hints, timeout)
+            .to_variant()
+    }
+
+    #[test]
+    fn notify_reads_actions_urgency_and_timeout() {
+        let svc = service();
+        let id = svc.notify(None, &call(0, &["default", "Open", "later", "Later"], &[("urgency", 2u8.to_variant())], -1)).unwrap();
+        let n = &svc.list.get()[0];
+        assert_eq!(n.id, id);
+        assert_eq!(n.actions, [("default".into(), "Open".into()), ("later".into(), "Later".into())]);
+        assert!(n.critical);
+        assert_eq!(n.timeout, None);
+        assert_eq!(n.app_icon, None);
+        svc.notify(None, &call(0, &["odd"], &[("urgency", 1u8.to_variant())], 0)).unwrap();
+        let n = &svc.list.get()[0];
+        assert!(n.actions.is_empty(), "an action with no label is dropped");
+        assert!(!n.critical);
+        assert_eq!(n.timeout, Some(0));
+    }
+
+    #[test]
+    fn replaces_only_a_known_notification() {
+        let svc = service();
+        let id = svc.notify(None, &call(0, &[], &[], -1)).unwrap();
+        assert_eq!(svc.notify(None, &call(id, &[], &[], -1)), Some(id));
+        assert_eq!(svc.list.get().len(), 1);
+        // An unknown id gets a new one.
+        assert_ne!(svc.notify(None, &call(999, &[], &[], -1)), Some(999));
+        // An app cannot replace the shell's own notification.
+        let own = svc.post("Shell", "", "Update", "", &[], |_| {});
+        assert_ne!(svc.notify(None, &call(own, &[], &[], -1)), Some(own));
+    }
+
+    #[test]
+    fn only_the_sender_replaces_a_reply_notification() {
+        let svc = service();
+        let id = svc.notify(Some(":1.1"), &call(0, &["inline-reply", "Reply"], &[], -1)).unwrap();
+        assert_ne!(svc.notify(Some(":1.2"), &call(id, &[], &[], -1)), Some(id));
+        assert_eq!(svc.notify(Some(":1.1"), &call(id, &[], &[], -1)), Some(id));
+        // The new version has no reply field: any app may replace it now.
+        assert_eq!(svc.notify(Some(":1.2"), &call(id, &[], &[], -1)), Some(id));
+    }
+
+    #[test]
+    fn transient_shows_but_is_not_kept() {
+        let svc = service();
+        let id = svc.notify(None, &call(0, &[], &[("transient", true.to_variant())], -1)).unwrap();
+        assert!(svc.list.get().is_empty());
+        assert_eq!(svc.popup.get().map(|n| n.id), Some(id));
+    }
+
+    #[test]
+    fn list_keeps_the_newest() {
+        let svc = service();
+        for _ in 0..MAX_KEPT + 5 {
+            svc.notify(None, &call(0, &[], &[], -1));
+        }
+        let list = svc.list.get();
+        assert_eq!(list.len(), MAX_KEPT);
+        assert_eq!(list[0].id, MAX_KEPT as u32 + 5);
+    }
+
+    #[test]
+    fn close_removes_and_hides_the_popup() {
+        let svc = service();
+        let id = svc.notify(None, &call(0, &[], &[], -1)).unwrap();
+        svc.close(id, DISMISSED);
+        assert!(svc.list.get().is_empty());
+        assert!(svc.popup.get().is_none());
+        assert_eq!(svc.closed.get(), id);
+    }
+
+    #[test]
+    fn invoke_runs_the_shell_handler() {
+        let svc = service();
+        let got = Rc::new(RefCell::new(String::new()));
+        let g = got.clone();
+        let id = svc.post("Shell", "", "Update", "", &[("now", "Now")], move |k| *g.borrow_mut() = k.into());
+        svc.invoke(id, "now");
+        assert_eq!(got.borrow().as_str(), "now");
+        assert!(svc.list.get().is_empty());
+    }
+
+    #[test]
+    fn icon_strings() {
+        assert!(icon_from_str("").is_none());
+        let name = icon_from_str("mail-unread").unwrap();
+        assert!(name.is::<gio::ThemedIcon>());
+        assert!(icon_from_str("/tmp/a.png").unwrap().is::<gio::FileIcon>());
+        assert!(icon_from_str("file:///tmp/a.png").unwrap().is::<gio::FileIcon>());
+    }
+
+    #[test]
+    fn image_data_needs_enough_pixels() {
+        let data = |w: i32, h: i32, stride: i32, len: usize| (w, h, stride, false, 8, 3, vec![0u8; len]).to_variant();
+        assert!(icon_from_data(&data(2, 2, 6, 12)).is_some());
+        assert!(icon_from_data(&data(2, 2, 6, 5)).is_none());
+        assert!(icon_from_data(&data(0, 2, 6, 12)).is_none());
+        assert!(icon_from_data(&"no".to_variant()).is_none());
     }
 }

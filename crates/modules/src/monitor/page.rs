@@ -264,3 +264,13 @@ pub(super) fn app(choice: &str) -> Option<gio::AppInfo> {
     let find = |id: &str| all.iter().find(|a| a.id().as_deref() == Some(id)).cloned();
     find(choice).or_else(|| APPS.iter().find_map(|id| find(id)))
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn rate_text() {
+        // GLib puts a no-break space between number and unit.
+        assert_eq!(super::rate(880.4), "880 B/s");
+        assert_eq!(super::rate(2_400_000.0), "2.4\u{a0}MB/s");
+    }
+}
