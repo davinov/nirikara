@@ -162,10 +162,11 @@ impl Picker {
         });
         self.grid.add_controller(typing);
         let weak = Rc::downgrade(self);
-        self.entry.connect_activate(move |_| {
-            if let Some(p) = weak.upgrade()
-                && let Some(i) = p.first_visible()
-            {
+        self.entry.connect_activate(move |e| {
+            let Some(p) = weak.upgrade() else { return };
+            // The search runs after a short delay: Enter may come first.
+            p.terms.replace(data::fold(&e.text()));
+            if let Some(i) = p.first_visible() {
                 p.pick(i);
             }
         });
