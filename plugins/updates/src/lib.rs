@@ -474,6 +474,7 @@ fn fill(list: &gtk::ListBox, menu: &gio::Menu, sources: &Sources, open: Option<u
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
+        remove.update_property(&[gtk::accessible::Property::Label("Remove")]);
         let (l, m, all) = (list.clone(), menu.clone(), sources.clone());
         remove.connect_clicked(move |_| {
             all.borrow_mut().remove(i);
@@ -527,6 +528,7 @@ impl Extension for UpdatesPrefs {
             .css_classes(["flat"])
             .menu_model(&menu)
             .build();
+        add.update_property(&[gtk::accessible::Property::Label("Add a Source")]);
         let action = gio::SimpleAction::new("add", Some(glib::VariantTy::STRING));
         let (l, m, all) = (list.clone(), menu.clone(), sources.clone());
         action.connect_activate(move |_, name| {
@@ -660,6 +662,7 @@ impl Extension for UpdatesPage {
             .css_classes(["round"])
             .valign(gtk::Align::Center)
             .build();
+        refresh.update_property(&[gtk::accessible::Property::Label("Check Now")]);
         refresh.connect_clicked(|_| match ICON.with(|i| i.upgrade()) {
             Some(icon) if !is_gallery() => icon.check(),
             _ => eprintln!("updates: check now (gallery: nothing runs)"),
@@ -671,6 +674,7 @@ impl Extension for UpdatesPage {
             .css_classes(["round"])
             .valign(gtk::Align::Center)
             .build();
+        settings.update_property(&[gtk::accessible::Property::Label("Update Sources")]);
         settings.connect_clicked(|_| {
             toggle_page();
             if !is_gallery() {

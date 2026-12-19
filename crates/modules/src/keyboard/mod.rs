@@ -35,6 +35,9 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
             if let Some(name) = current {
                 b.set_label(&label(name));
                 b.set_tooltip_text(Some(name));
+                // The full name: set_label made "EN" the name, through labelled-by.
+                b.reset_relation(gtk::AccessibleRelation::LabelledBy);
+                nirikara_core::widgets::name(&b, name);
             }
         });
         button.upcast()

@@ -34,7 +34,9 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
             privacy.state.subscribe(move |u| {
                 let apps = pick(u);
                 i.set_visible(!apps.is_empty());
-                i.set_tooltip_text(Some(&format!("{label}: {}", apps.join(", "))));
+                let text = format!("{label}: {}", apps.join(", "));
+                i.set_tooltip_text(Some(&text));
+                nirikara_core::widgets::name(&i, &text);
             });
             zone.append(&img);
         }

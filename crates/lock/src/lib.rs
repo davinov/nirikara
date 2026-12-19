@@ -422,7 +422,9 @@ fn media_card(media: &Rc<Media>) -> gtk::Box {
     text.append(&title);
     text.append(&artist);
     let button = |icon: &str, tip: &str| {
-        gtk::Button::builder().icon_name(icon).tooltip_text(tip).valign(gtk::Align::Center).css_classes(["flat", "circular"]).build()
+        let b = gtk::Button::builder().icon_name(icon).tooltip_text(tip).valign(gtk::Align::Center).css_classes(["flat", "circular"]).build();
+        nirikara_core::widgets::name(&b, tip);
+        b
     };
     let prev = button("media-skip-backward-symbolic", "Previous");
     let play = button("media-playback-start-symbolic", "Play");
@@ -447,6 +449,9 @@ fn media_card(media: &Rc<Media>) -> gtk::Box {
         artist.set_label(&player.artist);
         artist.set_visible(!player.artist.is_empty());
         play.set_icon_name(if player.playing { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
+        let tip = if player.playing { "Pause" } else { "Play" };
+        play.set_tooltip_text(Some(tip));
+        nirikara_core::widgets::name(&play, tip);
         prev.set_sensitive(player.can_prev);
         next.set_sensitive(player.can_next);
         // The cover only reloads when the URL changes.

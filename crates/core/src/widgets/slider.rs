@@ -10,10 +10,12 @@ pub struct Slider {
 }
 
 impl Slider {
-    /// `name`: what a screen reader calls the scale ("Volume").
+    /// `name`: what a screen reader calls the scale ("Volume"), and the icon
+    /// until the caller names it.
     pub fn new(icon: &str, name: &str) -> Self {
         let icon = gtk::Button::builder().icon_name(icon).css_classes(["flat", "circular"]).build();
         let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
+        super::name(&icon, name);
         super::name(&scale, name);
         scale.set_hexpand(true);
         let root = gtk::Box::builder().spacing(6).build();

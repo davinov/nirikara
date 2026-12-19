@@ -37,6 +37,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let a = awake.clone();
     reg.status_icon(move |_| {
         let img = gtk::Image::builder().icon_name("preferences-desktop-screensaver-symbolic").tooltip_text("Keep Awake").build();
+        nirikara_core::widgets::name(&img, "Keep Awake");
         let i = img.clone();
         a.subscribe(move |&on| i.set_visible(on));
         img.upcast()
