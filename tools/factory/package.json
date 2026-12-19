@@ -5,6 +5,6 @@
   "scripts": {
     "start": "bun factory.ts",
     "test": "bun test",
-    "build": "bun build --compile factory.ts --outfile dist/factory"
+    "build": "bun build --compile --aot --trim factory.ts --outfile dist/factory"
   }
 }
