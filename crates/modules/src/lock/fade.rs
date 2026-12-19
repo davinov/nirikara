@@ -79,6 +79,17 @@ fn window(app: &adw::Application, monitor: &gdk::Monitor, area: &gtk::DrawingAre
     w.set_namespace(Some(NAMESPACE));
     w.set_layer(Layer::Overlay);
     w.set_monitor(Some(monitor));
+    // The screen went away while faded (a suspend): go with it. Else
+    // gtk4-layer-shell maps the window again at each monitor change.
+    let weak = w.downgrade();
+    let id = monitor.connect_invalidate(move |_| {
+        if let Some(w) = weak.upgrade() {
+            w.destroy();
+        }
+    });
+    let m = monitor.clone();
+    let id = std::cell::Cell::new(Some(id));
+    w.connect_destroy(move |_| id.take().into_iter().for_each(|id| m.disconnect(id)));
     w.set_keyboard_mode(KeyboardMode::None);
     for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         w.set_anchor(edge, true);
