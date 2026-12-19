@@ -30,6 +30,8 @@ jobs:
       - run: cargo test
       # A real niri session, with no screen: weston gives it a fake one.
       - run: scripts/headless.sh screenshot.png
+      # Turn modules off and on again in the running shell.
+      - run: scripts/modules-test.sh
       - uses: actions/upload-artifact@v7
         with:
           name: screenshot
