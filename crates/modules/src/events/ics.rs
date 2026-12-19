@@ -220,4 +220,105 @@ mod tests {
         assert_eq!(ev.len(), 1);
         assert_eq!((ev[0].title.as_str(), ev[0].all_day, ev[0].start.day_of_month()), ("Rent, flat", true, 31));
     }
+
+    fn at(y: i32, m: i32, d: i32, h: i32) -> DateTime {
+        DateTime::new(&TimeZone::utc(), y, m, d, h, 0, 0.0).unwrap()
+    }
+
+    /// The days of month of the repeats of `rule`, from 1 Jan 2026 10:00 UTC (a Thursday).
+    fn starts(rule: &str) -> Vec<String> {
+        repeats(&at(2026, 1, 1, 10), rule, &utc(2027, 1, 1)).iter().map(|d| d.format("%m-%d").unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn daily_with_interval_and_count() {
+        assert_eq!(starts("FREQ=DAILY;INTERVAL=2;COUNT=3"), ["01-01", "01-03", "01-05"]);
+    }
+
+    #[test]
+    fn until_is_included() {
+        assert_eq!(starts("FREQ=WEEKLY;UNTIL=20260115T100000Z"), ["01-01", "01-08", "01-15"]);
+        // An all-day event with a DATE value for UNTIL keeps its last day.
+        let day = DateTime::from_local(2026, 1, 1, 0, 0, 0.0).unwrap();
+        assert_eq!(repeats(&day, "FREQ=DAILY;UNTIL=20260103", &utc(2027, 1, 1)).len(), 3);
+    }
+
+    #[test]
+    fn repeats_stop_at_the_end_of_the_range() {
+        let to = utc(2026, 1, 4);
+        assert_eq!(repeats(&at(2026, 1, 1, 10), "FREQ=DAILY", &to).len(), 3);
+    }
+
+    #[test]
+    fn weekly_by_day_skips_days_before_the_start() {
+        // Thursday start: Monday of the first week is before it.
+        assert_eq!(starts("FREQ=WEEKLY;BYDAY=MO,TH;COUNT=4;WKST=MO"), ["01-01", "01-05", "01-08", "01-12"]);
+        assert_eq!(starts("FREQ=WEEKLY;INTERVAL=2;BYDAY=FR,TH;COUNT=4"), ["01-01", "01-02", "01-15", "01-16"]);
+    }
+
+    #[test]
+    fn monthly_skips_short_months() {
+        let start = at(2026, 1, 31, 10);
+        let got: Vec<i32> = repeats(&start, "FREQ=MONTHLY;COUNT=4", &utc(2027, 1, 1)).iter().map(DateTime::month).collect();
+        assert_eq!(got, [1, 3, 5, 7]);
+    }
+
+    #[test]
+    fn yearly_on_29_february_skips_other_years() {
+        let start = at(2024, 2, 29, 10);
+        let got: Vec<i32> = repeats(&start, "FREQ=YEARLY", &utc(2033, 1, 1)).iter().map(DateTime::year).collect();
+        assert_eq!(got, [2024, 2028, 2032]);
+    }
+
+    #[test]
+    fn unsupported_rules_show_the_first_time_only() {
+        for rule in ["FREQ=MONTHLY;BYDAY=1MO", "FREQ=DAILY;BYHOUR=9", "FREQ=HOURLY", "FREQ=WEEKLY;BYDAY=XX", ""] {
+            assert_eq!(starts(rule), ["01-01"], "{rule}");
+        }
+    }
+
+    #[test]
+    fn dates_and_time_zones() {
+        let (d, all_day) = date("VALUE=DATE", "20261224").unwrap();
+        assert!(all_day);
+        assert_eq!((d.day_of_month(), d.hour()), (24, 0));
+        let (d, all_day) = date("", "20261224T183000Z").unwrap();
+        assert!(!all_day);
+        assert_eq!(d.to_unix(), at(2026, 12, 24, 18).to_unix() + 30 * 60);
+        // Paris is one hour ahead of UTC in winter.
+        let (d, _) = date("TZID=\"Europe/Paris\"", "20261224T180000").unwrap();
+        assert_eq!(d.to_unix(), at(2026, 12, 24, 17).to_unix());
+        assert!(date("", "2026122").is_none());
+        assert!(date("", "20261224T18").is_none());
+        assert!(date("", "2026-12-24").is_none());
+    }
+
+    #[test]
+    fn zone_names() {
+        assert_eq!(zone("Europe/Paris").unwrap().identifier(), "Europe/Paris");
+        assert_eq!(zone("/mozilla.org/20050126_1/America/New_York").unwrap().identifier(), "America/New_York");
+        assert!(zone("W. Europe Standard Time").is_none());
+    }
+
+    #[test]
+    fn unescape_text() {
+        assert_eq!(unescape(r"a\, b\; c\\d\ne"), r"a, b; c\d e");
+    }
+
+    #[test]
+    fn default_end_and_overlap() {
+        let objects = |s: &str| vec![s.to_string()];
+        // An all-day event with no DTEND lasts one day.
+        let day = events(&objects("BEGIN:VEVENT\nDTSTART;VALUE=DATE:20261205\nEND:VEVENT"), &utc(2026, 12, 1), &utc(2027, 1, 1));
+        assert_eq!(day[0].end.difference(&day[0].start), gtk::glib::TimeSpan::from_days(1));
+        // An event that starts before the range but ends in it shows.
+        let late = "BEGIN:VEVENT\nSUMMARY:Party\nDTSTART:20261130T230000Z\nDTEND:20261201T010000Z\nEND:VEVENT";
+        assert_eq!(days(&[late]), ["30 23:00 Party"]);
+        // One that ends right at the start of the range does not.
+        let before = "BEGIN:VEVENT\nDTSTART:20261130T230000Z\nDTEND:20261201T000000Z\nEND:VEVENT";
+        assert!(days(&[before]).is_empty());
+        // A zero-length event at the start of the range shows.
+        let point = "BEGIN:VEVENT\nSUMMARY:Now\nDTSTART:20261201T000000Z\nEND:VEVENT";
+        assert_eq!(days(&[point]), ["01 00:00 Now"]);
+    }
 }
