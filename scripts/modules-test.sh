@@ -18,6 +18,7 @@ set -eu
 layers() { niri msg -j layers | python3 -c 'import json, sys; [print(sorted(l.items())) for l in sorted(json.load(sys.stdin), key=str)]'; }
 modules() { printf '[modules]\\ndisabled = [%s]\\n' "\$1" >"$dir/new.toml"; mv "$dir/new.toml" "$XDG_CONFIG_HOME/nirikara/config.toml"; sleep 3; }
 layers >"$dir/start"
+[ -s "$dir/start" ] || { echo "modules-test: the shell has no window at the start: it stopped or never started" >&2; exit 1; }
 modules '"dock", "background", "clipboard"'
 layers >"$dir/off"
 modules ''
