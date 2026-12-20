@@ -54,8 +54,10 @@ impl Power {
         };
 
         let row = gtk::Box::builder().spacing(14).build();
-        let entries: [(&str, &str, bool, Action); 4] = [
+        let entries: [(&str, &str, bool, Action); 5] = [
             ("weather-clear-night-symbolic", "Suspend", false, Rc::new(session::suspend)),
+            // No confirm step, like Suspend: the session is saved to disk.
+            ("weather-snow-symbolic", "Hibernate", false, Rc::new(session::hibernate)),
             ("system-log-out-symbolic", "Log Out", true, {
                 let s = shell.clone();
                 Rc::new(move || super::log_out(&s))
@@ -77,6 +79,11 @@ impl Power {
                     action();
                 }
             });
+            if label == "Hibernate" {
+                // Only when logind says it works: it needs swap and a resume setup.
+                targets.subscribe(move |t| item.set_visible(t.hibernate));
+                continue;
+            }
             if label == "Restart" {
                 // A split button, like the quick settings tiles. The arrow opens the
                 // list of places to restart to, when the system has some.
