@@ -20,6 +20,16 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         gallery::add(&bt, reg);
     }
 
+    // One notification when a connected device gets low, through the notifications module.
+    let notified = std::cell::RefCell::new(Vec::new());
+    bt.state.subscribe(move |s| {
+        for d in newly_low(s, &mut notified.borrow_mut()) {
+            let Some(notes) = crate::notifications::current() else { continue };
+            let body = format!("{} % left", d.battery.unwrap_or_default());
+            notes.post("Bluetooth", &d.icon, &format!("{} Battery Low", d.name), &body, &[], |_| {});
+        }
+    });
+
     let b = bt.clone();
     reg.status_icon(move |_| {
         let icon = gtk::Image::from_icon_name("bluetooth-active-symbolic");

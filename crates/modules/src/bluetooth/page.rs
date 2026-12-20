@@ -102,6 +102,9 @@ fn row(d: &Device, subtitle: &str) -> adw::ActionRow {
 
 fn paired_row(bt: &Rc<Bluetooth>, d: &Device) -> adw::ActionRow {
     let row = row(d, if d.connected { "Connected" } else { "" });
+    if let Some(level) = d.battery {
+        row.add_suffix(&battery(level));
+    }
     // Two clicks to forget: the first one turns the button into "Forget".
     let forget = gtk::Button::builder()
         .icon_name("user-trash-symbolic")
@@ -124,6 +127,16 @@ fn paired_row(bt: &Rc<Bluetooth>, d: &Device) -> adw::ActionRow {
     let (bt, path, connected) = (bt.clone(), d.path.clone(), d.connected);
     row.connect_activated(move |_| bt.set_connected(&path, !connected));
     row
+}
+
+/// A battery icon and the level, like the laptop's battery in quick settings.
+fn battery(level: u8) -> gtk::Box {
+    let text = format!("{level} %");
+    let b = gtk::Box::builder().spacing(4).valign(gtk::Align::Center).css_classes(["dim-label"]).build();
+    b.append(&gtk::Image::from_icon_name(&crate::battery::icon_name(level.into(), false)));
+    b.append(&gtk::Label::builder().label(&text).css_classes(["numeric"]).build());
+    b.set_tooltip_text(Some(&format!("Battery {text}")));
+    b
 }
 
 fn other_row(bt: &Rc<Bluetooth>, d: &Device, pairing: &Option<Pairing>) -> adw::ActionRow {
