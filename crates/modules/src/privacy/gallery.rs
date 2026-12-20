@@ -1,4 +1,4 @@
-//! Gallery: a privacy section, one switch per kind.
+//! Gallery: a privacy section, one switch per kind, and screen share stories.
 
 use super::{InUse, KINDS, Privacy};
 use adw::prelude::*;
@@ -20,4 +20,26 @@ pub fn add(privacy: &Rc<Privacy>, reg: &mut Registry) {
     switches.iter().for_each(|s| on_switch(s, &apply));
     apply();
     reg.gallery_row("hardware", "", &row);
+
+    let st = privacy.state.clone();
+    reg.gallery_story("Island: notifications during a screen share", move |_| {
+        st.update(InUse { screen: vec!["OBS Studio".into()], ..Default::default() });
+        post_some();
+    });
+    let st = privacy.state.clone();
+    reg.gallery_story("Island: notifications after a screen share", move |_| {
+        st.update(InUse { screen: vec!["OBS Studio".into()], ..Default::default() });
+        post_some();
+        st.update(InUse::default());
+    });
+}
+
+/// Three messages from two apps, as if they came during a call.
+fn post_some() {
+    let Some(notes) = crate::notifications::current() else { return };
+    for (app, title, body) in
+        [("Chat", "Dana", "Are you free tonight?"), ("Mail", "Bank", "Your statement is ready"), ("Chat", "Dana", "Call me")]
+    {
+        notes.post(app, "mail-unread-symbolic", title, body, &[], |_| {});
+    }
 }

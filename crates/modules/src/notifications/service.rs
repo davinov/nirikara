@@ -73,6 +73,10 @@ pub struct Notifications {
     /// The app (bus name) that sent each notification with a reply field.
     /// The reply goes only to it: other apps must not read it.
     reply_to: RefCell<HashMap<u32, String>>,
+    /// While true, new notifications go to the list without a popup.
+    holding: Cell<bool>,
+    /// The ids that came while holding, oldest first.
+    held: RefCell<Vec<u32>>,
 }
 
 /// Turns an icon string (name, path or file:// URI) into an icon.
@@ -119,6 +123,8 @@ impl Notifications {
             own: RefCell::new(HashMap::new()),
             closed: Observable::new(0),
             reply_to: RefCell::new(HashMap::new()),
+            holding: Cell::new(false),
+            held: RefCell::new(Vec::new()),
         });
         if !bus {
             return this;
@@ -289,7 +295,50 @@ impl Notifications {
             }
             self.list.set(list);
         }
+        if self.holding.get() {
+            if !transient {
+                self.held.borrow_mut().push(n.id);
+            }
+            return;
+        }
         self.popup.set(Some(n));
+    }
+
+    /// Holds the popups (while the screen is shared), or lets them go again.
+    /// Holding hides the popup on screen. On release, the one notification
+    /// that came pops up, or a summary when several came.
+    pub fn hold(&self, on: bool) {
+        if self.holding.replace(on) == on {
+            return;
+        }
+        if on {
+            self.popup.set(None);
+            return;
+        }
+        let ids = self.held.take();
+        let list = self.list.get();
+        // Oldest first, and only those still in the list.
+        let held: Vec<Notification> = ids.iter().filter_map(|id| list.iter().find(|n| n.id == *id).cloned()).collect();
+        match held.as_slice() {
+            [] => {}
+            [one] => self.popup.set(Some(one.clone())),
+            _ => {
+                let (summary, body) = held_summary(&held);
+                let n = Notification {
+                    id: self.new_id(),
+                    app_name: "Notifications".into(),
+                    app_icon: icon_from_str("preferences-system-notifications-symbolic"),
+                    image: None,
+                    summary,
+                    body,
+                    actions: Vec::new(),
+                    critical: false,
+                    timeout: None,
+                    time: glib::DateTime::now_local().expect("local time"),
+                };
+                self.popup.set(Some(n));
+            }
+        }
     }
 
     /// Sends a signal to `to`, or to every app with `None`.
@@ -337,6 +386,17 @@ impl Notifications {
             self.close(n.id, DISMISSED);
         }
     }
+}
+
+/// The title and body of the popup for notifications held during a screen share.
+fn held_summary(held: &[Notification]) -> (String, String) {
+    let mut apps: Vec<&str> = Vec::new();
+    for n in held {
+        if !apps.contains(&n.app_name.as_str()) {
+            apps.push(&n.app_name);
+        }
+    }
+    (format!("{} new notifications", held.len()), format!("From {}, while the screen was shared", apps.join(", ")))
 }
 
 #[cfg(test)]
@@ -465,5 +525,40 @@ mod tests {
         assert!(icon_from_data(&data(2, 2, 6, 5)).is_none());
         assert!(icon_from_data(&data(0, 2, 6, 12)).is_none());
         assert!(icon_from_data(&"no".to_variant()).is_none());
+    }
+
+    #[test]
+    fn hold_keeps_popups_until_release() {
+        let svc = service();
+        let first = svc.notify(None, &call(0, &[], &[], -1)).unwrap();
+        svc.hold(true);
+        assert!(svc.popup.get().is_none(), "holding hides the popup on screen");
+        let id = svc.notify(None, &call(0, &[], &[("urgency", 2u8.to_variant())], -1)).unwrap();
+        assert!(svc.popup.get().is_none(), "critical ones wait too");
+        assert_eq!(svc.list.get().len(), 2);
+        svc.hold(false);
+        assert_eq!(svc.popup.get().map(|n| n.id), Some(id), "one notification pops up itself");
+        assert_ne!(id, first);
+    }
+
+    #[test]
+    fn release_sums_up_several() {
+        let svc = service();
+        svc.hold(true);
+        let gone = svc.notify(None, &call(0, &[], &[], -1)).unwrap();
+        svc.notify(None, &call(0, &[], &[], -1));
+        svc.notify(None, &call(0, &[], &[], -1));
+        svc.notify(None, &call(0, &[], &[("transient", true.to_variant())], -1));
+        svc.close(gone, DISMISSED);
+        svc.hold(false);
+        let n = svc.popup.get().unwrap();
+        assert_eq!(n.summary, "2 new notifications");
+        assert_eq!(n.body, "From Mail, while the screen was shared");
+        assert_eq!(svc.list.get().len(), 2, "the summary is not kept");
+        // Nothing held: no popup.
+        svc.popup.set(None);
+        svc.hold(true);
+        svc.hold(false);
+        assert!(svc.popup.get().is_none());
     }
 }
