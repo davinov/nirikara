@@ -15,7 +15,8 @@ use gtk::gio;
 use nirikara_plugin::{Extension, Point, implement, is_gallery, launch};
 use serde::Deserialize;
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::rc::Rc;
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
@@ -454,14 +455,70 @@ fn row_button(icon: &str, tooltip: &str) -> gtk::Button {
     button
 }
 
-/// Rebuilds the page from the wing's last read.
-fn fill_page(icon: &ContainersWing, state: &gtk::Label, list: &gtk::ListBox) {
+/// A container's row on the page. Its buttons and its spinner sit in a stack, so a
+/// stop or restart swaps them in place.
+struct Row {
+    row: adw::ActionRow,
+    actions: gtk::Stack,
+}
+
+/// Makes the row of one container, with its buttons.
+fn new_row(engine: Engine, id: &str) -> Row {
+    let row = adw::ActionRow::builder().use_markup(false).build();
+    // One line for the image, one for the state: a long one ends with "…".
+    row.set_title_lines(1);
+    row.set_subtitle_lines(2);
+    let stop = row_button("media-playback-stop-symbolic", "Stop");
+    let i = id.to_string();
+    stop.connect_clicked(move |_| {
+        if let Some(icon) = WING.with(|w| w.upgrade()) {
+            icon.act(engine, &i, "stop");
+        }
+    });
+    let restart = row_button("view-refresh-symbolic", "Restart");
+    let i = id.to_string();
+    restart.connect_clicked(move |_| {
+        if let Some(icon) = WING.with(|w| w.upgrade()) {
+            icon.act(engine, &i, "restart");
+        }
+    });
+    let log = row_button("utilities-terminal-symbolic", "Logs");
+    let i = id.to_string();
+    log.connect_clicked(move |_| logs(engine, &i));
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    buttons.append(&stop);
+    buttons.append(&restart);
+    buttons.append(&log);
+    let actions = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+    actions.add_named(&buttons, Some("buttons"));
+    actions.add_named(&adw::Spinner::builder().valign(gtk::Align::Center).halign(gtk::Align::Center).build(), Some("wait"));
+    row.add_suffix(&actions);
+    Row { row, actions }
+}
+
+/// Updates the page from the wing's last read. Rows are kept by container id and
+/// updated in place, so the focused button keeps its focus at each read.
+fn fill_page(icon: &ContainersWing, state: &gtk::Label, list: &gtk::ListBox, rows: &RefCell<HashMap<String, Row>>) {
     let containers = icon.imp().containers.borrow();
+    let pending = icon.imp().pending.borrow();
+    let mut rows = rows.borrow_mut();
     state.set_label(&running(containers.len()));
-    list.remove_all();
+    // A container that is gone loses its row.
+    rows.retain(|id, r| {
+        let keep = containers.iter().any(|(_, c)| &c.id == id);
+        if !keep {
+            list.remove(&r.row);
+        }
+        keep
+    });
     // The engine shows only when both have containers.
     let both = Engine::ALL.iter().all(|e| containers.iter().any(|(c, _)| c == e));
     for (engine, c) in containers.iter() {
+        let r = rows.entry(c.id.clone()).or_insert_with(|| {
+            let r = new_row(*engine, &c.id);
+            list.append(&r.row);
+            r
+        });
         let mut subtitle = c.image().to_string();
         if both {
             subtitle = format!("{} · {subtitle}", engine.name());
@@ -470,36 +527,15 @@ fn fill_page(icon: &ContainersWing, state: &gtk::Label, list: &gtk::ListBox) {
         if !details.is_empty() {
             subtitle = format!("{subtitle}\n{details}");
         }
-        let row = adw::ActionRow::builder().title(c.name()).subtitle(subtitle).use_markup(false).build();
-        // One line for the image, one for the state: a long one ends with "…".
-        row.set_title_lines(1);
-        row.set_subtitle_lines(2);
-        if icon.imp().pending.borrow().contains(&c.id) {
-            row.add_suffix(&adw::Spinner::builder().valign(gtk::Align::Center).build());
-            list.append(&row);
-            continue;
+        r.row.set_title(&c.name());
+        r.row.set_subtitle(&subtitle);
+        let wait = pending.contains(&c.id);
+        // The focused button goes away: the row takes the focus.
+        let had_focus = r.actions.focus_child().is_some();
+        r.actions.set_visible_child_name(if wait { "wait" } else { "buttons" });
+        if wait && had_focus {
+            r.row.grab_focus();
         }
-        let (engine, id) = (*engine, c.id.clone());
-        let stop = row_button("media-playback-stop-symbolic", "Stop");
-        let i = id.clone();
-        stop.connect_clicked(move |_| {
-            if let Some(icon) = WING.with(|w| w.upgrade()) {
-                icon.act(engine, &i, "stop");
-            }
-        });
-        let restart = row_button("view-refresh-symbolic", "Restart");
-        let i = id.clone();
-        restart.connect_clicked(move |_| {
-            if let Some(icon) = WING.with(|w| w.upgrade()) {
-                icon.act(engine, &i, "restart");
-            }
-        });
-        let log = row_button("utilities-terminal-symbolic", "Logs");
-        log.connect_clicked(move |_| logs(engine, &id));
-        row.add_suffix(&stop);
-        row.add_suffix(&restart);
-        row.add_suffix(&log);
-        list.append(&row);
     }
 }
 
@@ -532,11 +568,20 @@ impl Extension for ContainersPage {
 
         // The wing object holds the list: the shell creates every object before any widget.
         if let Some(icon) = WING.with(|i| i.upgrade()) {
-            fill_page(&icon, &state, &list);
+            let rows = Rc::new(RefCell::new(HashMap::new()));
+            fill_page(&icon, &state, &list, &rows);
             let (s, l) = (state.downgrade(), list.downgrade());
-            icon.connect_summary_notify(move |icon| {
+            let handler = icon.connect_summary_notify(move |icon| {
                 if let (Some(s), Some(l)) = (s.upgrade(), l.upgrade()) {
-                    fill_page(icon, &s, &l);
+                    fill_page(icon, &s, &l, &rows);
+                }
+            });
+            // The page is gone: stop updating it, and let its rows go.
+            let weak = icon.downgrade();
+            let handler = RefCell::new(Some(handler));
+            root.connect_destroy(move |_| {
+                if let (Some(icon), Some(h)) = (weak.upgrade(), handler.take()) {
+                    icon.disconnect(h);
                 }
             });
             // While the page is open, the list is read at each step.
