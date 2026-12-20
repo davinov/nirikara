@@ -150,14 +150,11 @@ impl Audio {
         self.set_default(name, true);
     }
 
-    /// The user picked this output just now. Answers yes only once.
+    /// The user picked this output just now. Call it once for each change
+    /// of the default output: it forgets the pick, so an old pick (for
+    /// example a click on the output already in use) hides no later change.
     pub fn take_picked(&self, name: &str) -> bool {
-        let mut picked = self.picked_output.borrow_mut();
-        let yes = picked.as_deref() == Some(name);
-        if yes {
-            *picked = None;
-        }
-        yes
+        self.picked_output.take().as_deref() == Some(name)
     }
 
     /// Records from this input from now on.
