@@ -92,7 +92,8 @@ impl Sampler {
         r.throttled = match &counts {
             Some(now) => {
                 // With no package sensor, the one CPU temperature counts.
-                let near_crit = package_near_crit().unwrap_or_else(|| r.temp.is_none_or(|t| t >= CRIT - COOL));
+                let offset = tcc_offset();
+                let near_crit = package_near_crit(offset).unwrap_or_else(|| r.temp.is_none_or(|t| t >= CRIT - offset - COOL));
                 throttle_step(self.throttles.as_ref(), now, &mut self.throttle_state, near_crit)
             }
             None => cooling_on(&cpu_cooling()),
@@ -260,10 +261,26 @@ fn cpu_temp() -> Option<f64> {
     None
 }
 
-/// True when an Intel CPU package (socket or die) is near TjMax, the
-/// temperature at which it throttles. From coretemp: the "Package id N"
-/// sensors, each with its own TjMax. None when there is no such sensor.
-fn package_near_crit() -> Option<bool> {
+/// Degrees below TjMax at which an Intel CPU starts to throttle (the TCC
+/// offset). The firmware or thermald may set it. From the processor
+/// thermal driver; 0 when it is not loaded.
+fn tcc_offset() -> f64 {
+    static PATH: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    let path = PATH.get_or_init(|| {
+        ["/sys/bus/pci/devices", "/sys/bus/platform/devices"]
+            .iter()
+            .flat_map(|bus| std::fs::read_dir(bus).into_iter().flatten().flatten())
+            .map(|e| e.path().join("tcc_offset_degree_celsius"))
+            .find(|p| p.exists())
+    });
+    path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| s.trim().parse().ok()).unwrap_or(0.0)
+}
+
+/// True when an Intel CPU package (socket or die) is near the temperature
+/// at which it throttles: TjMax minus the TCC `offset`. From coretemp: the
+/// "Package id N" sensors, each with its own TjMax. None when there is no
+/// such sensor.
+fn package_near_crit(offset: f64) -> Option<bool> {
     let mut found = None;
     for entry in std::fs::read_dir("/sys/class/hwmon").into_iter().flatten().flatten() {
         let dir = entry.path();
@@ -273,7 +290,7 @@ fn package_near_crit() -> Option<bool> {
         }
         let Some(temp) = get("temp1_input").and_then(|s| s.parse::<f64>().ok()) else { continue };
         let crit = get("temp1_crit").and_then(|s| s.parse::<f64>().ok()).map_or(CRIT, |c| c / 1000.0);
-        *found.get_or_insert(false) |= temp / 1000.0 >= crit - COOL;
+        *found.get_or_insert(false) |= temp / 1000.0 >= crit - offset - COOL;
     }
     found
 }
@@ -306,7 +323,7 @@ fn throttle_counts() -> Option<Throttles> {
 /// its next start or its next time growth alone.
 /// The kernel does not time the throttles that start far below TjMax, so
 /// all throttles end when `near_crit` is false: every package is more than
-/// [`COOL`] degrees below it. Packages are not matched to CPUs: their sensor
+/// [`COOL`] degrees below the temperature at which it throttles. Packages are not matched to CPUs: their sensor
 /// ids are not the ids in /sys/devices/system/cpu. A CPU that goes offline
 /// ends its throttles. Returns None when no counter throttles and one is
 /// unknown: then the temperature limit counts.
@@ -352,8 +369,9 @@ struct ThrottleState {
     unknown: HashSet<String>,
 }
 
-/// Degrees below TjMax that mean an untimed throttle is over. The kernel
-/// does not time throttles that start more than 10 °C below it.
+/// Degrees below the throttle temperature (TjMax minus the TCC offset) that
+/// mean an untimed throttle is over. The kernel does not time throttles that
+/// start more than 10 °C below TjMax.
 const COOL: f64 = 15.0;
 
 /// TjMax when coretemp does not tell. Most Intel CPUs use 100 °C.
