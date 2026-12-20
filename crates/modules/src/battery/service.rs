@@ -27,7 +27,7 @@ pub struct BatteryState {
     pub time_to_full: i64,
     /// Health: the full charge now, as a percent of the design. 0 when unknown.
     pub capacity: f64,
-    /// A battery can stop charging at 80 %, to keep it healthy.
+    /// A battery can stop charging early, to keep it healthy.
     pub charge_limit_supported: bool,
     /// The limit is on, for all batteries that support it.
     pub charge_limit: bool,
@@ -92,12 +92,13 @@ impl Battery {
     }
 
     /// Turns the charge limit on or off, on each battery that supports it.
-    /// UPower may ask for a password first.
-    pub fn set_charge_limit(&self, on: bool) {
+    /// UPower may ask for a password first. Calls `done` when UPower replied.
+    pub fn set_charge_limit(&self, on: bool, done: impl FnOnce() + 'static) {
         if nirikara_core::is_fake() {
             let mut s = self.state.get();
             s.charge_limit = on && s.charge_limit_supported;
-            return self.state.update(s);
+            self.state.update(s);
+            return done();
         }
         let batteries: Vec<gio::DBusProxy> = self.batteries.borrow().iter().filter(|p| dbus::prop(p, "ChargeThresholdSupported").unwrap_or(false)).cloned().collect();
         let state = self.state.clone();
@@ -108,9 +109,11 @@ impl Battery {
                 if let Err(e) = call.await {
                     eprintln!("battery: charge limit: {e}");
                     // Show the real value again: the switch moved, but the battery did not change.
-                    return state.set(state.get());
+                    state.set(state.get());
+                    break;
                 }
             }
+            done();
         });
     }
 

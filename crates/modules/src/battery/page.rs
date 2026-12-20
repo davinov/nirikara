@@ -25,13 +25,16 @@ pub fn page(battery: &Rc<Battery>, back: impl Fn() + 'static) -> gtk::Box {
     let power = value_row(&list, "Power Use");
     let health = value_row(&list, "Health");
     health.0.set_subtitle("Full charge, compared to when new");
-    let limit = adw::SwitchRow::builder().title("Limit Charge").subtitle("Stop charging at 80 % to keep the battery healthy").build();
+    let limit = adw::SwitchRow::builder().title("Limit Charge").subtitle("Stop charging early to keep the battery healthy").build();
     list.append(&limit);
     let b = battery.clone();
     limit.connect_active_notify(move |row| {
         // The state sets the switch too: act only when the user moved it.
         if row.is_active() != b.state.get().charge_limit {
-            b.set_charge_limit(row.is_active());
+            // Wait for UPower before the next change: a second click would race the first.
+            row.set_sensitive(false);
+            let r = row.clone();
+            b.set_charge_limit(row.is_active(), move || r.set_sensitive(true));
         }
     });
     page.append(&list);
