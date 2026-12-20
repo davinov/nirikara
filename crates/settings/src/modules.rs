@@ -21,7 +21,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Desktop", &["launcher", "clipboard", "emoji", "monitor", "keyboard", "dock", "window-title", "tray", "workspaces"]),
     ("Notifications", &["notifications", "events"]),
     ("Power", &["power_profiles", "power", "battery"]),
-    ("Privacy & Security", &["lock", "polkit", "privacy"]),
+    ("Privacy & Security", &["lock", "polkit", "privacy", "security_key"]),
 ];
 
 fn group(id: &str) -> &'static str {
