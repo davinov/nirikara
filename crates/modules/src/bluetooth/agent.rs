@@ -29,8 +29,10 @@ pub async fn register(conn: &gio::DBusConnection, bt: Weak<Bluetooth>) -> Result
     let info = gio::DBusNodeInfo::for_xml(XML)?.lookup_interface("org.bluez.Agent1").expect("in the XML");
     let id = conn
         .register_object(PATH, &info)
-        .method_call(move |_, _, _, _, method, args, call| match bt.upgrade() {
-            Some(bt) => handle(&bt, method, &args, call),
+        .method_call(move |_, sender, _, _, method, args, call| match bt.upgrade() {
+            // BlueZ's bus policy already lets only root call an agent. Check it anyway.
+            Some(bt) if sender.is_some() && sender == bt.bluez().as_deref() => handle(&bt, method, &args, call),
+            Some(_) => call.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied", "not BlueZ"),
             None => call.return_dbus_error(REJECTED, "shell is closing"),
         })
         .build()?;

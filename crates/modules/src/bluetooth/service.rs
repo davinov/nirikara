@@ -153,12 +153,18 @@ impl Bluetooth {
                 refresh(&args[0].get().unwrap());
                 None
             });
+            // Before the agent: it answers only the manager's owner.
+            this.manager.replace(Some(manager.clone()));
             if let Err(e) = super::agent::register(&manager.connection(), Rc::downgrade(&this)).await {
                 eprintln!("bluetooth: agent: {e}");
             }
-            this.manager.replace(Some(manager));
         });
         this
+    }
+
+    /// BlueZ's unique bus name: the only caller the agent answers.
+    pub(super) fn bluez(&self) -> Option<glib::GString> {
+        self.manager.borrow().as_ref()?.name_owner()
     }
 
     fn proxy(&self, path: &str, iface: &str) -> Option<gio::DBusProxy> {
