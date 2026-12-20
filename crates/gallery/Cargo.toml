@@ -8,6 +8,5 @@ gtk.workspace = true
 adw.workspace = true
 nirikara-core.workspace = true
 nirikara-modules.workspace = true
-nirikara-plugin.workspace = true
 nirikara-settings.workspace = true
 nirikara-lock.workspace = true

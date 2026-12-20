@@ -27,17 +27,19 @@ pub use module::{Ctx, Module, Registry};
 pub use observable::Observable;
 pub use scope::{Scope, on_drop, spawn};
 pub use shell::Shell;
-use std::sync::atomic::{AtomicBool, Ordering};
-
-static FAKE: AtomicBool = AtomicBool::new(false);
-
 /// Fake mode, for the gallery: services touch nothing on the system.
 /// They start empty, and setters only update their state.
-/// Call it before the shell starts.
-pub fn enable_fake() {
-    FAKE.store(true, Ordering::Relaxed);
+/// It sets the env var that plugins read, so the shell and plugins agree.
+///
+/// # Safety
+///
+/// It changes the environment: call it at the start of `main`, while no other thread runs.
+/// Tests run on many threads, so they must not call it.
+pub unsafe fn enable_fake() {
+    // SAFETY: the caller promises that no other thread runs.
+    unsafe { std::env::set_var(nirikara_plugin::GALLERY_ENV, "1") };
 }
 
 pub fn is_fake() -> bool {
-    FAKE.load(Ordering::Relaxed)
+    nirikara_plugin::is_gallery()
 }

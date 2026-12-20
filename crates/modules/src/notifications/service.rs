@@ -105,6 +105,11 @@ pub(crate) fn icon_from_data(v: &Variant) -> Option<gio::Icon> {
 
 impl Notifications {
     pub fn new() -> Rc<Self> {
+        Self::with_bus(!nirikara_core::is_fake())
+    }
+
+    /// With `bus` false, the service stays off D-Bus (fake mode and tests).
+    fn with_bus(bus: bool) -> Rc<Self> {
         let this = Rc::new(Self {
             list: Observable::new(Vec::new()),
             popup: Observable::new(None),
@@ -115,7 +120,7 @@ impl Notifications {
             closed: Observable::new(0),
             reply_to: RefCell::new(HashMap::new()),
         });
-        if nirikara_core::is_fake() {
+        if !bus {
             return this;
         }
         let weak = Rc::downgrade(&this);
@@ -353,8 +358,7 @@ mod tests {
 
     /// A service with no D-Bus.
     fn service() -> Rc<Notifications> {
-        nirikara_core::enable_fake();
-        Notifications::new()
+        Notifications::with_bus(false)
     }
 
     /// The `Notify` call of an app.

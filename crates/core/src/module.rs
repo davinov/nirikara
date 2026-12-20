@@ -294,3 +294,35 @@ impl Registry {
         self.gallery.stage_background = Some(Rc::new(make));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A new island slot needs a line in `in_island`, or the shell does not
+    // rebuild the island when its module is turned on or off.
+    #[test]
+    fn each_island_slot_counts() {
+        let slots: Vec<(&str, fn(&mut Registry))> = vec![
+            ("status_icon", |r| r.status_icon(|_| unreachable!())),
+            ("status_zone", |r| r.status_zone(None, |_| unreachable!())),
+            ("island_item", |r| r.island_item(|_| unreachable!())),
+            ("clock_badge", |r| r.clock_badge(|_| unreachable!())),
+            ("quick_header", |r| r.quick_header(|_| unreachable!())),
+            ("quick_button", |r| r.quick_button(|_| unreachable!())),
+            ("quick_slider", |r| r.quick_slider(|_| unreachable!())),
+            ("quick_tile", |r| r.quick_tile(|_| unreachable!())),
+            ("quick_page", |r| r.quick_page("test", |_| unreachable!())),
+            ("page", |r| r.page("test", true, |_| unreachable!())),
+            ("modal_page", |r| r.modal_page("test", |_| unreachable!())),
+        ];
+        assert!(!Registry::default().in_island());
+        for (name, add) in slots {
+            let mut reg = Registry::default();
+            add(&mut reg);
+            assert!(reg.in_island(), "{name} is missing in in_island");
+            let merged = Registry::merge([&Registry::default(), &reg]);
+            assert!(merged.in_island(), "{name} is missing in merge");
+        }
+    }
+}

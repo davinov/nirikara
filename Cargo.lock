@@ -3097,7 +3097,6 @@ dependencies = [
  "nirikara-core",
  "nirikara-lock",
  "nirikara-modules",
- "nirikara-plugin",
  "nirikara-settings",
 ]
 
