@@ -102,6 +102,9 @@ if [ -n "$mocks" ]; then
     for pid in $mock_pids; do kill -0 "$pid" 2>/dev/null || fail "a mock stopped (is python-dbusmock installed?)"; done
 fi
 
+# The shell's pid and output, from nested.sh.
+export NIRIKARA_SHELL="$logs/shell"
+shell_alive() { kill -0 "$(cat "$logs/shell.pid" 2>/dev/null)" 2>/dev/null || fail "the shell stopped"; }
 WAYLAND_DISPLAY=headless-host setsid "$root/scripts/nested.sh" >"$logs/session.log" 2>&1 &
 nested=$!
 wait_for niri 'display=$(cd "$XDG_RUNTIME_DIR" && ls wayland-* 2>/dev/null | grep -v lock | head -n 1); [ -n "$display" ]'
@@ -120,12 +123,13 @@ if [ -s "$logs/steps" ]; then
         echo "headless: $step $arg"
         case $step in
         do) niri msg action spawn-sh -- "$arg" || fail "niri msg failed"; sleep 1 ;;
-        shot) WAYLAND_DISPLAY=$display grim "$arg" || fail "the screenshot failed" ;;
+        shot) shell_alive; WAYLAND_DISPLAY=$display grim "$arg" || fail "the screenshot failed" ;;
         run) sh -c "$arg" </dev/null || fail "the step failed" ;;
         esac
     done <"$logs/steps"
 fi
 [ -z "$app" ] || kill -0 "$app" 2>/dev/null || fail "the command stopped"
+shell_alive
 WAYLAND_DISPLAY=$display grim "$out" || fail "the screenshot failed"
 echo "headless: saved $out"
 cat "$logs"/*.log
