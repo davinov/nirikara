@@ -22,12 +22,15 @@ pub struct EdgeStrip {
     /// The pointer is on the strip.
     pub hover: Rc<Observable<bool>>,
     edge: Edge,
+    thickness: i32,
 }
 
 impl EdgeStrip {
-    /// Anchored to `edge` only: centered along it.
-    pub fn new(app: &adw::Application, monitor: &gdk::Monitor, edge: Edge) -> Self {
-        let window = layer::window(app, monitor, &[edge], true);
+    /// Anchored to `edges`: the strip runs along the first one, `thickness` thick.
+    /// With one edge, it is centered along it; a second edge puts it in a corner.
+    pub fn new(app: &adw::Application, monitor: &gdk::Monitor, edges: &[Edge], thickness: i32) -> Self {
+        // Not anchored to opposite edges: a window that is not resizable would not stretch.
+        let window = layer::window(app, monitor, edges, true);
         window.set_namespace(Some(layer::CATCHER_NAMESPACE));
         window.set_child(Some(&gtk::Box::builder().css_classes(["edge-strip"]).build()));
         let hover = Observable::new(false);
@@ -37,15 +40,15 @@ impl EdgeStrip {
         let h = hover.clone();
         motion.connect_leave(move |_| h.update(false));
         window.add_controller(motion);
-        EdgeStrip { window, hover, edge }
+        EdgeStrip { window, hover, edge: edges[0], thickness }
     }
 
     /// Shows the strip, `length` long along its edge, or hides it.
     pub fn show(&self, on: bool, length: i32) {
         if let Some(child) = self.window.child() {
             match matches!(self.edge, Edge::Left | Edge::Right) {
-                true => child.set_size_request(EDGE, length),
-                false => child.set_size_request(length, EDGE),
+                true => child.set_size_request(self.thickness, length),
+                false => child.set_size_request(length, self.thickness),
             }
         }
         self.window.set_visible(on);
@@ -78,7 +81,8 @@ impl Parker {
 
     /// Slides the window past the edge, or back. Only on a change: niri's events
     /// come often, and a slide started again on each one would never end.
-    pub fn park(&self, window: &gtk::Window, hide: bool, attached: bool) {
+    /// `done` runs once the window is out of sight.
+    pub fn park(&self, window: &gtk::Window, hide: bool, attached: bool, done: impl FnOnce(&gtk::Window) + 'static) {
         if self.parked.replace(hide) == hide {
             return;
         }
@@ -87,9 +91,10 @@ impl Parker {
         }
         let slide = match hide {
             // The window stays mapped, out of sight: a new map would wait for the next frame.
-            true => layer::slide_out(window, self.edge, |_| {}),
-            // Quick: the pointer is waiting at the edge.
-            false => Some(layer::slide_in_for(window, self.edge, attached, 0, 200_000.0)),
+            true => layer::slide_out(window, self.edge, done),
+            // Quick: the pointer is waiting at the edge. A hidden wing has no frames:
+            // it slides in by itself when it shows.
+            false => window.get_visible().then(|| layer::slide_in_for(window, self.edge, attached, 0, 200_000.0)),
         };
         self.slide.replace(slide);
     }

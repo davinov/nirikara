@@ -208,13 +208,8 @@ window.shell.catcher.modal {
   to { opacity: 1; }
 }
 
-/* The top-edge strip that shows the panes over a fullscreen window. Not fully
-   transparent: a fully transparent surface gets no pointer events. */
-.fullscreen-edge {
-  background: rgba(0, 0, 0, 0.01);
-}
-
-/* The strip at a screen edge that shows a hidden dock or wing (autohide.rs). Not fully
+/* The strip at a screen edge that shows a hidden dock or wing (autohide.rs), or the
+   panes over a fullscreen window (fullscreen.rs). Not fully
    transparent: a fully transparent surface gets no pointer events. */
 .edge-strip {
   background: rgba(0, 0, 0, 0.01);

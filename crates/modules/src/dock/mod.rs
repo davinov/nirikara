@@ -43,7 +43,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let (e, app) = (edges.clone(), shell.app.clone());
     reg.screen_windows(move |monitor| {
         let Some(connector) = monitor.connector() else { return vec![] };
-        let strip = EdgeStrip::new(&app, monitor, Edge::Bottom);
+        let strip = EdgeStrip::new(&app, monitor, &[Edge::Bottom], autohide::EDGE);
         let window = strip.window.clone();
         e.borrow_mut().insert(connector.to_string(), strip);
         vec![window]
@@ -277,7 +277,7 @@ impl Dock {
             return;
         }
         if let Some(w) = self.window() {
-            self.parker.park(&w, !shown, attached);
+            self.parker.park(&w, !shown, attached, |_| {});
             self.parker.reserve(&w, cfg.hide == "never");
         }
     }
