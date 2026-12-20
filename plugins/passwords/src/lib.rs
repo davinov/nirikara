@@ -3,11 +3,11 @@
 //!
 //! Its island page opens with a shortcut (`plugin.passwords`). It lists the
 //! logins, with the ones that fit the focused window first. A pick types the
-//! username, Tab and the password with `wtype`. The password goes to `wtype`
-//! on its standard input: never through the clipboard or a command line.
+//! username, Tab and the password with `wtype`. They are read only then, and go
+//! to `wtype` on its standard input: never through the clipboard or a command line.
 //!
 //! Proton Pass is the only password manager for now (see `proton.rs`). Another
-//! one would add a module with the same two functions: `logins` and `password`.
+//! one would add a module with the same two functions: `logins` and `secrets`.
 //! In the gallery, nothing runs: the knobs set fake logins and errors.
 
 mod proton;
@@ -30,9 +30,6 @@ pub struct Login {
     /// The vault's id.
     share: String,
     title: String,
-    /// The username, else the email. Empty when the login has neither.
-    username: String,
-    urls: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,26 +54,17 @@ struct Window {
     title: String,
 }
 
-/// The main part of a host: "github" for "https://www.github.com/login".
-/// shortcut: wrong for two-part endings like "co.uk"; use the public suffix list if it matters.
-fn host_name(url: &str) -> Option<&str> {
-    let host = url.split("://").last()?.split(['/', ':', '?']).next()?;
-    let labels: Vec<&str> = host.split('.').collect();
-    labels.len().checked_sub(2).map(|i| labels[i]).or(labels.first().copied()).filter(|s| !s.is_empty())
-}
-
 /// How well a login fits the window: 2 for its app, 1 for its title (the page
 /// in a browser), 0 for neither.
 fn fit(login: &Login, window: &Window) -> u8 {
     let app = window.app_id.rsplit('.').next().unwrap_or_default().to_lowercase();
-    let title = window.title.to_lowercase();
-    let mut names: Vec<String> = login.urls.iter().filter_map(|u| host_name(u)).map(str::to_lowercase).collect();
-    names.push(login.title.to_lowercase());
+    let name = login.title.to_lowercase();
     // Short names ("x", "go") would match almost any window.
-    let names = names.iter().filter(|n| n.len() >= 3);
-    if !app.is_empty() && names.clone().any(|n| n.contains(&app) || app.contains(n.as_str())) {
+    if name.len() < 3 {
+        0
+    } else if !app.is_empty() && (name.contains(&app) || app.contains(&name)) {
         2
-    } else if names.clone().any(|n| title.contains(n.as_str())) {
+    } else if window.title.to_lowercase().contains(&name) {
         1
     } else {
         0
@@ -88,12 +76,7 @@ fn ranked<'a>(logins: &'a [Login], window: &Window, query: &str) -> Vec<&'a Logi
     let query = query.trim().to_lowercase();
     let mut hits: Vec<&Login> = logins
         .iter()
-        .filter(|l| {
-            query.is_empty()
-                || l.title.to_lowercase().contains(&query)
-                || l.username.to_lowercase().contains(&query)
-                || l.urls.iter().any(|u| u.to_lowercase().contains(&query))
-        })
+        .filter(|l| l.title.to_lowercase().contains(&query))
         .collect();
     hits.sort_by_key(|l| (std::cmp::Reverse(fit(l, window)), l.title.to_lowercase()));
     hits
@@ -106,11 +89,11 @@ async fn logins() -> Result<Vec<Login>, Error> {
     proton::logins().await
 }
 
-async fn password(login: &Login) -> Result<String, Error> {
+async fn secrets(login: &Login) -> Result<(String, String), Error> {
     if is_gallery() {
-        return Ok("gallery".into());
+        return Ok(("ada".into(), "gallery".into()));
     }
-    proton::password(login).await
+    proton::secrets(login).await
 }
 
 /// The focused window, from niri.
@@ -158,20 +141,11 @@ thread_local! {
 }
 
 fn gallery_logins() -> Vec<Login> {
-    let login = |id: &str, title: &str, username: &str, url: &str| Login {
-        id: id.into(),
-        share: "gallery".into(),
-        title: title.into(),
-        username: username.into(),
-        urls: vec![url.into()],
-    };
-    vec![
-        login("1", "GitHub", "ada", "https://github.com/login"),
-        login("2", "Proton", "ada@proton.me", "https://account.proton.me"),
-        login("3", "Slack", "ada@example.com", "https://example.slack.com"),
-        login("4", "Steam", "ada_l", "https://store.steampowered.com"),
-        login("5", "Figma", "ada@example.com", "https://www.figma.com"),
-    ]
+    ["GitHub", "Proton", "Slack", "Steam", "Figma"]
+        .iter()
+        .enumerate()
+        .map(|(i, title)| Login { id: i.to_string(), share: "gallery".into(), title: title.to_string() })
+        .collect()
 }
 
 struct Page {
@@ -185,9 +159,10 @@ struct Page {
     window: RefCell<Window>,
     /// The logins shown, by row.
     shown: RefCell<Vec<Login>>,
-    /// Grows each time the page closes: a pick that started before then stops.
-    closed: Cell<u32>,
-    /// A login is being typed: the other picks wait for it.
+    /// How many times the page opened: a pick types only if the page did not
+    /// close or open again while it read the secrets.
+    opened: Cell<u32>,
+    /// A pick is reading the secrets: other picks wait for it.
     busy: Cell<bool>,
 }
 
@@ -223,7 +198,7 @@ impl Page {
             state: RefCell::new(State::Loading),
             window: RefCell::default(),
             shown: RefCell::default(),
-            closed: Cell::new(0),
+            opened: Cell::new(0),
             busy: Cell::new(false),
         });
         PAGES.with(|p| p.borrow_mut().push(Rc::downgrade(&page)));
@@ -243,15 +218,10 @@ impl Page {
         let weak = Rc::downgrade(&page);
         page.root.connect_map(move |_| {
             let Some(p) = weak.upgrade() else { return };
+            p.opened.set(p.opened.get() + 1);
             p.search.set_text("");
             p.search.grab_focus();
             p.load();
-        });
-        let weak = Rc::downgrade(&page);
-        page.root.connect_unmap(move |_| {
-            let Some(p) = weak.upgrade() else { return };
-            p.closed.set(p.closed.get() + 1);
-            p.spinner.set_visible(false);
         });
         page.show();
         page
@@ -276,7 +246,7 @@ impl Page {
 
     fn show(self: &Rc<Self>) {
         let state = self.state.borrow().clone();
-        self.spinner.set_visible(state == State::Loading);
+        self.spinner.set_visible(state == State::Loading || self.busy.get());
         let (logins, error) = match state {
             State::Ready(l) => (l, None),
             State::Error(e) => (Vec::new(), Some(e)),
@@ -305,11 +275,10 @@ impl Page {
         self.shown.replace(hits);
     }
 
-    /// A row: the login's name and username, and a button to type the password only.
+    /// A row: the login's name, and a button to type the password only.
     fn row(self: &Rc<Self>, login: &Login) -> adw::ActionRow {
         let row = adw::ActionRow::builder()
             .title(glib::markup_escape_text(&login.title))
-            .subtitle(glib::markup_escape_text(&login.username))
             .activatable(true)
             .build();
         row.add_prefix(&gtk::Image::from_icon_name("dialog-password-symbolic"));
@@ -330,42 +299,59 @@ impl Page {
         row
     }
 
+    /// The page is open. While the island closes it, it stays mapped a bit
+    /// longer, for the animation: only the island's stack knows.
+    fn is_shown(&self) -> bool {
+        let stack = self.root.ancestor(gtk::Stack::static_type()).and_downcast::<gtk::Stack>();
+        let page = stack.and_then(|s| s.visible_child());
+        self.root.is_mapped() && page.is_none_or(|c| c == self.root || self.root.is_ancestor(&c))
+    }
+
     /// Types the login of row `index`: the username, Tab, then the password.
-    /// With `user` false, the password only.
+    /// With `user` false, the password only. Nothing is typed if the page
+    /// closes (Escape) or opens again before the secrets are read.
     fn pick(self: &Rc<Self>, index: i32, user: bool) {
         if self.busy.get() {
             return;
         }
         let Some(login) = usize::try_from(index).ok().and_then(|i| self.shown.borrow().get(i).cloned()) else { return };
-        let weak = Rc::downgrade(self);
-        let closed = self.closed.get();
+        let (weak, opened) = (Rc::downgrade(self), self.opened.get());
         self.busy.set(true);
         self.spinner.set_visible(true);
         glib::spawn_future_local(async move {
-            let pass = password(&login).await;
+            let read = secrets(&login).await;
             let Some(p) = weak.upgrade() else { return };
-            // The page closed meanwhile: type nothing, and keep it closed.
-            if p.closed.get() != closed {
-                p.busy.set(false);
-                return;
-            }
-            let result = match pass {
-                Ok(pass) => {
+            p.busy.set(false);
+            p.spinner.set_visible(false);
+            let result = match read {
+                Ok(_) if !p.is_shown() || p.opened.get() != opened => return,
+                Ok((username, password)) => {
                     // The page closes, and niri gives the keyboard back to the window.
                     toggle_page();
-                    drop(p);
-                    // shortcut: a fixed wait for the focus, like the emoji picker; wait on a focus event if it types too early.
-                    glib::timeout_future(Duration::from_millis(150)).await;
-                    let text = if user && !login.username.is_empty() { format!("{}\t{pass}", login.username) } else { pass };
+                    // Keys typed while the island closes get lost: wait until the
+                    // page is gone and the island has lost the keyboard, then for
+                    // niri to settle the window's focus. Under 1 s, the password
+                    // got lost after the Tab in 2 of 3 headless runs.
+                    // shortcut: polls, then a fixed 1 s; wait on a focus event if the shell gets one.
+                    let island = p.root.root().and_downcast::<gtk::Window>();
+                    for _ in 0..40 {
+                        if !p.root.is_mapped() && !island.as_ref().is_some_and(|w| w.is_active()) {
+                            break;
+                        }
+                        glib::timeout_future(Duration::from_millis(50)).await;
+                    }
+                    glib::timeout_future(Duration::from_millis(1000)).await;
+                    // Opened again meanwhile: the keys would go to its search.
+                    if p.is_shown() {
+                        return;
+                    }
+                    let text = if user && !username.is_empty() { format!("{username}\t{password}") } else { password };
                     type_text(text).await
                 }
                 Err(e) => Err(e),
             };
-            let Some(p) = weak.upgrade() else { return };
-            p.busy.set(false);
-            p.spinner.set_visible(false);
             if let Err(e) = result {
-                // Shown the next time the page opens, until it loads again.
+                // Shown now, or the next time the page opens, until it loads again.
                 p.state.replace(State::Error(e));
                 p.show();
             }
@@ -504,21 +490,13 @@ pub unsafe extern "C" fn peas_register_types(module: *mut c_void) {
 mod tests {
     use super::*;
 
-    fn login(title: &str, url: &str) -> Login {
-        Login { id: title.into(), share: "s".into(), title: title.into(), username: "ada".into(), urls: vec![url.into()] }
-    }
-
-    #[test]
-    fn finds_the_main_part_of_a_host() {
-        assert_eq!(host_name("https://www.github.com/login"), Some("github"));
-        assert_eq!(host_name("example.slack.com"), Some("slack"));
-        assert_eq!(host_name("localhost:8080"), Some("localhost"));
-        assert_eq!(host_name(""), None);
+    fn login(title: &str) -> Login {
+        Login { id: title.into(), share: "s".into(), title: title.into() }
     }
 
     #[test]
     fn puts_the_focused_app_first() {
-        let logins = [login("GitHub", "https://github.com"), login("Steam", "https://store.steampowered.com"), login("Slack", "https://x.slack.com")];
+        let logins = [login("GitHub"), login("Steam"), login("Slack")];
         let app = Window { app_id: "com.slack.Slack".into(), title: "general".into() };
         assert_eq!(ranked(&logins, &app, "")[0].title, "Slack");
         let browser = Window { app_id: "org.mozilla.firefox".into(), title: "Sign in to GitHub — Mozilla Firefox".into() };
@@ -530,11 +508,13 @@ mod tests {
     }
 
     #[test]
-    fn searches_titles_usernames_and_urls() {
-        let logins = [login("GitHub", "https://github.com"), login("Work", "https://x.slack.com")];
+    fn searches_titles() {
+        let logins = [login("GitHub"), login("Work Slack"), login("X")];
         let none = Window::default();
-        assert_eq!(ranked(&logins, &none, "slack")[0].title, "Work");
+        assert_eq!(ranked(&logins, &none, "slack")[0].title, "Work Slack");
         assert_eq!(ranked(&logins, &none, " GIT ").len(), 1);
-        assert_eq!(ranked(&logins, &none, "ada").len(), 2);
+        // A short title never counts as a fit.
+        let x = Window { app_id: "x".into(), title: "x".into() };
+        assert_eq!(fit(&logins[2], &x), 0);
     }
 }
