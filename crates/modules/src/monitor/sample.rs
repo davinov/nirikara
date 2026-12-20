@@ -155,7 +155,9 @@ fn same_disk(a: &std::path::Path, b: &std::path::Path) -> bool {
         return true;
     }
     let Some(mounts) = read("/proc/self/mountinfo") else { return false };
-    let (a, b) = (mount_source(&mounts, a), mount_source(&mounts, b));
+    // Follow symlinks first, like the space query does: home may point to another disk.
+    let (Ok(a), Ok(b)) = (a.canonicalize(), b.canonicalize()) else { return false };
+    let (a, b) = (mount_source(&mounts, &a), mount_source(&mounts, &b));
     a.is_some() && a == b
 }
 
