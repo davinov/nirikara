@@ -8,6 +8,7 @@ pub mod auth;
 pub mod autohide;
 pub mod cmd;
 pub mod dbus;
+pub mod display;
 mod focus;
 mod fullscreen;
 pub mod island;
