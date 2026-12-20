@@ -275,7 +275,8 @@ pub struct Monitor {
     pub app_cpu: Alert,
     /// Memory used above `limit` %.
     pub memory: Alert,
-    /// The CPU above `limit` °C.
+    /// The CPU slows down because of heat. When it does not tell, the CPU
+    /// above `limit` °C.
     pub temperature: Alert,
     /// Less than `limit` GB free in the home folder's disk, or in `/`.
     pub disk: Alert,

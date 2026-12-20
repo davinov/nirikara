@@ -45,8 +45,16 @@ impl Watch {
             let body = format!("{:.1} of {:.0} GB used", gb(r.mem_used), gb(r.mem_total));
             holding.push((plain("memory", "Memory almost full", body), &c.memory));
         }
-        if let Some(t) = r.temp.filter(|t| c.temperature.on && *t >= c.temperature.limit) {
-            holding.push((plain("temperature", "The processor is very hot", format!("{t:.0} °C: it may slow down")), &c.temperature));
+        // The CPU says when it slows down to cool off. When it does not, its
+        // temperature above the limit is the best guess.
+        if c.temperature.on {
+            let a = match (r.throttled, r.temp) {
+                (Some(true), Some(t)) => Some(plain("temperature", "The processor is too hot", format!("{t:.0} °C: it slows down to cool off"))),
+                (Some(true), None) => Some(plain("temperature", "The processor is too hot", "It slows down to cool off".into())),
+                (None, Some(t)) if t >= c.temperature.limit => Some(plain("temperature", "The processor is very hot", format!("{t:.0} °C: it may slow down"))),
+                _ => None,
+            };
+            holding.extend(a.map(|a| (a, &c.temperature)));
         }
         // Each disk has its own key, so each is sent once and comes back on its own.
         for (key, place, free, total) in [("disk:home", "in the home folder", r.disk_free, r.disk_total), ("disk:/", "on /", r.root_free, r.root_total)] {
@@ -124,6 +132,28 @@ mod tests {
         c.disk.on = true;
         let (new, held) = Watch::default().check(&r, &c, 1.0);
         assert_eq!((new[0].key.as_str(), held[0].key.as_str()), ("disk:home", "disk:home"));
+    }
+
+    #[test]
+    fn throttling_replaces_the_temperature_limit() {
+        let c = Monitor::default(); // 95 °C for 1 minute
+        let hot = |throttled, temp| Reading { throttled, temp: Some(temp), ..Reading::default() };
+        // The CPU tells: it throttles at 80 °C, and not at 99 °C.
+        let mut w = Watch::default();
+        assert!(w.check(&hot(Some(true), 80.0), &c, 30.0).0.is_empty(), "not yet a minute");
+        let (new, _) = w.check(&hot(Some(true), 80.0), &c, 30.0);
+        assert_eq!((new[0].title.as_str(), new[0].body.as_str()), ("The processor is too hot", "80 °C: it slows down to cool off"));
+        assert!(w.check(&hot(Some(true), 80.0), &c, 30.0).0.is_empty(), "shown once");
+        assert_eq!(w.check(&hot(Some(false), 99.0), &c, 600.0), (vec![], vec![]));
+        // It does not tell: the limit counts.
+        let mut w = Watch::default();
+        assert!(w.check(&hot(None, 90.0), &c, 600.0).0.is_empty());
+        let (new, _) = w.check(&hot(None, 96.0), &c, 60.0);
+        assert_eq!(new[0].title, "The processor is very hot");
+        // Off: quiet.
+        let mut c = c;
+        c.temperature.on = false;
+        assert_eq!(Watch::default().check(&hot(Some(true), 99.0), &c, 600.0), (vec![], vec![]));
     }
 
     #[test]

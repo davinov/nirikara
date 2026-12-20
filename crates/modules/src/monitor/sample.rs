@@ -16,6 +16,9 @@ pub struct Reading {
     pub mem_total: u64,
     /// The CPU package, in °C. None when no sensor is known.
     pub temp: Option<f64>,
+    /// The CPU slowed down to cool off since the last reading. None when the
+    /// system does not tell (most AMD CPUs): then only the temperature counts.
+    pub throttled: Option<bool>,
     /// Bytes per second, all interfaces but loopback.
     pub net_down: f64,
     pub net_up: f64,
@@ -47,6 +50,8 @@ pub struct Sampler {
     cpu: (u64, u64),
     procs: HashMap<i32, u64>,
     net: (u64, u64),
+    /// Intel's thermal throttle counters, summed over all CPUs.
+    throttles: Option<u64>,
     at: Instant,
     uid: u32,
     /// Executable name to (app name, icon), from the installed .desktop files.
@@ -56,7 +61,7 @@ pub struct Sampler {
 impl Sampler {
     pub fn new() -> Self {
         let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
-        let mut this = Self { cpu: (0, 0), procs: HashMap::new(), net: (0, 0), at: Instant::now(), uid, apps: desktop_apps() };
+        let mut this = Self { cpu: (0, 0), procs: HashMap::new(), net: (0, 0), throttles: None, at: Instant::now(), uid, apps: desktop_apps() };
         // A first reading sets the counters; rates start with the next one.
         this.read();
         this
@@ -80,6 +85,13 @@ impl Sampler {
             r.mem_used = total.saturating_sub(available);
         }
         r.temp = cpu_temp();
+        let count = throttle_count();
+        r.throttled = match (count, self.throttles) {
+            (Some(now), Some(before)) => Some(now > before),
+            (Some(_), None) => Some(false),
+            (None, _) => cooling_on(&cpu_cooling()),
+        };
+        self.throttles = count;
 
         let (rx, tx) = read("/proc/net/dev").as_deref().map(net_bytes).unwrap_or_default();
         if self.net != (0, 0) {
@@ -242,6 +254,44 @@ fn cpu_temp() -> Option<f64> {
     None
 }
 
+/// Intel CPUs count each time they slow down because of heat, per core and
+/// per package. A count that grows means the CPU throttles.
+fn throttle_count() -> Option<u64> {
+    let mut sum = None;
+    for entry in std::fs::read_dir("/sys/devices/system/cpu").ok()?.flatten() {
+        let dir = entry.path().join("thermal_throttle");
+        for file in ["core_throttle_count", "package_throttle_count"] {
+            if let Some(n) = std::fs::read_to_string(dir.join(file)).ok().and_then(|s| s.trim().parse::<u64>().ok()) {
+                sum = Some(sum.unwrap_or(0) + n);
+            }
+        }
+    }
+    sum
+}
+
+/// (type, cur_state) of each thermal cooling device that slows a CPU down.
+/// ARM boards have one per CPU cluster ("cpufreq-cpu0").
+fn cpu_cooling() -> Vec<(String, u64)> {
+    let mut list = Vec::new();
+    for entry in std::fs::read_dir("/sys/class/thermal").into_iter().flatten().flatten() {
+        let dir = entry.path();
+        let kind = std::fs::read_to_string(dir.join("type")).unwrap_or_default();
+        let state = std::fs::read_to_string(dir.join("cur_state")).ok().and_then(|s| s.trim().parse().ok());
+        if let Some(state) = state {
+            list.push((kind.trim().to_string(), state));
+        }
+    }
+    list
+}
+
+/// True while one CPU cooling device is on. None when there is none. Only
+/// "cpufreq-*" counts: x86 also lists "Processor" devices, but the firmware
+/// throttles there without telling them.
+fn cooling_on(devices: &[(String, u64)]) -> Option<bool> {
+    let cpu: Vec<u64> = devices.iter().filter(|(kind, _)| kind.starts_with("cpufreq-")).map(|(_, s)| *s).collect();
+    (!cpu.is_empty()).then(|| cpu.iter().any(|s| *s > 0))
+}
+
 /// (watts, hours left) while a battery discharges.
 fn battery() -> (Option<f64>, Option<f64>) {
     for entry in std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten() {
@@ -299,6 +349,14 @@ mod tests {
         assert_eq!(src("/homework"), Some("/dev/nvme0n1p2"));
         assert_eq!(src("/data disk/x"), Some("/dev/sda1"));
         assert_eq!(src("/tmp/x"), None);
+    }
+
+    #[test]
+    fn only_cpu_cooling_devices_tell_about_throttling() {
+        let d = |kind: &str, state| (kind.to_string(), state);
+        assert_eq!(cooling_on(&[d("Processor", 2), d("Fan", 1)]), None);
+        assert_eq!(cooling_on(&[d("cpufreq-cpu0", 0), d("cpufreq-cpu4", 0)]), Some(false));
+        assert_eq!(cooling_on(&[d("cpufreq-cpu0", 0), d("cpufreq-cpu4", 3)]), Some(true));
     }
 
     #[test]

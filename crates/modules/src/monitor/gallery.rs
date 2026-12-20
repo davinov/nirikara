@@ -18,6 +18,7 @@ pub fn reading() -> Reading {
         mem_used: 6_100_000_000,
         mem_total: 16_000_000_000,
         temp: Some(52.0),
+        throttled: Some(false),
         net_down: 2_400_000.0,
         net_up: 120_000.0,
         disk_free: 142_000_000_000,
@@ -72,7 +73,7 @@ fn alerts(held: &Rc<Observable<Vec<Alert>>>, reg: &mut Registry) {
     let plain = |key: &str, title: &str, body: &str| Alert { key: key.into(), title: title.into(), body: body.into(), icon: None, pids: Vec::new() };
     let all = [
         ("Memory Almost Full", plain("memory", "Memory almost full", "14.6 of 16 GB used")),
-        ("Hot Processor", plain("temperature", "The processor is very hot", "96 °C: it may slow down")),
+        ("Hot Processor", plain("temperature", "The processor is too hot", "88 °C: it slows down to cool off")),
         ("Disk Almost Full", plain("disk:home", "Disk almost full", "4.2 GB left in the home folder")),
         ("System Disk Almost Full", plain("disk:/", "Disk almost full", "1.3 GB left on /")),
         ("Busy App", Alert { icon: Some("firefox".into()), pids: vec![1], ..plain("app:Firefox", "Firefox is very busy", "95% of a core for 2 minutes") }),

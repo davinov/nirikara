@@ -1,7 +1,7 @@
 //! System monitor: a Monitor page in the island, and alerts that speak only
-//! when something matters (a runaway app, memory or disk almost full, a hot
-//! CPU). Readings come from /proc and /sys, every 5 s, or every second while
-//! the page shows.
+//! when something matters (a runaway app, memory or disk almost full, a CPU
+//! that slows down because of heat). Readings come from /proc and /sys, every
+//! 5 s, or every second while the page shows.
 
 mod alerts;
 mod gallery;
@@ -87,6 +87,11 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.gallery_story("Monitor alert", move |i| {
         let app = gallery::reading().apps.remove(0);
         let a = Alert { key: "app:Firefox".into(), title: "Firefox is very busy".into(), body: "95% of a core for 2 minutes".into(), icon: app.icon, pids: app.pids };
+        i.show_popup(&card(&a, &sh), 0);
+    });
+    let sh = Rc::downgrade(shell);
+    reg.gallery_story("Monitor heat alert", move |i| {
+        let a = Alert { key: "temperature".into(), title: "The processor is too hot".into(), body: "88 °C: it slows down to cool off".into(), icon: None, pids: Vec::new() };
         i.show_popup(&card(&a, &sh), 0);
     });
     let sh = Rc::downgrade(shell);
@@ -232,7 +237,11 @@ fn prefs(p: &mut Prefs) {
         let on = p.set(move |c, v: bool| field(&mut c.monitor).on = v);
         row.connect_enable_expansion_notify(move |r| on(r.enables_expansion()));
         let limit = spin_row("Limit", min, max, 1.0, rule.limit, p.set(move |c, v: f64| field(&mut c.monitor).limit = v));
-        limit.set_subtitle(unit);
+        limit.set_subtitle(match unit {
+            // Intel and ARM CPUs say when they slow down: the limit is for the others.
+            "°C" => "°C. Only for processors that do not say when they slow down",
+            _ => unit,
+        });
         let minutes = spin_row("Duration", 0.0, 60.0, 1.0, rule.minutes.into(), p.set(move |c, v: f64| field(&mut c.monitor).minutes = v as u32));
         minutes.set_subtitle("Minutes before the alert. 0 warns at once");
         let (r, l, mi) = (row.clone(), limit.clone(), minutes.clone());
@@ -270,5 +279,6 @@ fn summary(rule: &nirikara_config::Alert, unit: &str) -> String {
         m => format!(", for {m} minutes"),
     };
     let gap = if unit.starts_with(['%', '°']) { "" } else { " " };
-    format!("{:.0}{gap}{unit}{after}", rule.limit)
+    let first = if unit == "°C" { "Slows down, or " } else { "" };
+    format!("{first}{:.0}{gap}{unit}{after}", rule.limit)
 }
