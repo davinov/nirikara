@@ -47,9 +47,11 @@ enum State {
     Error(Error),
 }
 
-/// The focused window, to put its logins first.
+/// The focused window, to put its logins first, and to type only in it.
 #[derive(Default)]
 struct Window {
+    /// niri's window id. None when no window has the focus.
+    id: Option<u64>,
     app_id: String,
     title: String,
 }
@@ -99,7 +101,7 @@ async fn secrets(login: &Login) -> Result<(String, String), Error> {
 /// The focused window, from niri.
 async fn focused() -> Window {
     if is_gallery() {
-        return Window { app_id: "com.slack.Slack".into(), title: "Slack".into() };
+        return Window { id: Some(1), app_id: "com.slack.Slack".into(), title: "Slack".into() };
     }
     let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
     let argv = ["niri", "msg", "--json", "focused-window"].map(std::ffi::OsStr::new);
@@ -107,7 +109,7 @@ async fn focused() -> Window {
     let Ok((Some(out), _)) = proc.communicate_utf8_future(None).await else { return Window::default() };
     let v: serde_json::Value = serde_json::from_str(&out).unwrap_or_default();
     let text = |k: &str| v.get(k).and_then(|s| s.as_str()).unwrap_or_default().to_string();
-    Window { app_id: text("app_id"), title: text("title") }
+    Window { id: v.get("id").and_then(|i| i.as_u64()), app_id: text("app_id"), title: text("title") }
 }
 
 /// A window of the shell has the keyboard, so `wtype` would type in it.
@@ -327,7 +329,8 @@ impl Page {
 
     /// Types the login of row `index`: the username, Tab, then the password.
     /// With `user` false, the password only. Nothing is typed if the page
-    /// closes (Escape) or opens again before the secrets are read.
+    /// closes (Escape) or opens again before the secrets are read, or if
+    /// another window has the focus when it would type.
     fn pick(self: &Rc<Self>, index: i32, user: bool) {
         if self.busy.get() {
             return;
@@ -362,6 +365,12 @@ impl Page {
                     // A shell page took the keyboard meanwhile (this one again, or
                     // the launcher): the keys would go to its search.
                     if p.is_shown() || shell_has_keyboard() {
+                        return;
+                    }
+                    // The user went to another window meanwhile: the keys
+                    // could land in a chat or a terminal.
+                    let target = p.window.borrow().id;
+                    if target.is_none() || focused().await.id != target {
                         return;
                     }
                     let text = if user && !username.is_empty() { format!("{username}\t{password}") } else { password };
@@ -521,9 +530,9 @@ mod tests {
     #[test]
     fn puts_the_focused_app_first() {
         let logins = [login("GitHub"), login("Steam"), login("Slack")];
-        let app = Window { app_id: "com.slack.Slack".into(), title: "general".into() };
+        let app = Window { app_id: "com.slack.Slack".into(), title: "general".into(), ..Window::default() };
         assert_eq!(ranked(&logins, &app, "")[0].title, "Slack");
-        let browser = Window { app_id: "org.mozilla.firefox".into(), title: "Sign in to GitHub — Mozilla Firefox".into() };
+        let browser = Window { app_id: "org.mozilla.firefox".into(), title: "Sign in to GitHub — Mozilla Firefox".into(), ..Window::default() };
         assert_eq!(ranked(&logins, &browser, "")[0].title, "GitHub");
         // Then by name.
         let none = Window::default();
@@ -538,7 +547,7 @@ mod tests {
         assert_eq!(ranked(&logins, &none, "slack")[0].title, "Work Slack");
         assert_eq!(ranked(&logins, &none, " GIT ").len(), 1);
         // A short title never counts as a fit.
-        let x = Window { app_id: "x".into(), title: "x".into() };
+        let x = Window { app_id: "x".into(), title: "x".into(), ..Window::default() };
         assert_eq!(fit(&logins[2], &x), 0);
     }
 }
