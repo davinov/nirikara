@@ -42,7 +42,7 @@ pub fn watch(net: &Rc<Network>) {
             Primary::Wired => "network-wired-symbolic",
             _ => "network-wireless-symbolic",
         };
-        let id = notes.post("Network", icon, "Sign In to Network", &body, &[("sign-in", "Sign In")], |_| open_page());
+        let id = notes.post(false, "Network", icon, "Sign In to Network", &body, &[("sign-in", "Sign In")], |_| open_page());
         shown.replace(Some((Rc::downgrade(&notes), id)));
     });
 }
