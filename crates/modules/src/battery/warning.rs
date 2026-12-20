@@ -2,9 +2,10 @@
 //! urgent one when it is critical. UPower picks the levels.
 
 use super::{Battery, BatteryState};
+use crate::notifications::Notifications;
 use crate::power_profiles::PowerProfiles;
-use std::cell::Cell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Warning {
@@ -29,32 +30,47 @@ fn saver_actions(profiles: &PowerProfiles) -> &'static [(&'static str, &'static 
     if profiles.active.get().is_some_and(|p| p != "power-saver") { &[("power-saver", "Power Saver")] } else { &[] }
 }
 
+/// The notification on screen and the service that shows it. The ids
+/// start again at 1 when the notifications module restarts, so an id is
+/// only good with its own service.
+type Shown = Option<(Weak<Notifications>, u32)>;
+
+/// The service and id of the shown notification, while that service still runs.
+fn live(shown: &Shown) -> Option<(Rc<Notifications>, u32)> {
+    let (weak, id) = shown.as_ref()?;
+    let notes = weak.upgrade()?;
+    crate::notifications::current().filter(|c| Rc::ptr_eq(c, &notes)).map(|_| (notes, *id))
+}
+
 /// Posts a notification when the level goes down, and closes it when the
 /// charger is plugged in. It does not come back for the same level.
 pub fn watch(battery: &Rc<Battery>, profiles: Rc<PowerProfiles>) {
-    let shown = Rc::new(Cell::new((Warning::None, None::<u32>)));
+    let level = Rc::new(Cell::new(Warning::None));
+    let shown = Rc::new(RefCell::new(Shown::default()));
     // The two services load apart: update the button when the profile comes or changes.
-    let (sh, p) = (shown.clone(), profiles.clone());
+    let (l, sh, p) = (level.clone(), shown.clone(), profiles.clone());
     profiles.active.subscribe(move |_| {
-        if let ((Warning::Critical, Some(id)), Some(notes)) = (sh.get(), crate::notifications::current()) {
+        if l.get() == Warning::Critical
+            && let Some((notes, id)) = live(&sh.borrow())
+        {
             notes.set_actions(id, saver_actions(&p));
         }
     });
     battery.state.subscribe(move |b| {
-        let (old, id) = shown.get();
         let new = warning(b);
-        if new == old {
+        if new == level.get() {
             return;
+        }
+        if let Some((notes, id)) = live(&shown.take()).filter(|(n, id)| n.list.get().iter().any(|x| x.id == *id)) {
+            notes.close(id, crate::notifications::DISMISSED);
         }
         // The notification goes through the notifications module: none while it is off.
         let Some(notes) = crate::notifications::current() else { return };
-        if let Some(id) = id.filter(|id| notes.list.get().iter().any(|n| n.id == *id)) {
-            notes.close(id, crate::notifications::DISMISSED);
-        }
+        level.set(new);
         let percent = b.percent.round();
         let id = match new {
-            Warning::None => None,
-            Warning::Low => Some(notes.post(
+            Warning::None => return,
+            Warning::Low => notes.post(
                 false,
                 "Battery",
                 "battery-level-10-symbolic",
@@ -62,11 +78,11 @@ pub fn watch(battery: &Rc<Battery>, profiles: Rc<PowerProfiles>) {
                 &format!("{percent:.0} % left. Plug in the charger."),
                 &[],
                 |_| {},
-            )),
+            ),
             Warning::Critical => {
                 let actions = saver_actions(&profiles);
                 let p = profiles.clone();
-                Some(notes.post(
+                notes.post(
                     true,
                     "Battery",
                     "battery-level-0-symbolic",
@@ -78,10 +94,10 @@ pub fn watch(battery: &Rc<Battery>, profiles: Rc<PowerProfiles>) {
                             p.set("power-saver");
                         }
                     },
-                ))
+                )
             }
         };
-        shown.set((new, id));
+        shown.replace(Some((Rc::downgrade(&notes), id)));
     });
 }
 

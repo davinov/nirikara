@@ -17,7 +17,7 @@ use nirikara_core::module::Page;
 use nirikara_core::prefs::{spin_row, switch_row};
 use nirikara_core::widgets::tile::Tile;
 use nirikara_core::{Module, Registry, Shell, css};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 pub const MODULE: Module = Module { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic", description: "Shows the apps' notifications in the island, and keeps them next to the calendar.", start, prefs };
@@ -74,29 +74,29 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 
 /// A new notification shows on the focused island, unless Do Not Disturb is on.
 fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
-    // The notification on screen. It may differ from `svc.popup`: a new one
-    // does not cover a popup the user types a reply in. When its buttons
-    // change, the island that shows it updates the card in place.
-    let shown = Rc::new(Cell::new(None::<u32>));
-    let shown_on = Rc::new(RefCell::new(Weak::<Island>::new()));
+    // The notification on screen, on each island. It may differ from
+    // `svc.popup`: a new one does not cover a popup the user types a reply in,
+    // and an older one can stay on another output. When its buttons change,
+    // each island that shows it updates the card in place.
+    let shown = Rc::new(RefCell::new(Vec::<(Weak<Island>, u32)>::new()));
     let sh = shown.clone();
-    let on = shown_on.clone();
     let s = svc.clone();
     svc.changed.subscribe(move |n| {
-        if let Some(n) = n.as_ref().filter(|n| sh.get() == Some(n.id))
-            && let Some(island) = on.borrow().upgrade()
-        {
-            island.update_popup(&card::card(n, &s));
-        }
+        let Some(n) = n.as_ref() else { return };
+        let islands: Vec<_> =
+            sh.borrow().iter().filter(|(_, id)| *id == n.id).filter_map(|(i, _)| i.upgrade()).collect();
+        islands.iter().for_each(|i| i.update_popup(&card::card(n, &s)));
     });
-    let weak = Rc::downgrade(shell);
     let sh = shown.clone();
     svc.closed.subscribe(move |id| {
-        let Some(shell) = weak.upgrade() else { return };
-        if sh.get() == Some(*id) {
-            sh.set(None);
-            shell.islands().iter().for_each(|i| i.hide_popup());
-        }
+        let mut gone = Vec::new();
+        sh.borrow_mut().retain(|(island, i)| {
+            if i == id {
+                gone.extend(island.upgrade());
+            }
+            i != id && island.strong_count() > 0
+        });
+        gone.iter().for_each(|i| i.hide_popup());
     });
     let weak = Rc::downgrade(shell);
     let s = svc.clone();
@@ -113,12 +113,13 @@ fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
                 if let Some(i) = shell.focused_island()
                     && i.show_popup(&card::card(n, &s), timeout)
                 {
-                    shown.set(Some(n.id));
-                    *shown_on.borrow_mut() = Rc::downgrade(&i);
+                    let mut shown = shown.borrow_mut();
+                    shown.retain(|(island, _)| island.strong_count() > 0 && !island.ptr_eq(&Rc::downgrade(&i)));
+                    shown.push((Rc::downgrade(&i), n.id));
                 }
             }
             _ => {
-                shown.set(None);
+                shown.borrow_mut().clear();
                 shell.islands().iter().for_each(|i| i.hide_popup());
             }
         }
