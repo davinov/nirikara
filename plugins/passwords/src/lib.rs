@@ -137,12 +137,23 @@ async fn focused() -> Window {
         return Window { id: Some(1), app_id: "com.slack.Slack".into(), title: "Slack".into() };
     }
     let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
-    let argv = ["niri", "msg", "--json", "focused-window"].map(std::ffi::OsStr::new);
+    let argv = ["niri", "msg", "--json", "windows"].map(std::ffi::OsStr::new);
     let Ok(proc) = gio::Subprocess::newv(&argv, flags) else { return Window::default() };
     let Ok((Some(out), _)) = proc.communicate_utf8_future(None).await else { return Window::default() };
-    let v: serde_json::Value = serde_json::from_str(&out).unwrap_or_default();
-    let text = |k: &str| v.get(k).and_then(|s| s.as_str()).unwrap_or_default().to_string();
-    Window { id: v.get("id").and_then(|i| i.as_u64()), app_id: text("app_id"), title: text("title") }
+    last_focused(&serde_json::from_str(&out).unwrap_or_default())
+}
+
+/// The window that had the focus last. While the island has the keyboard,
+/// niri says no window has the focus: its focus time still tells.
+fn last_focused(windows: &serde_json::Value) -> Window {
+    let time = |w: &serde_json::Value| {
+        let t = &w["focus_timestamp"];
+        Some((t["secs"].as_u64()?, t["nanos"].as_u64()?))
+    };
+    let all = windows.as_array().map_or(&[][..], Vec::as_slice);
+    let Some(w) = all.iter().filter(|w| time(w).is_some()).max_by_key(|w| time(w)) else { return Window::default() };
+    let text = |k: &str| w[k].as_str().unwrap_or_default().to_string();
+    Window { id: w["id"].as_u64(), app_id: text("app_id"), title: text("title") }
 }
 
 /// A window of the shell has the keyboard, so `wtype` would type in it.
@@ -636,6 +647,18 @@ mod tests {
         let none = Window::default();
         let titles: Vec<&str> = ranked(&logins, &none, "").iter().map(|l| l.title.as_str()).collect();
         assert_eq!(titles, ["GitHub", "Slack", "Steam"]);
+    }
+
+    #[test]
+    fn finds_the_window_focused_last() {
+        let windows = serde_json::json!([
+            { "id": 1, "app_id": "old", "title": "", "focus_timestamp": { "secs": 10, "nanos": 5 } },
+            { "id": 2, "app_id": "org.mozilla.firefox", "title": "GitHub", "focus_timestamp": { "secs": 10, "nanos": 9 } },
+            { "id": 3, "app_id": "never", "title": "", "focus_timestamp": null },
+        ]);
+        let w = last_focused(&windows);
+        assert_eq!((w.id, w.app_id.as_str()), (Some(2), "org.mozilla.firefox"));
+        assert_eq!(last_focused(&serde_json::json!([])).id, None);
     }
 
     #[test]
