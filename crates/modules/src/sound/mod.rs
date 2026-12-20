@@ -13,7 +13,7 @@ pub use service::*;
 use gtk::prelude::*;
 use nirikara_core::widgets::slider::Slider;
 use nirikara_core::{Module, Registry, Shell};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub const MODULE: Module = Module { id: "sound", title: "Sound", icon: "audio-volume-high-symbolic", description: "The volume and microphone sliders, the volume popup, and a page to pick sound devices.", start, prefs: |_| {} };
@@ -25,6 +25,19 @@ pub fn icon(s: Option<AudioState>) -> &'static str {
         Some(s) if s.volume < 0.34 => "audio-volume-low-symbolic",
         Some(s) if s.volume < 0.67 => "audio-volume-medium-symbolic",
         Some(_) => "audio-volume-high-symbolic",
+    }
+}
+
+/// The key of the notice for a new output: a newer one replaces it.
+pub(crate) const OUTPUT_NOTICE: &str = "audio-output";
+
+/// The symbolic icon of a device, like "audio-headphones-symbolic".
+pub(crate) fn output_icon(icon: &str) -> String {
+    let name = format!("{icon}-symbolic");
+    let theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
+    match theme {
+        Some(t) if t.has_icon(&name) => name,
+        _ => "audio-card-symbolic".into(),
     }
 }
 
@@ -42,6 +55,21 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         if started.replace(true) {
             shell.flash_osd(icon(Some(*a)), if a.muted { 0.0 } else { a.volume });
         }
+    });
+
+    // The default output changes: a headset connects, or a device goes away.
+    // Show the new one. Not when the user picked it in the Sound page.
+    let last = RefCell::new(audio.devices.get().default_output);
+    let (weak, au) = (Rc::downgrade(shell), Rc::downgrade(&audio));
+    audio.devices.subscribe(move |d| {
+        let (Some(shell), Some(au)) = (weak.upgrade(), au.upgrade()) else { return };
+        // Wait until the new output is in the list: we need its name.
+        let Some(out) = d.outputs.iter().find(|o| o.name == d.default_output) else { return };
+        let before = last.replace(out.name.clone());
+        if before.is_empty() || before == out.name || au.take_picked(&out.name) {
+            return;
+        }
+        shell.flash_notice(OUTPUT_NOTICE, &output_icon(&out.icon), &out.title);
     });
 
     let au = audio.clone();

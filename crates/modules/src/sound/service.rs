@@ -4,7 +4,7 @@
 use super::devices::{self, Devices};
 use super::streams::{self, Stream};
 use nirikara_core::{Observable, cmd};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,8 @@ pub struct Audio {
     streams_pending: Cell<bool>,
     /// When the user last moved an app's slider.
     stream_moved: Cell<Option<Instant>>,
+    /// The output the user last picked in the Sound page.
+    picked_output: RefCell<Option<String>>,
 }
 
 /// Wait this long after a stream changes before we read them again.
@@ -47,6 +49,7 @@ impl Audio {
             streams: Observable::new(Vec::new()),
             streams_pending: Cell::new(false),
             stream_moved: Cell::new(None),
+            picked_output: RefCell::new(None),
         });
         this.refresh();
         this.refresh_devices();
@@ -143,7 +146,15 @@ impl Audio {
 
     /// Plays to this output from now on.
     pub fn set_output(&self, name: &str) {
+        self.picked_output.replace(Some(name.into()));
         self.set_default(name, true);
+    }
+
+    /// The user picked this output just now. Call it once for each change
+    /// of the default output: it forgets the pick, so an old pick (for
+    /// example a click on the output already in use) hides no later change.
+    pub fn take_picked(&self, name: &str) -> bool {
+        self.picked_output.take().as_deref() == Some(name)
     }
 
     /// Records from this input from now on.
