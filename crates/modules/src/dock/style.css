@@ -26,3 +26,28 @@ popover.dock-label > contents {
   padding: 4px 10px;
   border-radius: 13px;
 }
+/* An app's count, in the icon's top-right corner. */
+.dock .badge {
+  min-width: 10px;
+  min-height: 18px;
+  padding: 0 4px;
+  border-radius: 99px;
+  font-size: 0.75em;
+  font-weight: bold;
+  background: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+}
+/* An app's progress (a download, a copy), over the icon's bottom edge. */
+.dock progressbar.progress {
+  margin: 0 4px 1px;
+}
+.dock progressbar.progress > trough {
+  min-height: 4px;
+  border-radius: 99px;
+  background: alpha(black, 0.45);
+}
+.dock progressbar.progress > trough > progress {
+  min-height: 4px;
+  border-radius: 99px;
+  background: var(--accent-bg-color);
+}
