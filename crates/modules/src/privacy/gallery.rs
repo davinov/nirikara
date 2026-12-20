@@ -47,6 +47,6 @@ fn post_some() {
     for (app, title, body) in
         [("Chat", "Dana", "Are you free tonight?"), ("Mail", "Bank", "Your statement is ready"), ("Chat", "Dana", "Call me")]
     {
-        notes.post(app, "mail-unread-symbolic", title, body, &[], |_| {});
+        notes.post(false, app, "mail-unread-symbolic", title, body, &[], |_| {});
     }
 }
