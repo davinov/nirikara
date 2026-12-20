@@ -14,6 +14,8 @@ pub struct Device {
     pub icon: String,
     pub connected: bool,
     pub paired: bool,
+    /// Battery level in percent, when the device gives it.
+    pub battery: Option<u8>,
 }
 
 /// What the device asks during pairing.
@@ -104,11 +106,25 @@ fn read(manager: &gio::DBusObjectManagerClient) -> BluetoothState {
                     .map_or("bluetooth-symbolic".into(), |i| format!("{i}-symbolic")),
                 connected: dbus::prop(&dev, "Connected").unwrap_or(false),
                 paired,
+                battery: proxy_of(&obj, "org.bluez.Battery1").and_then(|b| dbus::prop(&b, "Percentage")),
             });
         }
     }
     state.devices.sort_by(|a, b| b.paired.cmp(&a.paired).then(b.connected.cmp(&a.connected)).then(a.name.cmp(&b.name)));
     state
+}
+
+/// At this level or lower, a connected device is low.
+pub const LOW_BATTERY: u8 = 20;
+
+/// The connected devices that just got low. `notified` keeps the devices already
+/// told about; one leaves it when it charges above the threshold or disconnects.
+pub fn newly_low<'a>(state: &'a BluetoothState, notified: &mut Vec<String>) -> Vec<&'a Device> {
+    let low = |d: &Device| d.connected && d.battery.is_some_and(|b| b <= LOW_BATTERY);
+    notified.retain(|p| state.devices.iter().any(|d| &d.path == p && low(d)));
+    let new: Vec<_> = state.devices.iter().filter(|d| low(d) && !notified.contains(&d.path)).collect();
+    notified.extend(new.iter().map(|d| d.path.clone()));
+    new
 }
 
 impl Bluetooth {
@@ -149,6 +165,11 @@ impl Bluetooth {
             manager.connect_object_added(move |m, _| r(m));
             let r = refresh.clone();
             manager.connect_object_removed(move |m, _| r(m));
+            // Battery1 comes and goes on a device that stays: on connect and disconnect.
+            let r = refresh.clone();
+            manager.connect_interface_added(move |m, _, _| r(m));
+            let r = refresh.clone();
+            manager.connect_interface_removed(move |m, _, _| r(m));
             manager.connect_local("interface-proxy-properties-changed", false, move |args| {
                 refresh(&args[0].get().unwrap());
                 None
@@ -397,7 +418,34 @@ impl Bluetooth {
 
 #[cfg(test)]
 mod tests {
-    use super::Prompt;
+    use super::{BluetoothState, Device, Prompt, newly_low};
+
+    #[test]
+    fn low_battery_once() {
+        let state = |battery, connected| BluetoothState {
+            devices: vec![Device {
+                path: "/dev_1".into(),
+                name: "Mouse".into(),
+                icon: String::new(),
+                connected,
+                paired: true,
+                battery,
+            }],
+            ..Default::default()
+        };
+        let mut seen = Vec::new();
+        let count = |s: &BluetoothState, seen: &mut Vec<String>| newly_low(s, seen).len();
+        assert_eq!(count(&state(Some(50), true), &mut seen), 0);
+        assert_eq!(count(&state(None, true), &mut seen), 0);
+        assert_eq!(count(&state(Some(20), true), &mut seen), 1);
+        assert_eq!(count(&state(Some(15), true), &mut seen), 0);
+        // Charged again: the next discharge notifies again.
+        assert_eq!(count(&state(Some(60), true), &mut seen), 0);
+        assert_eq!(count(&state(Some(10), true), &mut seen), 1);
+        // Disconnected: no notification, and a new one after it connects again.
+        assert_eq!(count(&state(Some(10), false), &mut seen), 0);
+        assert_eq!(count(&state(Some(10), true), &mut seen), 1);
+    }
 
     #[test]
     fn typed_codes() {

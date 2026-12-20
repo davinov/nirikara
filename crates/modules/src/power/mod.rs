@@ -1,7 +1,9 @@
 //! Power: the power menu page (suspend, log out, restart, restart to the
 //! firmware setup or another system, power off), and the Lock and Power
-//! buttons in quick settings.
+//! buttons in quick settings. The menu also lists the apps that block
+//! suspend or shutdown.
 
+mod inhibitors;
 mod page;
 mod session;
 
@@ -60,10 +62,12 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     } else {
         refresh(&targets);
     }
+    // Fake blocks for the gallery.
+    let blocks: page::Fake = Rc::default();
     let last: Rc<RefCell<Weak<page::Power>>> = Rc::default();
-    let (t, l) = (targets.clone(), last.clone());
+    let (t, b, l) = (targets.clone(), blocks.clone(), last.clone());
     reg.page(PAGE, true, move |ctx| {
-        let power = page::Power::new(&ctx.shell, ctx.island.clone(), &t);
+        let power = page::Power::new(&ctx.shell, ctx.island.clone(), &t, b.clone());
         l.replace(Rc::downgrade(&power));
         let (p, t) = (power.clone(), t.clone());
         let on_show = move || {
@@ -74,15 +78,24 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         };
         Page { widget: power.root.clone().upcast(), on_show: Some(Box::new(on_show)), on_hide: None }
     });
-    let t = targets.clone();
+    let (t, b) = (targets.clone(), blocks.clone());
     reg.gallery_story("Power menu", move |i| {
         t.set(session::fake_targets(true));
+        b.replace(None);
+        i.show(PAGE);
+    });
+    let (t, b) = (targets.clone(), blocks.clone());
+    reg.gallery_story("Power menu: apps block suspend", move |i| {
+        let block = |who: &str, why: &str| inhibitors::Inhibitor { who: who.into(), why: why.into(), pid: 0 };
+        t.set(session::fake_targets(true));
+        b.replace(Some(vec![block("Firefox", "Playing a video"), block("GNOME Software", "Installing updates"), block("backup.sh", "Copying files to the server")]));
         i.show(PAGE);
     });
     for (name, entries) in [("Power menu: restart to", true), ("Power menu: restart to firmware", false)] {
-        let (t, l) = (targets.clone(), last.clone());
+        let (t, b, l) = (targets.clone(), blocks.clone(), last.clone());
         reg.gallery_story(name, move |i| {
             t.set(session::fake_targets(entries));
+            b.replace(None);
             i.show(PAGE);
             if let Some(p) = l.borrow().upgrade() {
                 p.root.set_visible_child_name("restart-to");

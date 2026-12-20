@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Alert {
-    /// "app:<name>", "memory", "temperature" or "disk".
+    /// "app:<name>", "memory", "temperature", "disk:home" or "disk:/".
     pub key: String,
     pub title: String,
     pub body: String,
@@ -48,8 +48,11 @@ impl Watch {
         if let Some(t) = r.temp.filter(|t| c.temperature.on && *t >= c.temperature.limit) {
             holding.push((plain("temperature", "The processor is very hot", format!("{t:.0} °C: it may slow down")), &c.temperature));
         }
-        if c.disk.on && r.disk_total > 0 && gb(r.disk_free) < c.disk.limit {
-            holding.push((plain("disk", "Disk almost full", format!("{:.1} GB left", gb(r.disk_free))), &c.disk));
+        // Each disk has its own key, so each is sent once and comes back on its own.
+        for (key, place, free, total) in [("disk:home", "in the home folder", r.disk_free, r.disk_total), ("disk:/", "on /", r.root_free, r.root_total)] {
+            if c.disk.on && total > 0 && gb(free) < c.disk.limit {
+                holding.push((plain(key, "Disk almost full", format!("{:.1} GB left {place}", gb(free))), &c.disk));
+            }
         }
 
         let keys: HashSet<String> = holding.iter().map(|(a, _)| a.key.clone()).collect();
@@ -120,6 +123,30 @@ mod tests {
         assert_eq!(Watch::default().check(&r, &c, 1.0), (vec![], vec![]));
         c.disk.on = true;
         let (new, held) = Watch::default().check(&r, &c, 1.0);
-        assert_eq!((new[0].key.as_str(), held[0].key.as_str()), ("disk", "disk"));
+        assert_eq!((new[0].key.as_str(), held[0].key.as_str()), ("disk:home", "disk:home"));
+    }
+
+    #[test]
+    fn each_disk_warns_once_on_its_own() {
+        let c = Monitor::default(); // under 5 GB, at once
+        let mut w = Watch::default();
+        let gb = 1_000_000_000;
+        let mut r = Reading { disk_total: 500 * gb, disk_free: 100 * gb, root_total: 50 * gb, root_free: 4 * gb, ..Reading::default() };
+        let (new, held) = w.check(&r, &c, 1.0);
+        assert_eq!(new.iter().map(|a| a.key.as_str()).collect::<Vec<_>>(), ["disk:/"]);
+        assert_eq!(new[0].body, "4.0 GB left on /");
+        assert_eq!(held.len(), 1);
+        // Home fills up too: only its alert is new.
+        r.disk_free = 2 * gb;
+        let (new, held) = w.check(&r, &c, 1.0);
+        assert_eq!(new.iter().map(|a| a.key.as_str()).collect::<Vec<_>>(), ["disk:home"]);
+        assert_eq!(held.len(), 2);
+        assert!(w.check(&r, &c, 1.0).0.is_empty(), "sent once");
+        // `/` gets space back, then fills again: it warns again, home stays quiet.
+        r.root_free = 20 * gb;
+        assert!(w.check(&r, &c, 1.0).0.is_empty());
+        r.root_free = 3 * gb;
+        let (new, _) = w.check(&r, &c, 1.0);
+        assert_eq!(new.iter().map(|a| a.key.as_str()).collect::<Vec<_>>(), ["disk:/"]);
     }
 }

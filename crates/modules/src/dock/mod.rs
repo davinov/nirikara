@@ -1,12 +1,15 @@
 //! The dock: pinned and running apps in a glass pane at the bottom edge. Dots
 //! under an icon count its windows. It can hide while a window has the focus.
+//! Apps can show a count badge and a progress bar on their icon.
 
 mod apps;
 mod gallery;
+mod launcher;
 
 use adw::prelude::*;
 pub use apps::Finder;
 use apps::Item;
+use launcher::Badges;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use nirikara_core::autohide::{self, EdgeStrip, Parker};
@@ -35,8 +38,10 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let finder = Finder::new();
     // Gallery: there are no real windows, a knob says if one has the focus.
     let fake_cover = Observable::new(false);
+    let badges = Observable::new(Badges::new());
+    launcher::listen(&badges);
     if nirikara_core::is_fake() {
-        gallery::add(shell, reg, &fake_cover);
+        gallery::add(shell, reg, &fake_cover, &finder, &badges);
     }
     // Each screen's bottom-edge strip, made before its dock.
     let edges: Rc<RefCell<HashMap<String, EdgeStrip>>> = Rc::default();
@@ -50,7 +55,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     });
     reg.wing(Side::Bottom, move |ctx| {
         let edge = ctx.connector.as_ref().and_then(|c| edges.borrow().get(c).cloned());
-        Dock::new(&ctx.shell, &pins, &finder, ctx.connector.clone(), edge, &fake_cover).glass.clone().upcast()
+        Dock::new(&ctx.shell, &pins, &finder, ctx.connector.clone(), edge, &fake_cover, &badges).glass.clone().upcast()
     });
 }
 
@@ -117,8 +122,12 @@ struct Dock {
     connector: Option<String>,
     edge: Option<EdgeStrip>,
     fake_cover: Rc<Observable<bool>>,
+    badges: Rc<Observable<Badges>>,
     glass: gtk::Box,
     items: RefCell<Vec<Item>>,
+    /// Each icon's count badge and progress bar, by item key. They change in place:
+    /// a download's progress must not redraw the dock.
+    marks: RefCell<HashMap<String, (gtk::Label, gtk::ProgressBar)>>,
     /// What the icons show now (icon size, then each item's look).
     look: RefCell<(u32, Vec<apps::Look>)>,
     /// The pointer is over the dock, or one of its menus is open, or an icon is dragged.
@@ -140,6 +149,7 @@ impl Dock {
         connector: Option<String>,
         edge: Option<EdgeStrip>,
         fake_cover: &Rc<Observable<bool>>,
+        badges: &Rc<Observable<Badges>>,
     ) -> Rc<Self> {
         let glass = wings::glass();
         glass.add_css_class("dock");
@@ -151,8 +161,10 @@ impl Dock {
             connector,
             edge,
             fake_cover: fake_cover.clone(),
+            badges: badges.clone(),
             glass,
             items: RefCell::default(),
+            marks: RefCell::default(),
             look: RefCell::default(),
             inside: Cell::new(false),
             busy: Cell::new(false),
@@ -201,6 +213,8 @@ impl Dock {
         fake_cover.subscribe(move |_| d.refresh());
         let d = dock.clone();
         finder.changed.subscribe(move |_| d.refresh());
+        let d = dock.clone();
+        badges.subscribe(move |b| d.paint_marks(b));
         if let Some(edge) = &dock.edge {
             let d = dock.clone();
             edge.hover.subscribe(move |&on| match on {
@@ -308,8 +322,22 @@ impl Dock {
     fn draw(self: &Rc<Self>, items: &[Item], size: u32) {
         self.hide_label();
         widgets::clear(&self.glass);
+        self.marks.borrow_mut().clear();
         for item in items {
             self.glass.append(&self.icon(item, size));
+        }
+        self.paint_marks(&self.badges.get());
+    }
+
+    /// Shows each app's count and progress, or hides them.
+    fn paint_marks(&self, badges: &Badges) {
+        for (key, (count, progress)) in self.marks.borrow().iter() {
+            let n = badges.get(key).and_then(launcher::Badge::count);
+            count.set_label(&n.map(launcher::count_text).unwrap_or_default());
+            count.set_visible(n.is_some());
+            let f = badges.get(key).and_then(launcher::Badge::progress);
+            progress.set_fraction(f.unwrap_or(0.0));
+            progress.set_visible(f.is_some());
         }
     }
 
@@ -323,8 +351,26 @@ impl Dock {
         for _ in 0..item.windows.len().min(4) {
             dots.append(&gtk::Box::builder().css_classes(["dot"]).build());
         }
+        // The badge sits in the icon's top-right corner, the progress bar over its bottom.
+        let count = gtk::Label::builder()
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Start)
+            .visible(false)
+            .can_target(false)
+            .css_classes(["badge", "numeric"])
+            .build();
+        let progress = gtk::ProgressBar::builder()
+            .valign(gtk::Align::End)
+            .visible(false)
+            .can_target(false)
+            .css_classes(["progress"])
+            .build();
+        self.marks.borrow_mut().insert(item.key.clone(), (count.clone(), progress.clone()));
+        let overlay = gtk::Overlay::builder().child(&image).build();
+        overlay.add_overlay(&progress);
+        overlay.add_overlay(&count);
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).build();
-        content.append(&image);
+        content.append(&overlay);
         content.append(&dots);
         let button = gtk::Button::builder().child(&content).css_classes(["dock-item", "flat"]).build();
         nirikara_core::widgets::name(&button, &item.name());
