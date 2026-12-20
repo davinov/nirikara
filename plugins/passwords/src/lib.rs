@@ -235,6 +235,11 @@ struct Page {
     busy: Cell<bool>,
     /// The rows' copy menus: Shift+Enter opens the selected one.
     menus: RefCell<Vec<gtk::MenuButton>>,
+    /// The login the user selected (vault and id), kept when the list loads
+    /// again. None means the first row.
+    selected: RefCell<Option<(String, String)>>,
+    /// The list is being built: its selection changes are not the user's.
+    building: Cell<bool>,
 }
 
 impl Page {
@@ -271,11 +276,28 @@ impl Page {
             opened: Cell::new(0),
             busy: Cell::new(false),
             menus: RefCell::default(),
+            selected: RefCell::default(),
+            building: Cell::new(false),
         });
         PAGES.with(|p| p.borrow_mut().push(Rc::downgrade(&page)));
 
         let weak = Rc::downgrade(&page);
-        page.search.connect_search_changed(move |_| weak.upgrade().into_iter().for_each(|p| p.show()));
+        page.search.connect_search_changed(move |_| {
+            let Some(p) = weak.upgrade() else { return };
+            // A new search starts on its best match.
+            p.selected.replace(None);
+            p.show();
+        });
+        // Remember the login the user selects, to keep it when the logins load again.
+        let weak = Rc::downgrade(&page);
+        page.list.connect_row_selected(move |_, row| {
+            let Some(p) = weak.upgrade() else { return };
+            if p.building.get() {
+                return;
+            }
+            let login = row.and_then(|r| usize::try_from(r.index()).ok()).and_then(|i| p.shown.borrow().get(i).cloned());
+            p.selected.replace(login.map(|l| (l.share, l.id)));
+        });
         let weak = Rc::downgrade(&page);
         page.search.connect_activate(move |_| {
             let Some(p) = weak.upgrade() else { return };
@@ -306,6 +328,7 @@ impl Page {
         page.root.connect_map(move |_| {
             let Some(p) = weak.upgrade() else { return };
             p.opened.set(p.opened.get() + 1);
+            p.selected.replace(None);
             p.search.set_text("");
             p.search.grab_focus();
             p.load();
@@ -336,12 +359,18 @@ impl Page {
             State::Loading => (Vec::new(), None),
         };
         let hits: Vec<Login> = ranked(&logins, &self.window.borrow(), &self.search.text()).into_iter().cloned().collect();
+        self.building.set(true);
         self.list.remove_all();
         self.menus.borrow_mut().clear();
         for login in &hits {
             self.list.append(&self.row(login));
         }
-        self.list.select_row(self.list.row_at_index(0).as_ref());
+        // Keep the login the user selected, else the best match.
+        let selected = self.selected.borrow().clone();
+        let index = selected.and_then(|(share, id)| hits.iter().position(|l| l.share == share && l.id == id)).unwrap_or(0);
+        self.list.select_row(self.list.row_at_index(i32::try_from(index).unwrap_or(0)).as_ref());
+        self.shown.replace(hits.clone());
+        self.building.set(false);
         self.scroll.set_visible(!hits.is_empty());
         self.search.set_visible(error.is_none());
         let message = match error {
@@ -356,7 +385,6 @@ impl Page {
             self.status.set_title(&title);
             self.status.set_description(Some(&text));
         }
-        self.shown.replace(hits);
     }
 
     /// A row: the login's name, and a menu to copy one of its fields.
@@ -427,13 +455,15 @@ impl Page {
     }
 
     /// Types the login of row `index`: the username, Tab, then the password.
-    /// Nothing is typed if the page closes (Escape) or opens again before the
-    /// secrets are read, or if another window has the focus when it would type.
+    /// Nothing is typed if the page closes (Escape) or opens again before it
+    /// types, or if another window has the focus when it would type.
     fn pick(self: &Rc<Self>, index: i32) {
         if self.busy.get() {
             return;
         }
         let Some(login) = usize::try_from(index).ok().and_then(|i| self.shown.borrow().get(i).cloned()) else { return };
+        // The window to type in, kept now: opening the page again changes `self.window`.
+        let target = self.window.borrow().id;
         let (weak, opened) = (Rc::downgrade(self), self.opened.get());
         self.busy.set(true);
         self.spinner.set_visible(true);
@@ -462,12 +492,11 @@ impl Page {
                     glib::timeout_future(Duration::from_millis(1000)).await;
                     // A shell page took the keyboard meanwhile (this one again, or
                     // the launcher): the keys would go to its search.
-                    if p.is_shown() || shell_has_keyboard() {
+                    if p.is_shown() || p.opened.get() != opened || shell_has_keyboard() {
                         return;
                     }
                     // The user went to another window meanwhile: the keys
                     // could land in a chat or a terminal.
-                    let target = p.window.borrow().id;
                     if target.is_none() || focused().await.id != target {
                         return;
                     }
