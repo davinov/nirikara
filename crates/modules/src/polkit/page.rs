@@ -16,7 +16,10 @@ pub fn build(agent: &Rc<Agent>) -> nirikara_core::module::Page {
     head.append(&text);
 
     let info = gtk::Label::builder().xalign(0.0).wrap(true).build();
-    let entry = gtk::Entry::builder().input_purpose(gtk::InputPurpose::Password).build();
+    // A password goes in a PasswordEntry: GTK keeps its text in locked memory.
+    // A question whose answer may show (a user name) goes in a plain entry.
+    let entry = gtk::PasswordEntry::new();
+    let plain = gtk::Entry::new();
     let error = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["error"]).build();
     let cancel = gtk::Button::with_label("Cancel");
     let ok = gtk::Button::builder().label("Authenticate").css_classes(["suggested-action"]).build();
@@ -35,6 +38,7 @@ pub fn build(agent: &Rc<Agent>) -> nirikara_core::module::Page {
         head.upcast_ref::<gtk::Widget>(),
         info.upcast_ref(),
         entry.upcast_ref(),
+        plain.upcast_ref(),
         spinner.upcast_ref(),
         error.upcast_ref(),
         buttons.upcast_ref(),
@@ -43,20 +47,23 @@ pub fn build(agent: &Rc<Agent>) -> nirikara_core::module::Page {
     .for_each(|w| root.append(w));
 
     let send = {
-        let (a, e) = (agent.clone(), entry.clone());
+        let (a, e, p) = (agent.clone(), entry.clone(), plain.clone());
         move || {
-            a.answer(&e.text());
+            let field: &gtk::Editable = if p.get_visible() { p.upcast_ref() } else { e.upcast_ref() };
+            a.answer(&field.text());
             // The password does not stay in the field.
-            e.set_text("");
+            field.set_text("");
         }
     };
     let s = send.clone();
     entry.connect_activate(move |_| s());
+    let s = send.clone();
+    plain.connect_activate(move |_| s());
     ok.connect_clicked(move |_| send());
     let a = agent.clone();
     cancel.connect_clicked(move |_| a.cancel());
 
-    let e = entry.clone();
+    let (e, p) = (entry.clone(), plain.clone());
     agent.view.subscribe(move |v| {
         let Some(v) = v else { return };
         let View { message: m, icon: i, user: u, conv } = v;
@@ -70,21 +77,23 @@ pub fn build(agent: &Rc<Agent>) -> nirikara_core::module::Page {
         error.set_visible(!r.is_empty());
         spinner.set_visible(*busy);
         spinner.set_spinning(*busy);
-        e.set_visible(conv.prompt.is_some());
-        ok.set_sensitive(conv.prompt.is_some());
-        if let Some((_, echo)) = &conv.prompt {
+        let echo = conv.prompt.as_ref().map(|(_, echo)| *echo);
+        e.set_visible(echo == Some(false));
+        p.set_visible(echo == Some(true));
+        ok.set_sensitive(echo.is_some());
+        let field: &gtk::Widget = if echo == Some(true) { p.upcast_ref() } else { e.upcast_ref() };
+        if echo.is_some() {
             e.set_placeholder_text(conv.label());
-            e.set_visibility(*echo);
-            e.grab_focus();
+            p.set_placeholder_text(conv.label());
+            field.grab_focus();
         }
     });
 
-    let e = entry.clone();
     let a = agent.clone();
     nirikara_core::module::Page {
         widget: root.upcast(),
         on_show: Some(Box::new(move || {
-            e.grab_focus();
+            [entry.upcast_ref::<gtk::Widget>(), plain.upcast_ref()].into_iter().find(|w| w.get_visible()).map(|w| w.grab_focus());
         })),
         // Escape, or anything else that closes the page, cancels the request.
         on_hide: Some(Box::new(move || a.cancel())),
