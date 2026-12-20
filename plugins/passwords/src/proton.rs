@@ -38,7 +38,9 @@ pub async fn logins() -> Result<Vec<Login>, Error> {
     let mut all = Vec::new();
     for vault in list(&vaults, "vaults") {
         let Some(share) = find(vault, "share_id") else { continue };
-        let args = ["item", "list", "--share-id", share, "--filter-type", "login", "--output", "json"];
+        // Without --show-secrets, pass-cli lists only titles: no username and no URLs.
+        // It also prints the passwords; we drop them here, and fetch the one we type later.
+        let args = ["item", "list", "--share-id", share, "--filter-type", "login", "--output", "json", "--show-secrets"];
         let items = json(&run(&args).await?)?;
         all.extend(list(&items, "items").iter().filter_map(|i| login(i, share)));
     }
@@ -110,6 +112,23 @@ mod tests {
         assert_eq!((l.id.as_str(), l.share.as_str(), l.title.as_str()), ("i1", "s1", "GitHub"));
         assert_eq!(l.username, "me@example.com");
         assert_eq!(l.urls, ["https://github.com/login"]);
+    }
+
+    /// The shape of pass-cli's `Item`, with `--show-secrets`.
+    #[test]
+    fn reads_a_full_item() {
+        let items = serde_json::json!({ "items": [{
+            "id": "i1", "share_id": "s2", "vault_id": "v1", "state": "Active", "flags": [],
+            "create_time": "2026-01-01T00:00:00", "modify_time": "2026-01-01T00:00:00",
+            "content": { "title": "Proton", "note": "", "extra_fields": [],
+                "content": { "Login": { "email": "ada@proton.me", "username": "", "password": "secret",
+                    "urls": ["https://account.proton.me"], "totp_uri": "", "passkeys": [] } } },
+        }], "folders": [] });
+        let found: Vec<Login> = list(&items, "items").iter().filter_map(|i| login(i, "s1")).collect();
+        let l = &found[0];
+        assert_eq!((l.id.as_str(), l.share.as_str(), l.title.as_str()), ("i1", "s2", "Proton"));
+        assert_eq!(l.username, "ada@proton.me");
+        assert_eq!(l.urls, ["https://account.proton.me"]);
     }
 
     #[test]

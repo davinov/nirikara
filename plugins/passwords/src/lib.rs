@@ -16,7 +16,7 @@ use adw::prelude::*;
 use gtk::glib::{self, subclass::prelude::*};
 use gtk::gio;
 use nirikara_plugin::{Extension, Point, implement, is_gallery};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
@@ -185,6 +185,10 @@ struct Page {
     window: RefCell<Window>,
     /// The logins shown, by row.
     shown: RefCell<Vec<Login>>,
+    /// Grows each time the page closes: a pick that started before then stops.
+    closed: Cell<u32>,
+    /// A login is being typed: the other picks wait for it.
+    busy: Cell<bool>,
 }
 
 impl Page {
@@ -219,6 +223,8 @@ impl Page {
             state: RefCell::new(State::Loading),
             window: RefCell::default(),
             shown: RefCell::default(),
+            closed: Cell::new(0),
+            busy: Cell::new(false),
         });
         PAGES.with(|p| p.borrow_mut().push(Rc::downgrade(&page)));
 
@@ -240,6 +246,12 @@ impl Page {
             p.search.set_text("");
             p.search.grab_focus();
             p.load();
+        });
+        let weak = Rc::downgrade(&page);
+        page.root.connect_unmap(move |_| {
+            let Some(p) = weak.upgrade() else { return };
+            p.closed.set(p.closed.get() + 1);
+            p.spinner.set_visible(false);
         });
         page.show();
         page
@@ -321,21 +333,36 @@ impl Page {
     /// Types the login of row `index`: the username, Tab, then the password.
     /// With `user` false, the password only.
     fn pick(self: &Rc<Self>, index: i32, user: bool) {
+        if self.busy.get() {
+            return;
+        }
         let Some(login) = usize::try_from(index).ok().and_then(|i| self.shown.borrow().get(i).cloned()) else { return };
         let weak = Rc::downgrade(self);
+        let closed = self.closed.get();
+        self.busy.set(true);
         self.spinner.set_visible(true);
         glib::spawn_future_local(async move {
-            let result = async {
-                let pass = password(&login).await?;
-                // The page closes, and niri gives the keyboard back to the window.
-                toggle_page();
-                // shortcut: a fixed wait for the focus, like the emoji picker; wait on a focus event if it types too early.
-                glib::timeout_future(Duration::from_millis(150)).await;
-                let text = if user && !login.username.is_empty() { format!("{}\t{pass}", login.username) } else { pass };
-                type_text(text).await
-            }
-            .await;
+            let pass = password(&login).await;
             let Some(p) = weak.upgrade() else { return };
+            // The page closed meanwhile: type nothing, and keep it closed.
+            if p.closed.get() != closed {
+                p.busy.set(false);
+                return;
+            }
+            let result = match pass {
+                Ok(pass) => {
+                    // The page closes, and niri gives the keyboard back to the window.
+                    toggle_page();
+                    drop(p);
+                    // shortcut: a fixed wait for the focus, like the emoji picker; wait on a focus event if it types too early.
+                    glib::timeout_future(Duration::from_millis(150)).await;
+                    let text = if user && !login.username.is_empty() { format!("{}\t{pass}", login.username) } else { pass };
+                    type_text(text).await
+                }
+                Err(e) => Err(e),
+            };
+            let Some(p) = weak.upgrade() else { return };
+            p.busy.set(false);
             p.spinner.set_visible(false);
             if let Err(e) = result {
                 // Shown the next time the page opens, until it loads again.
