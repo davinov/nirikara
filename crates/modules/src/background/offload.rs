@@ -231,10 +231,6 @@ struct Ext {
     export: unsafe extern "C" fn(Ptr, Ptr, *mut i32, *mut i32, *mut i32) -> u32,
 }
 
-// SAFETY: only function pointers.
-unsafe impl Sync for Ext {}
-unsafe impl Send for Ext {}
-
 impl Ext {
     fn get() -> Result<&'static Self, String> {
         static EXT: std::sync::OnceLock<Result<Ext, String>> = std::sync::OnceLock::new();
