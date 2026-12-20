@@ -228,6 +228,8 @@ struct Page {
     window: RefCell<Window>,
     /// The logins shown, by row.
     shown: RefCell<Vec<Login>>,
+    /// The search the shown logins match.
+    query: RefCell<String>,
     /// How many times the page opened: a pick types only if the page did not
     /// close or open again while it read the secrets.
     opened: Cell<u32>,
@@ -273,6 +275,7 @@ impl Page {
             spinner,
             window: RefCell::default(),
             shown: RefCell::default(),
+            query: RefCell::default(),
             opened: Cell::new(0),
             busy: Cell::new(false),
             menus: RefCell::default(),
@@ -301,6 +304,7 @@ impl Page {
         let weak = Rc::downgrade(&page);
         page.search.connect_activate(move |_| {
             let Some(p) = weak.upgrade() else { return };
+            p.catch_up();
             let index = p.list.selected_row().map_or(0, |r| r.index());
             p.pick(index);
         });
@@ -316,6 +320,7 @@ impl Page {
             let (Some(p), true) = (weak.upgrade(), enter && state.contains(gdk::ModifierType::SHIFT_MASK)) else {
                 return glib::Propagation::Proceed;
             };
+            p.catch_up();
             let index = p.list.selected_row().map_or(0, |r| r.index());
             if let Some(menu) = usize::try_from(index).ok().and_then(|i| p.menus.borrow().get(i).cloned()) {
                 menu.popup();
@@ -350,8 +355,19 @@ impl Page {
         refresh();
     }
 
+    /// The search runs after a short delay: Enter may come first.
+    /// Then show the logins for the text in the entry now.
+    fn catch_up(self: &Rc<Self>) {
+        let stale = *self.query.borrow() != self.search.text().as_str();
+        if stale {
+            self.selected.replace(None);
+            self.show();
+        }
+    }
+
     fn show(self: &Rc<Self>) {
         let state = STATE.with(|s| s.borrow().clone());
+        self.query.replace(self.search.text().into());
         self.spinner.set_visible(state == State::Loading || self.busy.get());
         let (logins, error) = match state {
             State::Ready(l) => (l, None),
