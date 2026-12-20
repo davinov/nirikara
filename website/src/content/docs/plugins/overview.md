@@ -13,7 +13,7 @@ rebuilding the shell. Plugins are loaded with [libpeas](https://gitlab.gnome.org
 
 | Plugin | What it does | Needs |
 |---|---|---|
-| System Updates | An island badge with the number of pending updates, from pacman, the AUR (paru or yay), Flatpak or your own commands. It starts with the tools you have installed. A click opens a page with each source's count: update one source, or all of them, in your default terminal. | `checkupdates` (pacman-contrib) for pacman, `xdg-terminal-exec` |
+| System Updates | An island badge with the number of pending updates, from pacman, the AUR (paru or yay), Flatpak, firmware (fwupd) or your own commands. It starts with the tools you have installed. A click opens a page with each source's count: update one source, or all of them, in your default terminal. | `checkupdates` (pacman-contrib) for pacman, `fwupd` for firmware, `xdg-terminal-exec` |
 | Failed Units | A quiet warning in the island when a systemd unit has failed, of the system or of your user. A click opens a page with the failed units: restart one, or read its logs in your default terminal. A system unit may ask for your password. | systemd, `xdg-terminal-exec` |
 | KDE Connect | Your phone in quick settings, and a page to ring it, send it the clipboard or browse its files. Its battery shows in the island when it is low. | `kdeconnectd`, with a paired phone |
 | AI Usage | How much of your AI plans is left, next to the tray. It turns orange, then red, near a limit. A click shows each limit and when it resets. Claude, Codex, Copilot, Cursor, Z.ai, Mistral, DeepSeek and more, through [ai-usagebar](https://github.com/akitaonrails/ai-usagebar). | `~/.config/ai-usagebar/config.toml`: nothing is fetched until it exists. Its page in Settings creates it. |
