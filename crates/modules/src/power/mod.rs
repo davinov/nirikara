@@ -1,6 +1,7 @@
-//! Power: the power menu page (suspend, log out, restart, power off),
-//! and the Lock and Power buttons in quick settings. The menu also lists
-//! the apps that block suspend or shutdown.
+//! Power: the power menu page (suspend, log out, restart, restart to the
+//! firmware setup or another system, power off), and the Lock and Power
+//! buttons in quick settings. The menu also lists the apps that block
+//! suspend or shutdown.
 
 mod inhibitors;
 mod page;
@@ -10,10 +11,12 @@ use adw::prelude::*;
 use gtk::glib;
 use nirikara_core::module::Page;
 use nirikara_core::prefs::Prefs;
-use nirikara_core::{Module, Registry, Shell, css, widgets};
-use std::rc::Rc;
+use nirikara_core::{Module, Observable, Registry, Shell, css, widgets};
+use session::Targets;
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
 
-pub const MODULE: Module = Module { id: "power", title: "Power Menu", icon: "system-shutdown-symbolic", description: "The power button in quick settings: suspend, restart, log out and power off.", start, prefs };
+pub const MODULE: Module = Module { id: "power", title: "Power Menu", icon: "system-shutdown-symbolic", description: "The power button in quick settings: suspend, restart, log out and power off. It can also restart to the firmware setup or another system.", start, prefs };
 
 /// The island page, also the D-Bus action for keybinds.
 const PAGE: &str = "power-menu";
@@ -51,22 +54,63 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let ctx = ctx.clone();
         widgets::round_button("system-shutdown-symbolic", "Power", move || ctx.show(PAGE)).upcast()
     });
-    let fake: page::Fake = Rc::default();
-    let f = fake.clone();
+    // Where the system can restart to. Read again each time the page shows.
+    let targets = Observable::new(Targets::default());
+    let fake = nirikara_core::is_fake();
+    if fake {
+        targets.set(session::fake_targets(true));
+    } else {
+        refresh(&targets);
+    }
+    // Fake blocks for the gallery.
+    let blocks: page::Fake = Rc::default();
+    let last: Rc<RefCell<Weak<page::Power>>> = Rc::default();
+    let (t, b, l) = (targets.clone(), blocks.clone(), last.clone());
     reg.page(PAGE, true, move |ctx| {
-        let power = page::Power::new(&ctx.shell, ctx.island.clone(), f.clone());
-        let p = power.clone();
-        Page { widget: power.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())), on_hide: None }
+        let power = page::Power::new(&ctx.shell, ctx.island.clone(), &t, b.clone());
+        l.replace(Rc::downgrade(&power));
+        let (p, t) = (power.clone(), t.clone());
+        let on_show = move || {
+            p.reset();
+            if !fake {
+                refresh(&t);
+            }
+        };
+        Page { widget: power.root.clone().upcast(), on_show: Some(Box::new(on_show)), on_hide: None }
     });
-    let f = fake.clone();
+    let (t, b) = (targets.clone(), blocks.clone());
     reg.gallery_story("Power menu", move |i| {
-        f.replace(None);
+        t.set(session::fake_targets(true));
+        b.replace(None);
         i.show(PAGE);
     });
+    let (t, b) = (targets.clone(), blocks.clone());
     reg.gallery_story("Power menu: apps block suspend", move |i| {
         let block = |who: &str, why: &str| inhibitors::Inhibitor { who: who.into(), why: why.into(), pid: 0 };
-        fake.replace(Some(vec![block("Firefox", "Playing a video"), block("GNOME Software", "Installing updates"), block("backup.sh", "Copying files to the server")]));
+        t.set(session::fake_targets(true));
+        b.replace(Some(vec![block("Firefox", "Playing a video"), block("GNOME Software", "Installing updates"), block("backup.sh", "Copying files to the server")]));
         i.show(PAGE);
+    });
+    for (name, entries) in [("Power menu: restart to", true), ("Power menu: restart to firmware", false)] {
+        let (t, b, l) = (targets.clone(), blocks.clone(), last.clone());
+        reg.gallery_story(name, move |i| {
+            t.set(session::fake_targets(entries));
+            b.replace(None);
+            i.show(PAGE);
+            if let Some(p) = l.borrow().upgrade() {
+                p.root.set_visible_child_name("restart-to");
+            }
+        });
+    }
+}
+
+fn refresh(targets: &Rc<Observable<Targets>>) {
+    let t = Rc::downgrade(targets);
+    nirikara_core::spawn(async move {
+        let new = session::targets().await;
+        if let Some(t) = t.upgrade() {
+            t.update(new);
+        }
     });
 }
 
