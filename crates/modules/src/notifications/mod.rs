@@ -34,6 +34,8 @@ pub fn current() -> Option<Rc<Notifications>> {
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let svc = Notifications::new();
     CURRENT.with(|c| c.replace(Rc::downgrade(&svc)));
+    // The screen may already be shared when the module starts.
+    svc.hold(shell.config.get().privacy.hide_popups_while_sharing && crate::privacy::sharing());
     reg.css(css!("notifications/style.css"));
     if nirikara_core::is_fake() {
         gallery::add(shell, &svc, reg);
