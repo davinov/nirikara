@@ -7,7 +7,12 @@ use std::rc::Rc;
 
 /// A row with a value the user can copy.
 fn copy_row(title: &str) -> adw::ActionRow {
-    let row = adw::ActionRow::builder().title(title).css_classes(["property"]).subtitle_selectable(true).build();
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .css_classes(["property"])
+        .subtitle_selectable(true)
+        .use_markup(false)
+        .build();
     let copy = gtk::Button::builder()
         .icon_name("edit-copy-symbolic")
         .valign(gtk::Align::Center)
@@ -54,8 +59,9 @@ pub fn page(net: &Rc<Network>, back: impl Fn() + 'static) -> gtk::Box {
         list.set_visible(s.hotspot.is_some());
         off.set_visible(s.hotspot.is_none());
         if let Some(h) = &s.hotspot {
-            name.set_subtitle(&gtk::glib::markup_escape_text(&h.ssid));
-            password.set_subtitle(&gtk::glib::markup_escape_text(&h.password));
+            // No markup on these rows, so the copy button copies the real text.
+            name.set_subtitle(&h.ssid);
+            password.set_subtitle(&h.password);
             password.set_visible(!h.password.is_empty());
         }
     });

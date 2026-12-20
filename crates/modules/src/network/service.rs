@@ -95,6 +95,12 @@ fn wifi_devices(devices: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The `devices` lines, without the device that runs the connection `uuid`.
+fn without_connection(devices: &str, uuid: Option<&str>) -> String {
+    let Some(uuid) = uuid else { return devices.into() };
+    devices.lines().filter(|l| split_terse(l).last().map(String::as_str) != Some(uuid)).collect::<Vec<_>>().join("\n")
+}
+
 fn parse(radio: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
     let saved: Vec<Vec<String>> = rows(conns).collect();
     let mut access_points: Vec<AccessPoint> = Vec::new();
@@ -203,21 +209,21 @@ impl Network {
             let (Ok(devices), Ok(conns)) = (devices, conns) else {
                 return state.update(NetworkState::default());
             };
-            let mut s = parse(&radio, &devices, &aps, &conns);
+            let (mut hotspot_device, mut hotspot) = (None, None);
             for (dev, uuid) in wifi_devices(&devices) {
                 let ap = cmd::run(&["nmcli", "-t", "-f", "WIFI-PROPERTIES.AP", "device", "show", &dev]).await;
-                if s.hotspot_device.is_none() && ap.is_ok_and(|o| field(&o, "WIFI-PROPERTIES.AP").as_deref() == Some("yes")) {
-                    s.hotspot_device = Some(dev);
+                if hotspot_device.is_none() && ap.is_ok_and(|o| field(&o, "WIFI-PROPERTIES.AP").as_deref() == Some("yes")) {
+                    hotspot_device = Some(dev);
                 }
-                if s.hotspot.is_none() && !uuid.is_empty() {
-                    s.hotspot = read_hotspot(&uuid).await;
+                if hotspot.is_none() && !uuid.is_empty() {
+                    hotspot = read_hotspot(&uuid).await;
                 }
             }
-            if s.hotspot.is_some() && matches!(s.primary, Primary::Wifi { .. }) {
-                // The card runs the hotspot: it is not connected to a network.
-                s.primary = Primary::None;
-            }
-            state.update(s);
+            // The card that runs the hotspot is not connected to a network: leave it out.
+            // Another Wi-Fi card can still be connected.
+            let others = without_connection(&devices, hotspot.as_ref().map(|h| h.uuid.as_str()));
+            let wifi_device = !wifi_devices(&devices).is_empty();
+            state.update(NetworkState { wifi_device, hotspot_device, hotspot, ..parse(&radio, &others, &aps, &conns) });
         });
     }
 
@@ -332,6 +338,8 @@ mod tests {
         assert_eq!(field(out, "802-11-wireless.mode").as_deref(), Some("ap"));
         assert_eq!(field(out, "802-11-wireless.ssid").as_deref(), Some("My:Net"));
         assert_eq!(field(out, "802-11-wireless-security.psk"), None);
+        let devices = "wlan0:wifi:connected:Hotspot:1\nwlan1:wifi:connected:Home:2\n";
+        assert_eq!(without_connection(devices, Some("1")), "wlan1:wifi:connected:Home:2");
         assert_eq!(wifi_devices("wlan0:wifi:connected:Home:42\neth0:ethernet:unavailable::\n"), vec![("wlan0".into(), "42".into())]);
     }
 }
