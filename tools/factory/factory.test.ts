@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { AGENT, CODEX, type Step, TEST_MARK, handle, sort } from "./factory.ts";
 
 function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc", asked = "", pushed = "2026-01-01T08:00:00Z",
-  mergeable = "MERGEABLE" } = {}) {
+  mergeable = "MERGEABLE", closes = [] as any[] } = {}) {
   const comments: any[] = [];
   if (codex) {
     const state = { code_review: { status: "completed", has_unresolved_findings: codex === "remarks", commit_sha: seen } };
@@ -17,7 +17,7 @@ function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc"
     comments.push({ author: { login: "github-actions", __typename: "Bot" }, body: "@codex review",
       createdAt: "2026-01-01T11:00:00Z" });
   }
-  return { number: 1, title, url: "", isDraft: false, closingIssuesReferences: { nodes: [] },
+  return { number: 1, title, url: "", isDraft: false, closingIssuesReferences: { nodes: closes },
     headRefOid: "abcdef", mergeable, reviewThreads: { nodes: [] },
     comments: { nodes: comments }, commits: { nodes: [{ commit: { committedDate: pushed, statusCheckRollup: { state: ci } } }] } };
 }
@@ -64,7 +64,7 @@ test("sort puts each item in the right bucket", () => {
   expect(where.answered[0]).toBe("you");
   expect(ask).toEqual(new Set(["no codex", "old"])); // Codex's review of "old" is for an older commit
   // The tester runs once per PR: a commit after its report makes it stale, and you ask again.
-  expect(steps.pushed[2]).toBe("Test: warn Stale: older commit");
+  expect(steps.pushed[2]).toBe("Test: stale Stale: older commit");
   expect(steps.ready[2]).toBe("Test: good Passed");
   expect(askTest).toEqual(new Set(["no codex", "answered", "old", "pushed"]));
   expect(where.ci).toEqual(["bots", "CI is running"]);
@@ -76,7 +76,7 @@ test("sort puts each item in the right bucket", () => {
     "Test: idle No test yet", "Branch: good No conflicts"]);
   expect(steps.ci[0]).toBe("CI: run Running");
   expect(steps.asked[1]).toBe("Review: run In progress");
-  expect(steps.old[1]).toBe("Review: warn Stale: older commit");
+  expect(steps.old[1]).toBe("Review: stale Stale: older commit");
   // Issues show where they are in the status flow.
   expect(steps.busy).toEqual(["Draft: good Draft", "Backlog: good Backlog", "Todo: run Todo",
     "In progress: idle In progress", "In review: idle In review"]);
@@ -123,4 +123,19 @@ test("the ask buttons refuse posts from other pages", async () => {
     headers: { Host: "localhost:8765", Origin: "http://localhost:8765" } })).then((r) => r.status);
   expect(await merge("pr=1")).toBe(400);
   expect(await merge("pr=1&sha=--admin")).toBe(400);
+  const approve = await handle(new Request("http://localhost:8765/approve", { method: "POST", body: "pr=1&sha=x",
+    headers: { Host: "localhost:8765", Origin: "http://localhost:8765" } }));
+  expect(approve.status).toBe(400);
+});
+
+test("a held run needs you, and an issue with a PR has no card of its own", () => {
+  const sha = "abcdef";
+  const runs = [{ workflowName: "Check", status: "completed", conclusion: "action_required", displayTitle: "held",
+    url: "run", headSha: sha }];
+  const b = sort([issue("linked", "In progress")],
+    [pr("held", { codex: "ok", ci: "EXPECTED", closes: [{ number: 2, title: "linked", url: "i" }] })], runs);
+  expect(b.you.map((e) => e.item.title)).toEqual(["held"]); // no card for the issue, and no failed-run card
+  const e = b.you[0];
+  expect(e.why).toBe("Approve the CI run");
+  expect(e.steps[0]).toMatchObject({ name: "CI", state: "warn", url: "run", ask: "/approve" });
 });
