@@ -626,9 +626,10 @@ glib::wrapper! {
 impl Extension for PasswordsPage {
     fn create(&self) -> gtk::Widget {
         let (page, root) = Page::new();
-        // SAFETY: only this plugin reads the key, and never as another type. The page lives as long as its widget,
-        // and holds it only weakly, so both go when the shell drops the widget.
-        unsafe { root.set_data("passwords-page", page) };
+        // The widget owns the page. The page holds the widget only weakly, so both go when the shell drops it.
+        root.connect_destroy(move |_| {
+            let _ = &page;
+        });
         root.upcast()
     }
 }
