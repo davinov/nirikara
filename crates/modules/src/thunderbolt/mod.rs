@@ -8,6 +8,7 @@ mod service;
 pub use service::*;
 
 use gtk::glib;
+use nirikara_core::island::Island;
 use nirikara_core::{Module, Observable, Registry, Shell, css};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -35,7 +36,19 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         shell: Rc::downgrade(shell),
         prompt: Rc::downgrade(&tb.prompt),
         shown: RefCell::default(),
+        island: RefCell::default(),
         waiting: Cell::new(false),
+    });
+    // The screen that shows the question is gone: show it on another one.
+    let weak = Rc::downgrade(&asker);
+    gtk::gdk::Display::default().expect("a display").monitors().connect_items_changed(move |_, _, _, _| {
+        // After the shell drops and builds its windows, in its own idle.
+        let weak = weak.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(this) = weak.upgrade() {
+                Asker::retry_if_gone(&this);
+            }
+        });
     });
     tb.prompt.subscribe(move |p| {
         let Some(shell) = asker.shell.upgrade() else { return };
@@ -60,6 +73,8 @@ struct Asker {
     prompt: Weak<Observable<Option<Prompt>>>,
     /// The device and error shown last.
     shown: RefCell<Option<(String, String)>>,
+    /// The island that showed it.
+    island: RefCell<Weak<Island>>,
     /// A timer tries again: a modal page (a password) blocked the question.
     waiting: Cell<bool>,
 }
@@ -97,6 +112,19 @@ impl Asker {
             return true;
         }
         self.shown.replace(key);
+        self.island.replace(Rc::downgrade(&island));
         false
+    }
+
+    /// Asks again when the island that showed the question went with its screen.
+    fn retry_if_gone(this: &Rc<Self>) {
+        let Some(shell) = this.shell.upgrade() else { return };
+        // The weak keeps the address: no new island can take it.
+        let island = this.island.borrow().as_ptr();
+        if this.shown.borrow().is_none() || shell.islands().iter().any(|i| Rc::as_ptr(i) == island) {
+            return;
+        }
+        this.shown.replace(None);
+        Self::ask(this);
     }
 }
