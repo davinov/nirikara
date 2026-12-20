@@ -7,6 +7,9 @@
 // The tester runs once per PR. "Ask for a test" posts "@claude test" as you, to test again.
 // "Fix" on a failed CI, a review with changes or a conflict asks the agent to fix it, also as you.
 // "Squash and merge" shows when every check passed.
+// GitHub holds some runs until you approve them (for example a Check run after a bot's push).
+// The CI row then shows "Approve", which approves the held runs of the PR's commit.
+// A PR shows the issues it closes, so an issue with an open PR has no card of its own.
 //
 // It needs Bun 1.5 or newer. From this folder:
 //
@@ -39,7 +42,7 @@ query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) 
     comments(last: 1) { nodes { author { login } body } } } }
   pullRequests(states: OPEN, first: 50) { nodes {
     number title url isDraft headRefOid mergeable
-    closingIssuesReferences(first: 5) { nodes { number title } }
+    closingIssuesReferences(first: 5) { nodes { number title url status { name } } }
     comments(last: 30) { nodes { author { login __typename } body url createdAt updatedAt } }
     reviewThreads(last: 30) { nodes { isResolved comments(first: 1) { nodes { author { login } url } } } }
     commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } } } } } }
@@ -47,7 +50,7 @@ query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) 
 
 // GitHub's JSON, as it comes.
 type Any = any;
-// One step of a card, always in the same slot. State is "good", "bad", "warn", "run", "now" or "idle".
+// One step of a card, always in the same slot. State is "good", "bad", "warn", "stale", "run", "now" or "idle".
 // ask: the path of the button that asks for this step again, shown on cards that need you.
 export type Step = { name: string; state: string; label: string; url?: string; ask?: string };
 type Entry = { kind: string; item: Any; why: string; tone: string; run: Any; steps: Step[] };
@@ -65,7 +68,7 @@ async function fetchAll(): Promise<[Any[], Any[], Any[]]> {
   const [data, runs] = await Promise.all([
     gh("api", "graphql", "-f", `query=${QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`),
     gh("run", "list", "-R", REPO, "--limit", "40",
-      "--json", "workflowName,status,conclusion,displayTitle,url,startedAt,updatedAt"),
+      "--json", "workflowName,status,conclusion,displayTitle,url,startedAt,updatedAt,headSha"),
   ]);
   const repo = data.data.repository;
   return [repo.issues.nodes, repo.pullRequests.nodes, runs];
@@ -122,22 +125,23 @@ const FLOW = ["Draft", "Backlog", "Todo", "In progress", "In review"];
 
 /** The four checks of a PR: CI, review, test and conflicts. The agent is not a check: its runs show on the card's last line. */
 function prSteps(pr: Any, ci: string | undefined, codex: Any, asked: boolean, old: boolean,
-  test: string | null, testUrl: string | null, stale = false): Step[] {
+  test: string | null, testUrl: string | null, stale = false, held: Any = null): Step[] {
   const checks = `${pr.url}/checks`;
-  const ciStep: Step = ci === "PENDING" || ci === "EXPECTED" ? { name: "CI", state: "run", label: "Running", url: checks }
+  const ciStep: Step = held ? { name: "CI", state: "warn", label: "Needs approval", url: held.url, ask: "/approve" }
+    : ci === "PENDING" || ci === "EXPECTED" ? { name: "CI", state: "run", label: "Running", url: checks }
     : ci === "SUCCESS" ? { name: "CI", state: "good", label: "Passed", url: checks }
     : ci === "FAILURE" || ci === "ERROR" ? { name: "CI", state: "bad", label: "Failed", url: checks, ask: "/fix-ci" }
     : { name: "CI", state: "idle", label: "No checks" };
   const review: Step = asked || (codex && codex.status !== "completed")
     ? { name: "Review", state: "run", label: "In progress", url: codex?.url }
     : !codex ? { name: "Review", state: "idle", label: "Not asked", ask: "/ask-codex" }
-    : old ? { name: "Review", state: "warn", label: "Stale: older commit", url: codex.url, ask: "/ask-codex" }
+    : old ? { name: "Review", state: "stale", label: "Stale: older commit", url: codex.url, ask: "/ask-codex" }
     : codex.has_unresolved_findings
     ? { name: "Review", state: "warn", label: "Changes requested", url: openThread(pr) ?? codex.url, ask: "/fix-review" }
     : { name: "Review", state: "good", label: "Passed", url: codex.url };
   // The tester runs once per PR. After that, you ask for a new test.
   const testStep: Step = test && stale
-    ? { name: "Test", state: "warn", label: "Stale: older commit", url: testUrl!, ask: "/ask-test" }
+    ? { name: "Test", state: "stale", label: "Stale: older commit", url: testUrl!, ask: "/ask-test" }
     : test === "pass" ? { name: "Test", state: "good", label: "Passed", url: testUrl! }
     : test === "fail" ? { name: "Test", state: "bad", label: "Failed", url: testUrl! }
     : test ? { name: "Test", state: "warn", label: "No result", url: testUrl! }
@@ -183,9 +187,12 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
     // Codex reviews your pushes on its own, but not the agent's.
     const old = !!codex && !pr.headRefOid.startsWith(codex.commit_sha || "-");
     const [test, testUrl, stale] = testResult(pr);
-    const steps = prSteps(pr, ci.state, codex, asked, old, test, testUrl, stale);
+    const held = runs.find((r) => r.conclusion === "action_required" && r.headSha === pr.headRefOid);
+    const steps = prSteps(pr, ci.state, codex, asked, old, test, testUrl, stale, held);
     if (run) {
       add("running", "PR", pr, run.workflowName, { run, steps });
+    } else if (held) {
+      add("you", "PR", pr, "Approve the CI run", { tone: "warn", steps });
     } else if (["PENDING", "EXPECTED"].includes(ci.state)) {
       add("bots", "PR", pr, "CI is running", { steps });
     } else if (asked || (codex && codex.status !== "completed")) {
@@ -205,7 +212,9 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
     const last = issue.comments.nodes[0];
     const said: string = last && last.author?.login === AGENT ? last.body.replace(/^[*_ ]+/, "") : "";
     const steps = flow(status, run);
-    if (run) {
+    if (inPr.has(issue.number)) {
+      continue; // its PR card shows it
+    } else if (run) {
       add("running", "Issue", issue, status === "Backlog" ? "Triage" : "Implement", { run, steps });
     } else if (status === "Draft") {
       add("you", "Issue", issue, "Judge the new idea", { steps });
@@ -216,7 +225,7 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
       } else add("you", "Issue", issue, "Not triaged", { steps });
     } else if (status === "Todo" || status === "In progress") {
       add("you", "Issue", issue, `${status}, but no agent runs`, { steps, tone: "bad" });
-    } else if (status === "In review" && !inPr.has(issue.number)) {
+    } else if (status === "In review") {
       add("you", "Issue", issue, "In review, but no open PR", { steps, tone: "bad" });
     } else if (status !== "In review" && status !== "Done") {
       add("you", "Issue", issue, "No status", { steps });
@@ -227,7 +236,7 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
   const seen = new Set<string>();
   for (const r of runs) {
     const key = JSON.stringify([r.workflowName, r.displayTitle]);
-    if (r.conclusion === "skipped" || seen.has(key)) continue;
+    if (["skipped", "action_required"].includes(r.conclusion) || seen.has(key)) continue;
     seen.add(key);
     if (FAILED.includes(r.conclusion)) {
       add("you", "Run", { title: r.displayTitle, url: r.url, number: null }, `${r.workflowName} run failed`,
@@ -248,11 +257,17 @@ const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
 
 // A glyph for each state, so color is never the only sign.
-const GLYPH: Record<string, string> = { good: "✓", bad: "✕", warn: "!", run: "", now: "•", idle: "" };
+const GLYPH: Record<string, string> = { good: "✓", bad: "✕", warn: "!", stale: "", run: "", now: "•", idle: "" };
+
+const BUTTON: Record<string, string> = { "/fix-ci": "Fix", "/fix-review": "Fix", "/fix-conflicts": "Fix", "/approve": "Approve" };
 
 const link = (url: string | undefined, html: string, cls = "") =>
   url ? `<a class="${cls}" href="${esc(url)}" target="_blank">${html}</a>` : `<span class="${cls}">${html}</span>`;
 const icon = (state: string) => `<span class="ico ${state}" aria-hidden="true">${GLYPH[state]}</span>`;
+
+/** An issue's status flow: one dot per status, joined by a line. */
+const flowLine = (steps: Step[]) => `<ol class="flow">${steps.map((s) => `<li class="${s.state}" title="${esc(s.label)}">` +
+  link(s.url, `${icon(s.state)}<span>${esc(s.label)}</span>`) + "</li>").join("")}</ol>`;
 
 function card(e: Entry, bucket: keyof Buckets): string {
   const it = e.item;
@@ -263,24 +278,26 @@ function card(e: Entry, bucket: keyof Buckets): string {
     `<form method="post" action="${path}"${extra}><input type="hidden" name="pr" value="${it.number}">` +
     `<input type="hidden" name="sha" value="${esc(it.headRefOid ?? "")}">` +
     `<button title="${esc(COMMENTS[path] ? `Posts: ${COMMENTS[path]}` : "")}">${text}</button></form>`;
-  const steps = e.kind === "Issue"
-    ? `<ol class="flow">${e.steps.map((s) => `<li class="${s.state}" title="${esc(s.label)}">` +
-      link(s.url, `${icon(s.state)}<span>${esc(s.label)}</span>`) + "</li>").join("")}</ol>`
+  const steps = e.kind === "Issue" ? flowLine(e.steps)
     : e.steps.length
     ? `<div class="steps">${e.steps.map((s) => `<div class="step ${s.state}">${icon(s.state)}<b>${esc(s.name)}</b>` +
       link(s.url, esc(s.label), "label") +
-      (s.ask && bucket === "you" ? form(s.ask, s.ask.startsWith("/fix") ? "Fix" : "Ask") : "") + "</div>").join("")}</div>`
+      (s.ask && bucket === "you" ? form(s.ask, BUTTON[s.ask] ?? "Ask") : "") + "</div>").join("")}</div>`
     : "";
   // What the card waits for: you, a run, or a bot.
   const why = e.run ? `${e.why} · since ${ago(e.run.startedAt)}` : e.why;
   let need = "";
-  if (bucket === "you" && why !== "Ask for a review") need = `<div class="need ${e.tone}">${esc(why)}</div>`;
+  if (bucket === "you" && why !== "Ask for a review") need = link(it.url, esc(why), `need ${e.tone}`);
   else if (bucket !== "you") need = link(e.run?.url, esc(why), "wait");
+  // The issues this PR closes, below the PR part, with their status line.
+  const closes = (it.closingIssuesReferences?.nodes ?? []).map((i: Any) =>
+    `<div class="closes"><a class="title" href="${esc(i.url)}" target="_blank"><span class="kind">Issue #${i.number}</span> ` +
+    `${esc(i.title)}</a>${flowLine(flow(i.status?.name, null))}</div>`).join("");
   const merge = e.why === "Ready to merge"
     ? form("/merge", "Squash and merge", ` onsubmit="return confirm('Squash and merge #${it.number}?')"`) : "";
   return `<div class="card"><a class="title" href="${esc(it.url)}" target="_blank">` +
     `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a>${draft}${steps}` +
-    `<div class="foot">${need}${merge}</div></div>`;
+    `<div class="foot">${need}${merge}</div>${closes}</div>`;
 }
 
 async function page(): Promise<string> {
@@ -298,7 +315,8 @@ async function page(): Promise<string> {
   const recent = runs.filter((r: Any) => r.status === "completed" && r.conclusion !== "skipped").slice(0, 10);
   const rows = recent.map((r: Any) =>
     `<li><a href="${esc(r.url)}" target="_blank">` +
-    `<span class="pill ${r.conclusion === "success" ? "good" : "bad"}">${r.conclusion}</span> ` +
+    `<span class="pill ${r.conclusion === "success" ? "good" : r.conclusion === "action_required" ? "warn" : "bad"}">` +
+    `${r.conclusion === "action_required" ? "needs approval" : r.conclusion}</span> ` +
     `${esc(r.workflowName)}: ${esc(r.displayTitle)}</a>` +
     `<span class="when">${ago(r.updatedAt)}</span></li>`).join("");
   const you = b.you.length;
@@ -338,6 +356,7 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .card a { color: inherit; text-decoration: none; }
 .card a:hover { text-decoration: underline; }
 .title { font-weight: 600; }
+.closes { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .draft { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim);
   font-size: 12px; font-weight: 700; vertical-align: 1px; }
 /* Status icons: a filled disc with a glyph, a spinning ring, or an empty ring. */
@@ -346,6 +365,10 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .ico.good { background: var(--good); }
 .ico.bad { background: var(--bad); }
 .ico.warn { background: var(--warn); }
+/* Stale: the result is still there, but for an older commit. Paused, not wrong. */
+.ico.stale { background: var(--dim); }
+.ico.stale::before { content: ""; width: 6px; height: 7px; box-sizing: border-box;
+  border-inline: 2px solid var(--card); }
 .ico.now { background: var(--accent); font-size: 16px; }
 .ico.idle { border: 1.5px dashed var(--dim); opacity: 0.6; }
 .ico.run { border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent);
@@ -374,7 +397,7 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .flow .now > * > span:last-child, .flow .run > * > span:last-child { color: var(--fg); font-weight: 700; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .foot:empty { display: none; }
-.need { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.card .need { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--accent); }
 .need::before { content: "→ "; }
 .need.warn { color: var(--warn); }
 .need.bad { color: var(--bad); }
@@ -424,15 +447,26 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return new Response("Not implemented", { status: 501 });
   // Another website could post here from your browser: accept only this page's own forms.
   const host = req.headers.get("Host") ?? "";
-  if ((path !== "/merge" && !Object.hasOwn(COMMENTS, path)) || req.headers.get("Origin") !== `http://${host}` ||
+  if ((!["/merge", "/approve"].includes(path) && !Object.hasOwn(COMMENTS, path)) || req.headers.get("Origin") !== `http://${host}` ||
     !["localhost", "127.0.0.1"].includes(host.split(":")[0])) {
     return new Response("Forbidden", { status: 403 });
   }
   const form = new URLSearchParams(await req.text());
   const pr = form.get("pr") ?? "";
   const sha = form.get("sha") ?? "";
-  if (!/^[0-9]+$/.test(pr) || (path === "/merge" && !/^[0-9a-f]{40}$/.test(sha))) {
+  if (!/^[0-9]+$/.test(pr) || (["/merge", "/approve"].includes(path) && !/^[0-9a-f]{40}$/.test(sha))) {
     return new Response("Bad request", { status: 400 });
+  }
+  if (path === "/approve") {
+    // Approve every held run of the commit the page showed.
+    const held = (await gh("run", "list", "-R", REPO, "--commit", sha, "--json", "databaseId,conclusion"))
+      .filter((r: Any) => r.conclusion === "action_required");
+    for (const r of held) {
+      const p = Bun.spawn(["gh", "api", "-X", "POST", `repos/${REPO}/actions/runs/${r.databaseId}/approve`],
+        { stdout: "ignore", stderr: "pipe" });
+      if (await p.exited) return new Response(await new Response(p.stderr).text(), { status: 502 });
+    }
+    return new Response(null, { status: 303, headers: { Location: "/" } });
   }
   // Merge only the commit the page showed: if someone pushed since, GitHub refuses.
   const cmd = path === "/merge" ? ["gh", "pr", "merge", pr, "-R", REPO, "--squash", "--match-head-commit", sha]

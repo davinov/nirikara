@@ -13,6 +13,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub background: Background,
     pub notifications: Notifications,
+    pub privacy: Privacy,
     pub monitor: Monitor,
     pub workspaces: Workspaces,
     pub dock: Dock,
@@ -167,6 +168,20 @@ pub struct Notifications {
     pub do_not_disturb: bool,
     /// What the lock screen shows: "off", "count", "apps" (who sent them) or "full".
     pub lock_screen: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Privacy {
+    /// While the screen is shared, notifications go to the list without a popup.
+    /// A summary pops up when sharing stops.
+    pub hide_popups_while_sharing: bool,
+}
+
+impl Default for Privacy {
+    fn default() -> Self {
+        Self { hide_popups_while_sharing: true }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
