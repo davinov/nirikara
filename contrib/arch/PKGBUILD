@@ -26,7 +26,9 @@ optdepends=(
   'fprintd: fingerprint unlock'
   'yubikey-touch-detector: show when a security key waits for a touch'
   'pacman-contrib: the System Updates plugin'
-  'xdg-terminal-exec: the System Updates and Failed Units plugins, to open your terminal'
+  'xdg-terminal-exec: the System Updates, Failed Units and Containers plugins, to open your terminal'
+  'podman: the Containers plugin (enable podman.socket)'
+  'docker: the Containers plugin'
   'kdeconnect: the KDE Connect plugin'
 )
 provides=(nirikara)
