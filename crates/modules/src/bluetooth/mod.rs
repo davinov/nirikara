@@ -26,7 +26,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         for d in newly_low(s, &mut notified.borrow_mut()) {
             let Some(notes) = crate::notifications::current() else { continue };
             let body = format!("{} % left", d.battery.unwrap_or_default());
-            notes.post("Bluetooth", &d.icon, &format!("{} Battery Low", d.name), &body, &[], |_| {});
+            notes.post(false, "Bluetooth", &d.icon, &format!("{} Battery Low", d.name), &body, &[], |_| {});
         }
     });
 

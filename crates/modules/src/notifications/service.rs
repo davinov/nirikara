@@ -64,6 +64,9 @@ pub struct Notifications {
     /// The id of the last closed notification, so its popup can go even when
     /// `popup` already holds a newer one.
     pub closed: Rc<Observable<u32>>,
+    /// The last notification whose buttons changed, so its popup can change
+    /// in place.
+    pub changed: Rc<Observable<Option<Notification>>>,
     conn: RefCell<Option<gio::DBusConnection>>,
     /// The exported object, removed when the module stops.
     registration: RefCell<Option<gio::RegistrationId>>,
@@ -118,6 +121,7 @@ impl Notifications {
             next_id: Cell::new(1),
             own: RefCell::new(HashMap::new()),
             closed: Observable::new(0),
+            changed: Observable::new(None),
             reply_to: RefCell::new(HashMap::new()),
         });
         if !bus {
@@ -248,9 +252,12 @@ impl Notifications {
     }
 
     /// Shows a notification from the shell itself. A click on a button
-    /// calls `on_action` with its key. Returns the id, to close it later.
+    /// calls `on_action` with its key. A `critical` one stays until closed,
+    /// even with Do Not Disturb. Returns the id, to close it later.
+    #[allow(clippy::too_many_arguments)]
     pub fn post(
         &self,
+        critical: bool,
         app_name: &str,
         icon: &str,
         summary: &str,
@@ -268,12 +275,27 @@ impl Notifications {
             summary: summary.into(),
             body: body.into(),
             actions: actions.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect(),
-            critical: false,
+            critical,
             timeout: None,
             time: glib::DateTime::now_local().expect("local time"),
         };
         self.add(n, false);
         id
+    }
+
+    /// Changes the buttons of a notification, in place: it does not show
+    /// again as a new popup.
+    pub fn set_actions(&self, id: u32, actions: &[(&str, &str)]) {
+        let actions: Vec<(String, String)> = actions.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect();
+        let mut list = self.list.get();
+        let Some(n) = list.iter_mut().find(|n| n.id == id) else { return };
+        if n.actions == actions {
+            return;
+        }
+        n.actions = actions;
+        let n = n.clone();
+        self.list.set(list);
+        self.changed.set(Some(n));
     }
 
     /// Shows a notification, and keeps it in the list unless `transient`.
@@ -395,7 +417,7 @@ mod tests {
         // An unknown id gets a new one.
         assert_ne!(svc.notify(None, &call(999, &[], &[], -1)), Some(999));
         // An app cannot replace the shell's own notification.
-        let own = svc.post("Shell", "", "Update", "", &[], |_| {});
+        let own = svc.post(false, "Shell", "", "Update", "", &[], |_| {});
         assert_ne!(svc.notify(None, &call(own, &[], &[], -1)), Some(own));
     }
 
@@ -443,10 +465,23 @@ mod tests {
         let svc = service();
         let got = Rc::new(RefCell::new(String::new()));
         let g = got.clone();
-        let id = svc.post("Shell", "", "Update", "", &[("now", "Now")], move |k| *g.borrow_mut() = k.into());
+        let id = svc.post(false, "Shell", "", "Update", "", &[("now", "Now")], move |k| *g.borrow_mut() = k.into());
         svc.invoke(id, "now");
         assert_eq!(got.borrow().as_str(), "now");
         assert!(svc.list.get().is_empty());
+    }
+
+    #[test]
+    fn set_actions_changes_the_buttons_in_place() {
+        let svc = service();
+        let id = svc.post(true, "Battery", "", "Low", "", &[], |_| {});
+        let other = svc.post(false, "Shell", "", "Other", "", &[], |_| {});
+        svc.set_actions(id, &[("power-saver", "Power Saver")]);
+        let list = svc.list.get();
+        assert_eq!(list.iter().map(|n| n.id).collect::<Vec<_>>(), [other, id]);
+        assert_eq!(list[1].actions, [("power-saver".to_string(), "Power Saver".to_string())]);
+        assert_eq!(svc.popup.get().map(|n| n.id), Some(other));
+        assert_eq!(svc.changed.get().map(|n| n.id), Some(id));
     }
 
     #[test]

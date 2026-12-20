@@ -35,7 +35,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let (d, block, name) = (d.clone(), drive.block.clone(), drive.name.clone());
         let actions = [("open", "Open"), ("eject", "Eject")];
         let id =
-            notes.post("Drives", "drive-removable-media-symbolic", &name, "Drive connected", &actions, move |key| {
+            notes.post(false, "Drives", "drive-removable-media-symbolic", &name, "Drive connected", &actions, move |key| {
                 match key {
                     "open" => d.open(&drive),
                     _ => d.eject(&drive),

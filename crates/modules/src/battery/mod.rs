@@ -1,10 +1,11 @@
 //! Battery, through UPower: an icon and a percentage in the island,
 //! and the same in the quick settings header. The header opens a page with
-//! more details.
+//! more details. A notification warns when the battery is low.
 
 mod gallery;
 mod page;
 mod service;
+mod warning;
 
 pub use service::*;
 
@@ -19,9 +20,11 @@ pub const MODULE: Module = Module { id: "battery", title: "Battery", icon: "batt
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("battery/style.css"));
     let battery = Battery::new();
+    let profiles = crate::power_profiles::PowerProfiles::new();
     if nirikara_core::is_fake() {
-        gallery::add(&battery, reg);
+        gallery::add(&battery, &profiles, reg);
     }
+    warning::watch(&battery, profiles);
 
     let b = battery.clone();
     reg.status_icon(move |_| {
