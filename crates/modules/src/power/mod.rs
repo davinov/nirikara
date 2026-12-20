@@ -55,6 +55,12 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         widgets::round_button("system-shutdown-symbolic", "Power", move || ctx.show(PAGE)).upcast()
     });
     // Where the system can restart to. Read again each time the page shows.
+    let shown = |text: &'static str| move || Some(text.to_string());
+    reg.find("Lock Screen", "lock", "system-lock-screen-symbolic", shown("Lock the session"), |_| lock());
+    reg.find("Suspend", "sleep", "weather-clear-night-symbolic", shown("Put the computer to sleep"), |_| session::suspend());
+    reg.find("Power Off", "shutdown shut down restart reboot log out logout hibernate", "system-shutdown-symbolic", shown("Power off, restart or log out"), |ctx| {
+        ctx.show(PAGE)
+    });
     let targets = Observable::new(Targets::default());
     let fake = nirikara_core::is_fake();
     if fake {

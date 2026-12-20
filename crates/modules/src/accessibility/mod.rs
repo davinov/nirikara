@@ -57,6 +57,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         tile.root.upcast()
     });
 
+    reg.find_quick_page("Accessibility", "a11y screen reader large text high contrast", "preferences-desktop-accessibility-symbolic", PAGE);
     reg.quick_page(PAGE, move |ctx| page::page(&a11y, ctx.quick_page_opener("main")).upcast());
 }
 

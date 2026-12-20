@@ -42,6 +42,14 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         a.subscribe(move |&on| i.set_visible(on));
         img.upcast()
     });
+    let (a, a2) = (awake.clone(), awake.clone());
+    reg.find_toggle(
+        "Keep Awake",
+        "caffeine idle sleep inhibit",
+        "preferences-desktop-screensaver-symbolic",
+        move || Some(a.get()),
+        move |on| a2.update(on),
+    );
     let a = awake.clone();
     reg.quick_tile(move |_| {
         let tile = Tile::new("preferences-desktop-screensaver-symbolic", "Keep Awake", false);

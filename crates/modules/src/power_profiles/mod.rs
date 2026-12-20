@@ -55,5 +55,13 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         tile.root.upcast()
     });
 
+    let p = pp.clone();
+    reg.find(
+        "Power Mode",
+        "power profile saver balanced performance battery",
+        "power-profile-balanced-symbolic",
+        move || p.active.get().map(|p| label(&p).to_string()),
+        |ctx| ctx.quick_page_opener(PAGE)(),
+    );
     reg.quick_page(PAGE, move |ctx| page::page(&pp, ctx.quick_page_opener("main")).upcast());
 }

@@ -31,7 +31,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let finder = crate::dock::Finder::new();
     let niri = shell.niri.clone();
     reg.page("launcher", true, move |ctx| {
-        let launcher = page::Launcher::new(ctx.island.clone(), niri.clone(), finder.clone());
+        let launcher = page::Launcher::new(ctx, niri.clone(), finder.clone());
         // An island goes away with its output: forget its launcher.
         ls.borrow_mut().retain(|l| l.strong_count() > 0);
         ls.borrow_mut().push(Rc::downgrade(&launcher));
@@ -46,7 +46,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         }
     });
     reg.gallery_story("Launcher", |i| i.show("launcher"));
-    for (name, query) in [("Launcher: search", "screen"), ("Launcher: calculator", "12*7"), ("Launcher: windows", "docu")] {
+    for (name, query) in [("Launcher: search", "screen"), ("Launcher: calculator", "12*7"), ("Launcher: windows", "docu"), ("Launcher: shell", "bluetooth")] {
         let ls = launchers.clone();
         reg.gallery_story(name, move |i| {
             i.show("launcher");

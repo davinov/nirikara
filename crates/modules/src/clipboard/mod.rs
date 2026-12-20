@@ -25,5 +25,6 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let p = page.clone();
         Page { widget: page.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())), on_hide: None }
     });
+    reg.find_page("Clipboard History", "copy paste", "edit-paste-symbolic", "clipboard");
     reg.gallery_story("Clipboard", |i| i.show("clipboard"));
 }

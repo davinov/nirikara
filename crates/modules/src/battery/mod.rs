@@ -84,6 +84,20 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         button.upcast()
     });
 
+    let b = battery.clone();
+    reg.find(
+        "Battery",
+        "power energy charge",
+        "battery-full-symbolic",
+        move || {
+            let s = b.state.get();
+            match s.present {
+                true => Some(format!("{:.0} %", s.percent)),
+                false => (!b.peripherals.get().is_empty()).then(|| "Battery of devices".to_string()),
+            }
+        },
+        |ctx| ctx.quick_page_opener(PAGE)(),
+    );
     reg.quick_page(PAGE, move |ctx| crate::with_settings_link(page::page(&battery, ctx.quick_page_opener("main")), ctx, "Power Settings", "power"));
 }
 

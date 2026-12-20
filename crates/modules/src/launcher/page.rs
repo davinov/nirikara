@@ -1,28 +1,32 @@
 //! App launcher: type to filter, Enter or click to start, arrows to move.
-//! Below the apps come the open windows, then search providers add results from other apps.
+//! Below the apps come the open windows, the shell's own pages and actions,
+//! then search providers add results from other apps.
 
 use super::providers::{self, Meta, Provider};
 use crate::dock::Finder;
 use gtk::gio;
 use gtk::prelude::*;
-use nirikara_core::island::Island;
+use nirikara_core::module::{Ctx, Entry};
 use nirikara_core::niri::{Niri, NiriAction, Win};
 use std::cell::{Cell, OnceCell, RefCell};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 const MAX_RESULTS: usize = 30;
+/// Shell pages and actions shown at most.
+const MAX_SHELL: usize = 5;
 
 pub struct Launcher {
     pub root: gtk::Box,
     entry: gtk::SearchEntry,
     list: gtk::ListBox,
+    ctx: Ctx,
     niri: Rc<Niri>,
     finder: Rc<Finder>,
     apps: RefCell<Vec<App>>,
     providers: RefCell<Vec<Rc<Provider>>>,
     /// What each row of the list opens, by index.
     shown: RefCell<Vec<Hit>>,
-    /// The apps and windows come first, then the results of each provider, in order.
+    /// The apps, windows and shell entries come first, then the results of each provider, in order.
     local_count: Cell<usize>,
     group_sizes: RefCell<Vec<usize>>,
     /// Grows on each query: late answers to an old one are dropped.
@@ -35,6 +39,8 @@ enum Hit {
     App(gio::AppInfo),
     /// An open window, by its niri id.
     Window(u64),
+    /// A page or action of the shell.
+    Shell(Entry),
     /// A provider's result, by its id.
     Result(Rc<Provider>, String),
 }
@@ -108,6 +114,7 @@ fn app_row(app: &gio::AppInfo) -> gtk::ListBoxRow {
 
 /// Lower is better; `None` hides the window. Each term must be in the title or
 /// the app name. A title or name that starts with the first term comes first.
+/// Shell entries use it too, with their keywords as the app name.
 fn window_score(title: &str, app: &str, terms: &[String]) -> Option<u8> {
     let first = terms.first()?;
     if !terms.iter().all(|t| title.contains(t.as_str()) || app.contains(t.as_str())) {
@@ -137,7 +144,8 @@ fn provider_header(p: &Provider) -> gtk::Widget {
 }
 
 impl Launcher {
-    pub fn new(island: Weak<Island>, niri: Rc<Niri>, finder: Rc<Finder>) -> Rc<Self> {
+    pub fn new(ctx: &Ctx, niri: Rc<Niri>, finder: Rc<Finder>) -> Rc<Self> {
+        let island = ctx.island.clone();
         let entry = gtk::SearchEntry::builder()
             .placeholder_text("Search")
             .search_delay(0)
@@ -162,6 +170,7 @@ impl Launcher {
             root,
             entry: entry.clone(),
             list: list.clone(),
+            ctx: ctx.clone(),
             niri,
             finder,
             apps: RefCell::default(),
@@ -184,6 +193,8 @@ impl Launcher {
                 (Some(Hit::Result(p, _)), _) => Some(provider_header(p)),
                 (Some(Hit::Window(_)), Some(Hit::Window(_))) => None,
                 (Some(Hit::Window(_)), _) => Some(group_header(gtk::Image::from_icon_name("focus-windows-symbolic"), "Windows")),
+                (Some(Hit::Shell(_)), Some(Hit::Shell(_))) => None,
+                (Some(Hit::Shell(_)), _) => Some(group_header(gtk::Image::from_icon_name("emblem-system-symbolic"), "Shell")),
                 _ => None,
             };
             row.set_header(header.as_ref());
@@ -203,14 +214,16 @@ impl Launcher {
                 let Some(hit) = usize::try_from(index).ok().and_then(|i| this.shown.borrow().get(i).cloned()) else {
                     return;
                 };
+                // Close first: a shell entry may open another page.
+                if let Some(i) = island.upgrade() {
+                    i.collapse();
+                }
                 match hit {
                     Hit::App(app) if nirikara_core::is_fake() => eprintln!("fake mode: {} not launched", app.name()),
                     Hit::App(app) => nirikara_plugin::launch::app(&app),
                     Hit::Window(id) => this.niri.action(NiriAction::FocusWindow { id }),
+                    Hit::Shell(e) => (e.run)(&this.ctx),
                     Hit::Result(p, id) => p.activate(&id, &this.terms.borrow()),
-                }
-                if let Some(i) = island.upgrade() {
-                    i.collapse();
                 }
             }
         };
@@ -242,6 +255,7 @@ impl Launcher {
         }
         let terms: Vec<String> = text.split_whitespace().map(String::from).collect();
         self.add_windows(&terms);
+        self.add_shell(&terms);
         self.list.select_row(self.list.row_at_index(0).as_ref());
         self.local_count.set(self.shown.borrow().len());
 
@@ -289,6 +303,18 @@ impl Launcher {
         }
     }
 
+    /// The shell pages and actions of the running modules that have all the terms in their title or keywords.
+    fn add_shell(&self, terms: &[String]) {
+        let lower: Vec<String> = terms.iter().map(|t| t.to_lowercase()).collect();
+        let reg = self.ctx.shell.registry();
+        for (e, desc) in shell_hits(reg.entries(), &lower) {
+            let r = row(Some(gio::ThemedIcon::new(e.icon).upcast()), e.title, &desc);
+            // The hit first: the header function reads it.
+            self.shown.borrow_mut().push(Hit::Shell(e));
+            self.list.append(&r);
+        }
+    }
+
     /// Puts a provider's results at its place, after the apps, the windows and the providers before it.
     fn add_group(&self, k: usize, p: &Rc<Provider>, metas: Vec<Meta>) {
         let metas: Vec<Meta> = metas.into_iter().take(providers::MAX_RESULTS).collect();
@@ -326,6 +352,19 @@ impl Launcher {
     }
 }
 
+/// The entries that match, best first, with their second line. Hidden entries are skipped.
+fn shell_hits(entries: &[Entry], terms: &[String]) -> Vec<(Entry, String)> {
+    let mut hits: Vec<(u8, Entry, String)> = entries
+        .iter()
+        .filter_map(|e| {
+            let score = window_score(&e.title.to_lowercase(), e.keywords, terms)?;
+            Some((score, e.clone(), (e.describe)()?))
+        })
+        .collect();
+    hits.sort_by_key(|h| h.0);
+    hits.into_iter().take(MAX_SHELL).map(|(_, e, d)| (e, d)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,5 +398,32 @@ mod tests {
         assert_eq!(window_score(title, app, &terms("doc music")), None);
         assert_eq!(window_score("~/projects", "console", &terms("cons")), Some(0));
     }
-}
 
+    #[test]
+    fn shell_entries_match_title_and_keywords() {
+        let entry = |title: &'static str, keywords: &'static str, shown: bool| Entry {
+            title,
+            keywords,
+            icon: "",
+            describe: Rc::new(move || shown.then(|| "Off".to_string())),
+            run: Rc::new(|_| {}),
+        };
+        let entries = [
+            entry("Wi-Fi", "wifi wlan", true),
+            entry("Bluetooth", "", false),
+            entry("Do Not Disturb", "dnd notifications", true),
+            entry("Suspend", "sleep", true),
+        ];
+        let titles = |q: &str| {
+            let terms: Vec<String> = q.split_whitespace().map(String::from).collect();
+            shell_hits(&entries, &terms).into_iter().map(|(e, _)| e.title).collect::<Vec<_>>()
+        };
+        assert_eq!(titles("wi-fi"), ["Wi-Fi"]);
+        assert_eq!(titles("wifi"), ["Wi-Fi"]);
+        assert_eq!(titles("do not disturb"), ["Do Not Disturb"]);
+        assert_eq!(titles("sleep"), ["Suspend"]);
+        // A missing device hides its entry.
+        assert!(titles("bluetooth").is_empty());
+        assert!(titles("").is_empty());
+    }
+}
