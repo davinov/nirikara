@@ -263,16 +263,18 @@ fn cpu_temp() -> Option<f64> {
 
 /// Degrees below TjMax at which an Intel CPU starts to throttle (the TCC
 /// offset). The firmware or thermald may set it. From the processor
-/// thermal driver; 0 when it is not loaded.
+/// thermal driver; 0 when it is not loaded. The driver may load after the
+/// shell starts, so the path is kept only once found.
 fn tcc_offset() -> f64 {
-    static PATH: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
-    let path = PATH.get_or_init(|| {
-        ["/sys/bus/pci/devices", "/sys/bus/platform/devices"]
+    static PATH: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+    let mut path = PATH.lock().unwrap_or_else(|e| e.into_inner());
+    if path.as_ref().is_none_or(|p| !p.exists()) {
+        *path = ["/sys/bus/pci/devices", "/sys/bus/platform/devices"]
             .iter()
             .flat_map(|bus| std::fs::read_dir(bus).into_iter().flatten().flatten())
             .map(|e| e.path().join("tcc_offset_degree_celsius"))
-            .find(|p| p.exists())
-    });
+            .find(|p| p.exists());
+    }
     path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| s.trim().parse().ok()).unwrap_or(0.0)
 }
 
