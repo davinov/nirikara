@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { AGENT, CODEX, type Step, TEST_MARK, handle, sort } from "./factory.ts";
 
-function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc", asked = "", pushed = "2026-01-01T08:00:00Z" } = {}) {
+function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc", asked = "", pushed = "2026-01-01T08:00:00Z",
+  mergeable = "MERGEABLE" } = {}) {
   const comments: any[] = [];
   if (codex) {
     const state = { code_review: { status: "completed", has_unresolved_findings: codex === "remarks", commit_sha: seen } };
@@ -17,7 +18,7 @@ function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc"
       createdAt: "2026-01-01T11:00:00Z" });
   }
   return { number: 1, title, url: "", isDraft: false, closingIssuesReferences: { nodes: [] },
-    headRefOid: "abcdef", reviewThreads: { nodes: [] },
+    headRefOid: "abcdef", mergeable, reviewThreads: { nodes: [] },
     comments: { nodes: comments }, commits: { nodes: [{ commit: { committedDate: pushed, statusCheckRollup: { state: ci } } }] } };
 }
 
@@ -57,7 +58,7 @@ test("sort puts each item in the right bucket", () => {
   expect(where.q).toEqual(["you", "Answer the agent's question"]);
   expect(where.stuck[0]).toBe("you");
   expect(where.done).toEqual(["you", "In review, but no open PR"]);
-  expect(where.ready[0]).toBe("you");
+  expect(where.ready).toEqual(["you", "Ready to merge"]);
   expect(where["no codex"]).toEqual(["you", "Ask for a review"]);
   expect(where.asked).toEqual(["bots", "Review in progress"]);
   expect(where.answered[0]).toBe("you");
@@ -69,10 +70,10 @@ test("sort puts each item in the right bucket", () => {
   expect(where.ci).toEqual(["bots", "CI is running"]);
   expect(where.x).toBeUndefined(); // the newer run passed
 
-  // Each PR shows the same three checks, in the same order, even before they happen.
-  expect(steps.ready).toEqual(["CI: good Passed", "Review: good Passed", "Test: good Passed"]);
+  // Each PR shows the same four checks, in the same order, even before they happen.
+  expect(steps.ready).toEqual(["CI: good Passed", "Review: good Passed", "Test: good Passed", "Branch: good No conflicts"]);
   expect(steps["no codex"]).toEqual(["CI: good Passed", "Review: idle Not asked",
-    "Test: idle No test yet"]);
+    "Test: idle No test yet", "Branch: good No conflicts"]);
   expect(steps.ci[0]).toBe("CI: run Running");
   expect(steps.asked[1]).toBe("Review: run In progress");
   expect(steps.old[1]).toBe("Review: warn Stale: older commit");
@@ -83,7 +84,7 @@ test("sort puts each item in the right bucket", () => {
 });
 
 test("PR steps show failures and link to their source", () => {
-  const p = pr("broken", { codex: "remarks", ci: "FAILURE", test: "fail" });
+  const p = pr("broken", { codex: "remarks", ci: "FAILURE", test: "fail", mergeable: "CONFLICTING" });
   (p.reviewThreads.nodes as any[]).push({ isResolved: false,
     comments: { nodes: [{ author: { login: CODEX }, url: "thread" }] } });
   const runs = [{ workflowName: "Agent", status: "completed", conclusion: "failure", displayTitle: "broken", url: "run" }];
@@ -93,8 +94,11 @@ test("PR steps show failures and link to their source", () => {
   // The agent is not a check: a failed run gets its own card.
   expect(by.Agent).toBeUndefined();
   expect(you.find((e) => e.kind === "Run")!.item.url).toBe("run");
-  expect(by.CI.state).toBe("bad");
-  expect(by.Review).toMatchObject({ state: "warn", label: "Changes requested", url: "thread" });
+  // Each failure has a button that asks the agent to fix it.
+  expect(by.CI).toMatchObject({ state: "bad", ask: "/fix-ci" });
+  expect(by.Review).toMatchObject({ state: "warn", label: "Changes requested", url: "thread", ask: "/fix-review" });
+  expect(by.Branch).toMatchObject({ state: "bad", label: "Conflicts", ask: "/fix-conflicts" });
+  expect(e.why).toBe("Review and merge");
   expect(by.Test).toMatchObject({ state: "bad", label: "Failed", url: "t" });
 });
 
@@ -113,4 +117,10 @@ test("the ask buttons refuse posts from other pages", async () => {
   expect(await post({ Host: "localhost:8765", Origin: "http://evil.example" }, "http://localhost:8765/ask-test")).toBe(403);
   expect(await post({ Host: "localhost:8765", Origin: "http://localhost:8765" }, "http://localhost:8765/__proto__"))
     .toBe(403);
+  expect(await post({ Host: "localhost:8765", Origin: "http://evil.example" }, "http://localhost:8765/merge")).toBe(403);
+  // A merge needs the full commit id the page showed.
+  const merge = (body: string) => handle(new Request("http://localhost:8765/merge", { method: "POST", body,
+    headers: { Host: "localhost:8765", Origin: "http://localhost:8765" } })).then((r) => r.status);
+  expect(await merge("pr=1")).toBe(400);
+  expect(await merge("pr=1&sha=--admin")).toBe(400);
 });

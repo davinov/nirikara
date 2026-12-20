@@ -26,6 +26,8 @@ fn sample(percent: f64, charging: bool) -> BatteryState {
             p if p <= 10.0 => 3,
             _ => 1,
         },
+        charge_limit_supported: false,
+        charge_limit: false,
     }
 }
 
@@ -56,6 +58,14 @@ pub fn add(battery: &Rc<Battery>, profiles: &PowerProfiles, reg: &mut Registry) 
     for (name, percent) in [("Island: battery low", 9.0), ("Island: battery critical", 3.0)] {
         let b = battery.clone();
         reg.gallery_story(name, move |_| b.state.update(sample(percent, false)));
+    }
+    for (name, on) in [("Battery: charge limit off", false), ("Battery: charge limit on", true)] {
+        let b = battery.clone();
+        reg.gallery_story(name, move |i| {
+            b.state.update(BatteryState { charge_limit_supported: true, charge_limit: on, ..sample(72.0, false) });
+            b.history.update(fake_history(72.0, false));
+            i.open_quick(PAGE);
+        });
     }
 
     let row = section("Battery");

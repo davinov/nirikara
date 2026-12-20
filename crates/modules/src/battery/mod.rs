@@ -65,7 +65,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     reg.quick_page(PAGE, move |ctx| crate::with_settings_link(page::page(&battery, ctx.quick_page_opener("main")), ctx, "Power Settings", "power"));
 }
 
-fn icon_name(percent: f64, charging: bool) -> String {
+pub(crate) fn icon_name(percent: f64, charging: bool) -> String {
     let level = (percent / 10.0).round() as u32 * 10;
     format!("battery-level-{level}{}-symbolic", if charging { "-charging" } else { "" })
 }

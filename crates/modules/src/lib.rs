@@ -2,6 +2,7 @@
 //! registers its pieces: status icon, quick settings tile, island page,
 //! wing, settings rows, gallery knobs and stories.
 
+pub mod accessibility;
 pub mod background;
 pub mod battery;
 pub mod bluetooth;
@@ -87,6 +88,7 @@ pub fn all() -> Vec<Module> {
         power_profiles::MODULE,
         dark_style::MODULE,
         night_light::MODULE,
+        accessibility::MODULE,
         // Before media: its island button comes first.
         launcher::MODULE,
         media::MODULE,

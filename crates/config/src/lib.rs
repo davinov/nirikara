@@ -19,6 +19,7 @@ pub struct Config {
     pub launcher: Launcher,
     pub window_title: WindowTitle,
     pub night_light: NightLight,
+    pub accessibility: Accessibility,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/nirikara-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -170,6 +171,15 @@ pub struct Launcher {
     pub island_button: bool,
 }
 
+/// The Accessibility tile in quick settings.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Accessibility {
+    /// Show the tile even when no option is on. Without it, the tile shows
+    /// only while the screen reader, large text or high contrast is on.
+    pub always_show: bool,
+}
+
 /// The title of the window in view, in the top-left wing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -267,7 +277,7 @@ pub struct Monitor {
     pub memory: Alert,
     /// The CPU above `limit` °C.
     pub temperature: Alert,
-    /// Less than `limit` GB free in the home folder's disk.
+    /// Less than `limit` GB free in the home folder's disk, or in `/`.
     pub disk: Alert,
     /// Apps never warned about ("Don't warn about this app again").
     pub ignored_apps: Vec<String>,
