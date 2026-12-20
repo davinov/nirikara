@@ -90,6 +90,8 @@ pub struct Island {
     page: RefCell<String>,
     /// Bumped on every page change, so an old auto-collapse timer does nothing.
     generation: Cell<u64>,
+    /// Bumped on every `show_popup`, so a caller only changes the popup it showed.
+    popup_id: Cell<u64>,
     osd: Rc<osd::Osd>,
     popup: gtk::Box,
     connector: Option<String>,
@@ -227,6 +229,7 @@ impl Island {
             stack: stack.clone(),
             page: RefCell::new(IDLE.into()),
             generation: Cell::new(0),
+            popup_id: Cell::new(0),
             osd: osd.clone(),
             popup,
             connector,
@@ -455,11 +458,11 @@ impl Island {
     /// Shows `content` (a notification) for a while.
     /// `timeout_ms` 0 keeps it until the user acts on it. Never covers a panel,
     /// nor a popup the user types a reply in: the new one stays in the list.
-    /// Returns false when it does not show.
-    pub fn show_popup(&self, content: &impl IsA<gtk::Widget>, timeout_ms: u32) -> bool {
+    /// Returns the popup's id, or `None` when it does not show.
+    pub fn show_popup(&self, content: &impl IsA<gtk::Widget>, timeout_ms: u32) -> Option<u64> {
         let page = self.page.borrow().clone();
         if self.interactive(&page) || self.replying() {
-            return false;
+            return None;
         }
         widgets::clear(&self.popup);
         self.popup.append(content);
@@ -467,13 +470,19 @@ impl Island {
         if timeout_ms > 0 {
             self.collapse_later(timeout_ms);
         }
-        true
+        self.popup_id.set(self.popup_id.get() + 1);
+        Some(self.popup_id.get())
     }
 
-    /// Puts `content` in place of the popup on screen, and keeps its timeout.
-    /// Does nothing when no popup shows.
-    pub fn update_popup(&self, content: &impl IsA<gtk::Widget>) {
-        if self.is(POPUP) && !self.replying() {
+    /// The popup `id` (from `show_popup`) is still on screen.
+    pub fn shows_popup(&self, id: u64) -> bool {
+        self.is(POPUP) && self.popup_id.get() == id
+    }
+
+    /// Puts `content` in place of the popup `id`, and keeps its timeout.
+    /// Does nothing when another popup, or none, shows.
+    pub fn update_popup(&self, id: u64, content: &impl IsA<gtk::Widget>) {
+        if self.shows_popup(id) && !self.replying() {
             widgets::clear(&self.popup);
             self.popup.append(content);
         }

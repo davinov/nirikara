@@ -74,29 +74,35 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 
 /// A new notification shows on the focused island, unless Do Not Disturb is on.
 fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
-    // The notification on screen, on each island. It may differ from
-    // `svc.popup`: a new one does not cover a popup the user types a reply in,
-    // and an older one can stay on another output. When its buttons change,
-    // each island that shows it updates the card in place.
-    let shown = Rc::new(RefCell::new(Vec::<(Weak<Island>, u32)>::new()));
+    // The notification on screen, on each island, with the island's popup id.
+    // It may differ from `svc.popup`: a new one does not cover a popup the user
+    // types a reply in, and an older one can stay on another output. The popup
+    // id tells whether the card is still there, and not covered by another
+    // module's popup (a system monitor alert). When the buttons change, each
+    // island that still shows the card updates it in place.
+    let shown = Rc::new(RefCell::new(Vec::<(Weak<Island>, u32, u64)>::new()));
     let sh = shown.clone();
     let s = svc.clone();
     svc.changed.subscribe(move |n| {
         let Some(n) = n.as_ref() else { return };
-        let islands: Vec<_> =
-            sh.borrow().iter().filter(|(_, id)| *id == n.id).filter_map(|(i, _)| i.upgrade()).collect();
-        islands.iter().for_each(|i| i.update_popup(&card::card(n, &s)));
+        let islands: Vec<_> = sh
+            .borrow()
+            .iter()
+            .filter(|(_, id, _)| *id == n.id)
+            .filter_map(|(i, _, popup)| Some((i.upgrade()?, *popup)))
+            .collect();
+        islands.iter().for_each(|(i, popup)| i.update_popup(*popup, &card::card(n, &s)));
     });
     let sh = shown.clone();
     svc.closed.subscribe(move |id| {
         let mut gone = Vec::new();
-        sh.borrow_mut().retain(|(island, i)| {
+        sh.borrow_mut().retain(|(island, i, popup)| {
             if i == id {
-                gone.extend(island.upgrade());
+                gone.extend(island.upgrade().map(|island| (island, *popup)));
             }
             i != id && island.strong_count() > 0
         });
-        gone.iter().for_each(|i| i.hide_popup());
+        gone.iter().filter(|(i, popup)| i.shows_popup(*popup)).for_each(|(i, _)| i.hide_popup());
     });
     let weak = Rc::downgrade(shell);
     let s = svc.clone();
@@ -111,11 +117,11 @@ fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
                     None => cfg.timeout_secs * 1000,
                 };
                 if let Some(i) = shell.focused_island()
-                    && i.show_popup(&card::card(n, &s), timeout)
+                    && let Some(popup) = i.show_popup(&card::card(n, &s), timeout)
                 {
                     let mut shown = shown.borrow_mut();
-                    shown.retain(|(island, _)| island.strong_count() > 0 && !island.ptr_eq(&Rc::downgrade(&i)));
-                    shown.push((Rc::downgrade(&i), n.id));
+                    shown.retain(|(island, _, _)| island.strong_count() > 0 && !island.ptr_eq(&Rc::downgrade(&i)));
+                    shown.push((Rc::downgrade(&i), n.id, popup));
                 }
             }
             _ => {
