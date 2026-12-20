@@ -90,9 +90,7 @@ impl Sampler {
 
         let home = gtk::glib::home_dir();
         (r.disk_free, r.disk_total) = disk_space(&home);
-        // One alert per disk: skip `/` when the home folder is on it too.
-        let dev = |p: &std::path::Path| std::fs::metadata(p).map(|m| m.dev()).ok();
-        if dev(&home) != dev("/".as_ref()) {
+        if !same_disk(&home, "/".as_ref()) {
             (r.root_free, r.root_total) = disk_space("/".as_ref());
         }
         (r.battery_watts, r.battery_hours) = battery();
@@ -146,6 +144,35 @@ fn disk_space(path: &std::path::Path) -> (u64, u64) {
         Ok(info) => (info.attribute_uint64("filesystem::free"), info.attribute_uint64("filesystem::size")),
         Err(_) => (0, 0),
     }
+}
+
+/// True when both paths are on the same disk, so it gets only one alert.
+/// The device id is not enough: btrfs gives each subvolume (`@`, `@home`) its
+/// own id, but they share their space. So also compare the mount source.
+fn same_disk(a: &std::path::Path, b: &std::path::Path) -> bool {
+    let dev = |p: &std::path::Path| std::fs::metadata(p).map(|m| m.dev()).ok();
+    if dev(a).is_some() && dev(a) == dev(b) {
+        return true;
+    }
+    let Some(mounts) = read("/proc/self/mountinfo") else { return false };
+    let (a, b) = (mount_source(&mounts, a), mount_source(&mounts, b));
+    a.is_some() && a == b
+}
+
+/// The device behind the mount that holds `path`, from /proc/self/mountinfo.
+/// None when it is not a real device (tmpfs, overlay…).
+fn mount_source<'a>(mounts: &'a str, path: &std::path::Path) -> Option<&'a str> {
+    let mut best: Option<(usize, &str)> = None;
+    for line in mounts.lines() {
+        let Some((head, tail)) = line.split_once(" - ") else { continue };
+        let (Some(point), Some(source)) = (head.split(' ').nth(4), tail.split(' ').nth(1)) else { continue };
+        let point = point.replace("\\040", " ");
+        // The deepest mount wins; for the same point, the last one.
+        if path.starts_with(&point) && best.is_none_or(|(len, _)| point.len() >= len) {
+            best = Some((point.len(), source));
+        }
+    }
+    best.map(|(_, s)| s).filter(|s| s.starts_with('/'))
 }
 
 fn read(path: &str) -> Option<String> {
@@ -256,6 +283,20 @@ mod tests {
     #[test]
     fn cpu_ticks_leave_out_idle_and_iowait() {
         assert_eq!(cpu_ticks("cpu  10 0 5 80 5 0 0 0 0 0\ncpu0 1 2"), Some((15, 100)));
+    }
+
+    #[test]
+    fn btrfs_subvolumes_are_one_disk() {
+        let t = "23 1 0:25 /@ / rw - btrfs /dev/nvme0n1p2 rw\n\
+                 24 23 0:26 /@home /home rw - btrfs /dev/nvme0n1p2 rw\n\
+                 25 23 0:27 / /tmp rw - tmpfs tmpfs rw\n\
+                 26 23 259:3 / /data\\040disk rw - ext4 /dev/sda1 rw\n";
+        let src = |p: &str| mount_source(t, p.as_ref());
+        assert_eq!(src("/home/me"), Some("/dev/nvme0n1p2"));
+        assert_eq!(src("/"), src("/home/me"));
+        assert_eq!(src("/homework"), Some("/dev/nvme0n1p2"));
+        assert_eq!(src("/data disk/x"), Some("/dev/sda1"));
+        assert_eq!(src("/tmp/x"), None);
     }
 
     #[test]
