@@ -92,9 +92,11 @@ fn lock(app: &adw::Application, demo: bool, shots: shots::Shots, background: Rc<
     unlock.next_try(&lock);
     unlock.next_side_try(&lock);
     let a = app.clone();
+    // Each shot once: a screen that comes back while locked must not show it again.
+    let shots = RefCell::new(shots);
     lock.connect_monitor(move |lock, monitor| {
-        let shot = monitor.connector().and_then(|name| shots.get(name.as_str()));
-        let view = View::new(&background, shot);
+        let shot = monitor.connector().and_then(|name| shots.borrow_mut().remove(name.as_str()));
+        let view = View::new(&background, shot.as_ref());
         view.set(&unlock.conv.borrow(), &unlock.side.borrow());
         let (count, items) = &*unlock.notes.borrow();
         view.set_notifications(*count, items);
