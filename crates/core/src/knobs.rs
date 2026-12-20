@@ -2,6 +2,7 @@
 //! A hardware section is an expander: its switch adds or removes the part
 //! ("a desktop with no battery"), and its rows set the part's state.
 
+use crate::Observable;
 use adw::prelude::*;
 use std::rc::Rc;
 
@@ -51,4 +52,24 @@ pub fn on_switch(row: &adw::SwitchRow, f: &Apply) {
 pub fn on_spin(row: &adw::SpinRow, f: &Apply) {
     let f = f.clone();
     row.connect_value_notify(move |_| f());
+}
+
+/// Ties a hardware section to `state`: off sets `None`, on sets `Some(read())`.
+/// Call the returned [`Apply`] when a row changes. When the shell changes `state`
+/// (a tile, a page), `write` puts the new value back in the rows.
+pub fn bind<T: Clone + PartialEq + 'static>(
+    row: &adw::ExpanderRow,
+    state: &Rc<Observable<Option<T>>>,
+    read: impl Fn() -> T + 'static,
+    write: impl Fn(&T) + 'static,
+) -> Apply {
+    let (r, st) = (row.clone(), state.clone());
+    let apply: Apply = Rc::new(move || st.update(r.enables_expansion().then(&read)));
+    on_enable(row, &apply);
+    state.subscribe(move |v| {
+        if let Some(v) = v {
+            write(v);
+        }
+    });
+    apply
 }

@@ -50,10 +50,8 @@ fn build(app: &adw::Application, story: Option<&str>) {
 }
 
 fn main() -> glib::ExitCode {
-    // Before anything starts a service.
-    nirikara_core::enable_fake();
-    // Plugins read it to show fake data. SAFETY: no other thread runs yet.
-    unsafe { std::env::set_var(nirikara_plugin::GALLERY_ENV, "1") };
+    // Before anything starts a service. SAFETY: no other thread runs yet.
+    unsafe { nirikara_core::enable_fake() };
     let app = adw::Application::new(Some("dev.nirikara.Gallery"), Default::default());
     // --story <title>: open that story at start, for screenshots.
     app.add_main_option("story", glib::Char::from(b's'), glib::OptionFlags::NONE, glib::OptionArg::String, "Open this story at start", Some("TITLE"));

@@ -2,6 +2,7 @@
 //! under an icon count its windows. It can hide while a window has the focus.
 
 mod apps;
+mod gallery;
 
 use adw::prelude::*;
 pub use apps::Finder;
@@ -10,7 +11,6 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use nirikara_core::autohide::{self, EdgeStrip, Parker};
 use niri_ipc::Action;
-use nirikara_core::knobs::{spin, switch};
 use nirikara_core::layer::{self, Side};
 use nirikara_core::niri::{NiriState, Win};
 use nirikara_core::prefs::{Prefs, spin_row};
@@ -36,14 +36,14 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     // Gallery: there are no real windows, a knob says if one has the focus.
     let fake_cover = Observable::new(false);
     if nirikara_core::is_fake() {
-        gallery(shell, reg, &fake_cover);
+        gallery::add(shell, reg, &fake_cover);
     }
     // Each screen's bottom-edge strip, made before its dock.
     let edges: Rc<RefCell<HashMap<String, EdgeStrip>>> = Rc::default();
     let (e, app) = (edges.clone(), shell.app.clone());
     reg.screen_windows(move |monitor| {
         let Some(connector) = monitor.connector() else { return vec![] };
-        let strip = EdgeStrip::new(&app, monitor, Edge::Bottom);
+        let strip = EdgeStrip::new(&app, monitor, &[Edge::Bottom], autohide::EDGE);
         let window = strip.window.clone();
         e.borrow_mut().insert(connector.to_string(), strip);
         vec![window]
@@ -277,7 +277,7 @@ impl Dock {
             return;
         }
         if let Some(w) = self.window() {
-            self.parker.park(&w, !shown, attached);
+            self.parker.park(&w, !shown, attached, |_| {});
             self.parker.reserve(&w, cfg.hide == "never");
         }
     }
@@ -549,21 +549,4 @@ fn prefs(p: &mut Prefs) {
     let size = spin_row("Icon Size", 24.0, 64.0, 4.0, d.icon_size.into(), p.set(|c, v: f64| c.dock.icon_size = v as u32));
     size.set_subtitle("Pixels");
     p.row("shell", "Appearance", &size);
-}
-
-/// Gallery: a few windows of common apps, and whether one is under the dock.
-fn gallery(shell: &Rc<Shell>, reg: &mut Registry, cover: &Rc<Observable<bool>>) {
-    const APPS: [&str; 4] = ["org.gnome.Nautilus", "firefox", "org.gnome.Console", "org.gnome.Calculator"];
-    let niri = shell.niri.state.clone();
-    let set = move |n: usize| {
-        let mut s = niri.get();
-        s.windows = (0..n)
-            .map(|i| Win { id: i as u64 + 1, app_id: Some(APPS[i % APPS.len()].into()), is_focused: i == 0, ..Default::default() })
-            .collect();
-        niri.update(s);
-    };
-    set(3);
-    reg.gallery_row("shell", "Dock", &spin("Open Windows", 0.0, 8.0, 1.0, 3.0, move |v| set(v as usize)));
-    let c = cover.clone();
-    reg.gallery_row("shell", "Dock", &switch("A Window Has the Focus", false, move |on| c.update(on)));
 }

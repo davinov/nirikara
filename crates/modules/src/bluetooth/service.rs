@@ -274,7 +274,7 @@ impl Bluetooth {
     pub fn pair(self: &Rc<Self>, device_path: &str) {
         self.pairing.set(Some(Pairing { path: device_path.into(), prompt: None, failed: false, incoming: false }));
         if nirikara_core::is_fake() {
-            return super::fake_pair(self, device_path);
+            return super::gallery::fake_pair(self, device_path);
         }
         let Some(dev) = self.proxy(device_path, "org.bluez.Device1") else { return };
         let this = self.clone();
@@ -338,7 +338,7 @@ impl Bluetooth {
         if nirikara_core::is_fake()
             && let Some(p) = self.pairing.get()
         {
-            super::fake_paired(self, &p.path);
+            super::gallery::fake_paired(self, &p.path);
         }
     }
 
