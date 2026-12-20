@@ -1,0 +1,6 @@
+[Plugin]
+Module=failed_units
+Name=Failed Units
+Icon=dialog-warning-symbolic
+Description=A quiet warning in the island when a systemd service fails. Restart it, or read its logs in your default terminal
+X-Niri-Shell-API=1
