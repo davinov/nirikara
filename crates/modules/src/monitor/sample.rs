@@ -94,10 +94,9 @@ impl Sampler {
         let counts = throttle_counts();
         r.throttled = match (&counts, &self.throttles) {
             (Some(now), Some(before)) => {
-                let heat = package_heat();
                 // With no package sensor, the one CPU temperature counts.
-                let other = if heat.is_empty() { (r.temp, CRIT) } else { (None, CRIT) };
-                let (started, on) = throttle_step(before, now, &mut self.ongoing, &heat, other);
+                let near_crit = package_near_crit().unwrap_or_else(|| r.temp.is_none_or(|t| t >= CRIT - COOL));
+                let (started, on) = throttle_step(before, now, &mut self.ongoing, near_crit);
                 self.seen_throttle |= started;
                 self.seen_throttle.then_some(on)
             }
@@ -267,38 +266,36 @@ fn cpu_temp() -> Option<f64> {
     None
 }
 
-/// Each Intel CPU package (socket): (temperature, TjMax) in °C, from
-/// coretemp. TjMax is the temperature at which it throttles.
-fn package_heat() -> HashMap<u64, (f64, f64)> {
-    let mut map = HashMap::new();
+/// True when an Intel CPU package (socket or die) is near TjMax, the
+/// temperature at which it throttles. From coretemp: the "Package id N"
+/// sensors, each with its own TjMax. None when there is no such sensor.
+fn package_near_crit() -> Option<bool> {
+    let mut found = None;
     for entry in std::fs::read_dir("/sys/class/hwmon").into_iter().flatten().flatten() {
         let dir = entry.path();
         let get = |f: &str| std::fs::read_to_string(dir.join(f)).ok().map(|s| s.trim().to_string());
-        if get("name").as_deref() != Some("coretemp") {
+        if get("name").as_deref() != Some("coretemp") || !get("temp1_label").is_some_and(|l| l.starts_with("Package id ")) {
             continue;
         }
-        // "Package id 1"
-        let Some(id) = get("temp1_label").and_then(|l| l.strip_prefix("Package id ")?.parse().ok()) else { continue };
         let Some(temp) = get("temp1_input").and_then(|s| s.parse::<f64>().ok()) else { continue };
         let crit = get("temp1_crit").and_then(|s| s.parse::<f64>().ok()).map_or(CRIT, |c| c / 1000.0);
-        map.insert(id, (temp / 1000.0, crit));
+        *found.get_or_insert(false) |= temp / 1000.0 >= crit - COOL;
     }
-    map
+    found
 }
 
 /// Intel's thermal throttle counters, per CPU, for the core and the package:
-/// (throttles started, total throttle time in ms, package id). None on other CPUs.
-type Throttles = HashMap<String, (u64, u64, u64)>;
+/// (throttles started, total throttle time in ms). None on other CPUs.
+type Throttles = HashMap<String, (u64, u64)>;
 
 fn throttle_counts() -> Option<Throttles> {
     let mut map = HashMap::new();
     for entry in std::fs::read_dir("/sys/devices/system/cpu").ok()?.flatten() {
         let read = |f: &str| std::fs::read_to_string(entry.path().join(f)).ok().and_then(|s| s.trim().parse::<u64>().ok());
-        let package = read("topology/physical_package_id").unwrap_or(0);
         for kind in ["core", "package"] {
             if let Some(count) = read(&format!("thermal_throttle/{kind}_throttle_count")) {
                 let ms = read(&format!("thermal_throttle/{kind}_throttle_total_time_ms")).unwrap_or(0);
-                map.insert(format!("{}/{kind}", entry.file_name().to_string_lossy()), (count, ms, package));
+                map.insert(format!("{}/{kind}", entry.file_name().to_string_lossy()), (count, ms));
             }
         }
     }
@@ -308,28 +305,26 @@ fn throttle_counts() -> Option<Throttles> {
 /// Intel counts a throttle when it starts, and adds its time when it ends.
 /// So a counter throttles from a new start until its time grows. A throttle
 /// that starts and ends between two readings counts for one reading only.
+/// When both grow and it is not clear that the last start ended (it was
+/// already on, or it started more than once), it stays on.
 /// The kernel does not time the throttles that start far below TjMax, so
-/// these end when their package is more than [`COOL`] degrees below it.
-/// `heat` has each package's (temperature, TjMax); `other` counts for the
-/// packages it does not have. A CPU that goes offline ends its throttles.
-/// Returns (a throttle started, the CPU throttles).
-fn throttle_step(before: &Throttles, now: &Throttles, ongoing: &mut HashSet<String>, heat: &HashMap<u64, (f64, f64)>, other: (Option<f64>, f64)) -> (bool, bool) {
+/// these end when `near_crit` is false: every package is more than [`COOL`]
+/// degrees below it. Packages are not matched to CPUs: their sensor ids are
+/// not the ids in /sys/devices/system/cpu. A CPU that goes offline ends its
+/// throttles. Returns (a throttle started, the CPU throttles).
+fn throttle_step(before: &Throttles, now: &Throttles, ongoing: &mut HashSet<String>, near_crit: bool) -> (bool, bool) {
     let mut started = false;
-    for (key, &(count, ms, _)) in now {
-        let Some(&(count0, ms0, _)) = before.get(key) else { continue };
+    for (key, &(count, ms)) in now {
+        let Some(&(count0, ms0)) = before.get(key) else { continue };
         let (start, end) = (count > count0, ms > ms0);
         started |= start;
-        if end {
-            ongoing.remove(key);
-        } else if start {
+        if start && (!end || ongoing.contains(key) || count - count0 > 1) {
             ongoing.insert(key.clone());
+        } else if end {
+            ongoing.remove(key);
         }
     }
-    ongoing.retain(|key| {
-        let Some(&(_, _, package)) = now.get(key) else { return false };
-        let (temp, crit) = heat.get(&package).map_or(other, |&(t, c)| (Some(t), c));
-        !temp.is_some_and(|t| t < crit - COOL)
-    });
+    ongoing.retain(|key| near_crit && now.contains_key(key));
     (started, started || !ongoing.is_empty())
 }
 
@@ -432,53 +427,54 @@ mod tests {
 
     #[test]
     fn a_throttle_lasts_until_its_time_is_counted() {
-        let t = |list: &[(&str, u64, u64)]| list.iter().map(|&(k, c, ms)| (k.to_string(), (c, ms, 0))).collect::<Throttles>();
+        let t = |list: &[(&str, u64, u64)]| list.iter().map(|&(k, c, ms)| (k.to_string(), (c, ms))).collect::<Throttles>();
         let mut on = HashSet::new();
-        let mut step = |a: &Throttles, b: &Throttles, temp: f64| throttle_step(a, b, &mut on, &HashMap::new(), (Some(temp), 100.0));
+        let mut step = |a: &Throttles, b: &Throttles, near_crit: bool| throttle_step(a, b, &mut on, near_crit);
         let idle = t(&[("cpu0/core", 3, 500), ("cpu0/package", 1, 200)]);
-        assert_eq!(step(&idle, &idle, 95.0), (false, false));
+        assert_eq!(step(&idle, &idle, true), (false, false));
         // It starts, and lasts with no new count.
         let hot = t(&[("cpu0/core", 4, 500), ("cpu0/package", 1, 200)]);
-        assert_eq!(step(&idle, &hot, 95.0), (true, true));
-        assert_eq!(step(&hot, &hot, 95.0), (false, true), "still on");
+        assert_eq!(step(&idle, &hot, true), (true, true));
+        assert_eq!(step(&hot, &hot, true), (false, true), "still on");
         // Its time grows: it is over.
         let done = t(&[("cpu0/core", 4, 900), ("cpu0/package", 1, 200)]);
-        assert_eq!(step(&hot, &done, 95.0), (false, false));
+        assert_eq!(step(&hot, &done, true), (false, false));
         // A short one between two readings: on for this reading only.
         let short = t(&[("cpu0/core", 5, 950), ("cpu0/package", 1, 200)]);
-        assert_eq!(step(&done, &short, 60.0), (true, true));
-        assert_eq!(step(&short, &short, 60.0), (false, false));
+        assert_eq!(step(&done, &short, false), (true, true));
+        assert_eq!(step(&short, &short, false), (false, false));
         // One counter ends while another goes on.
         let both = t(&[("cpu0/core", 6, 950), ("cpu0/package", 2, 200)]);
-        assert_eq!(step(&short, &both, 95.0), (true, true));
+        assert_eq!(step(&short, &both, true), (true, true));
         let core_done = t(&[("cpu0/core", 6, 999), ("cpu0/package", 2, 200)]);
-        assert_eq!(step(&both, &core_done, 95.0), (false, true), "the package still throttles");
-        // A throttle the kernel does not time ends when the CPU is far below TjMax.
-        assert_eq!(step(&core_done, &core_done, 80.0), (false, false));
+        assert_eq!(step(&both, &core_done, true), (false, true), "the package still throttles");
+        // A throttle the kernel does not time ends when every package is far below TjMax.
+        assert_eq!(step(&core_done, &core_done, false), (false, false));
+    }
+
+    #[test]
+    fn a_new_throttle_goes_on_when_the_last_one_ends() {
+        let t = |c, ms| HashMap::from([("cpu0/core".to_string(), (c, ms))]);
+        let mut on = HashSet::new();
+        assert_eq!(throttle_step(&t(10, 500), &t(11, 500), &mut on, true), (true, true));
+        // The first one ends and a second one starts between two readings.
+        assert_eq!(throttle_step(&t(11, 500), &t(12, 550), &mut on, true), (true, true));
+        assert_eq!(throttle_step(&t(12, 550), &t(12, 550), &mut on, true), (false, true), "the second one goes on");
+        assert_eq!(throttle_step(&t(12, 550), &t(12, 600), &mut on, true), (false, false));
+        // Two start and the time grows: one of them may still go on.
+        assert_eq!(throttle_step(&t(12, 600), &t(14, 650), &mut on, true), (true, true));
+        assert_eq!(throttle_step(&t(14, 650), &t(14, 650), &mut on, true), (false, true));
     }
 
     #[test]
     fn an_offline_cpu_stops_throttling() {
         let mut on = HashSet::new();
-        let one = |c| HashMap::from([("cpu1/core".to_string(), (c, 0, 0))]);
-        let none = (Some(95.0), 100.0);
-        assert_eq!(throttle_step(&one(1), &one(2), &mut on, &HashMap::new(), none), (true, true));
+        let one = |c| HashMap::from([("cpu1/core".to_string(), (c, 0))]);
+        assert_eq!(throttle_step(&one(1), &one(2), &mut on, true), (true, true));
         // cpu1 goes offline: its counters are gone.
-        assert_eq!(throttle_step(&one(2), &HashMap::new(), &mut on, &HashMap::new(), none), (false, false));
+        assert_eq!(throttle_step(&one(2), &HashMap::new(), &mut on, true), (false, false));
         // It comes back: its counters are a new start, not a throttle.
-        assert_eq!(throttle_step(&HashMap::new(), &one(2), &mut on, &HashMap::new(), none), (false, false));
-    }
-
-    #[test]
-    fn each_package_cools_off_on_its_own() {
-        let mut on = HashSet::new();
-        let t = |c0, c1| HashMap::from([("cpu0/package".to_string(), (c0, 0, 0)), ("cpu8/package".to_string(), (c1, 0, 1))]);
-        // Package 0 is cool, package 1 is hot.
-        let heat = HashMap::from([(0, (50.0, 100.0)), (1, (95.0, 100.0))]);
-        assert_eq!(throttle_step(&t(1, 1), &t(1, 2), &mut on, &heat, (None, 100.0)), (true, true));
-        assert_eq!(throttle_step(&t(1, 2), &t(1, 2), &mut on, &heat, (None, 100.0)), (false, true), "package 1 still throttles");
-        let heat = HashMap::from([(0, (50.0, 100.0)), (1, (80.0, 100.0))]);
-        assert_eq!(throttle_step(&t(1, 2), &t(1, 2), &mut on, &heat, (None, 100.0)), (false, false));
+        assert_eq!(throttle_step(&HashMap::new(), &one(2), &mut on, true), (false, false));
     }
 
     #[test]
