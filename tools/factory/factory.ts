@@ -10,6 +10,7 @@
 // GitHub holds some runs until you approve them (for example a Check run after a bot's push).
 // The CI row then shows "Approve", which approves the held runs of the PR's commit.
 // A PR shows the issues it closes, so an issue with an open PR has no card of its own.
+// A PR shows a risk badge, from the paths and the code its diff touches (see RISK_PATHS).
 //
 // It needs Bun 1.5 or newer. From this folder:
 //
@@ -56,11 +57,83 @@ export type Step = { name: string; state: string; label: string; url?: string; a
 type Entry = { kind: string; item: Any; why: string; tone: string; run: Any; steps: Step[] };
 type Buckets = Record<"you" | "running" | "bots", Entry[]>;
 
-async function gh(...args: string[]): Promise<Any> {
+async function ghText(...args: string[]): Promise<string> {
   const p = Bun.spawn(["gh", ...args], { stdout: "pipe", stderr: "pipe" });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   if (code !== 0) throw Object.assign(new Error(err), { stderr: err });
-  return JSON.parse(out);
+  return out;
+}
+
+const gh = async (...args: string[]): Promise<Any> => JSON.parse(await ghText(...args));
+
+type Level = "high" | "medium";
+export type Risk = { level: Level | "low"; why: string[] };
+// Paths where a mistake costs the most. "high": read the code. "medium": look at it.
+const RISK_PATHS: [Level, string, RegExp][] = [
+  ["high", "lock screen", /^crates\/lock\/|^crates\/core\/src\/auth\.rs$|^contrib\/pam\.d\//],
+  ["high", "polkit", /^crates\/modules\/src\/polkit\//],
+  ["high", "CI", /^\.github\//],
+  ["high", "factory", /^tools\/factory\//],
+  ["high", "plugin loading", /^crates\/plugin\/|^crates\/modules\/src\/plugins\.rs$/],
+  ["high", "install scripts", /^scripts\/install\.sh$|^contrib\/arch\/.*\.install$/],
+  ["medium", "core", /^crates\/core\//],
+  ["medium", "config format", /^crates\/config\//],
+  ["medium", "packaging", /^contrib\/arch\//],
+  ["medium", "dependencies", /(^|\/)(Cargo\.toml|Cargo\.lock|package\.json)$/],
+];
+// Added code that needs a look, wherever it is.
+const RISK_CODE: [Level, string, RegExp][] = [
+  ["high", "unsafe code", /\bunsafe\b/],
+  ["medium", "secrets", /password|passphrase|secret|keyring/i],
+  ["medium", "runs programs", /Command::new|Subprocess|spawn_command_line|Bun\.spawn/],
+  ["medium", "exports D-Bus", /register_object|own_name/],
+];
+// Each plugin starts with the same unsafe entry point. These lines are not "unsafe code".
+const PLUGIN_ENTRY = /^\+(#\[unsafe\(no_mangle\)\]|pub unsafe extern "C" fn peas_register_types\(.*\) \{| {4}unsafe \{)$/;
+const BIG_DIFF = 500;
+
+/** The risk of a unified diff: its level, and the reasons, the high ones first. */
+export function risk(diff: string): Risk {
+  const found = new Map<string, Level>();
+  let file = "";
+  let hunk = false;
+  let lines = 0;
+  for (const line of diff.split("\n")) {
+    const m = line.match(/^diff --git a\/\S+ b\/(\S+)/);
+    if (m) {
+      [file, hunk] = [m[1], false];
+      for (const [level, why, re] of RISK_PATHS) if (re.test(file)) found.set(why, level);
+    } else if (line.startsWith("@@")) {
+      hunk = true;
+    } else if (hunk && (line[0] === "+" || line[0] === "-")) {
+      lines++;
+      if (line[0] === "+" && /\.(rs|ts)$/.test(file)) {
+        const entry = /^plugins\/[^/]+\/src\/lib\.rs$/.test(file) && PLUGIN_ENTRY.test(line);
+        for (const [level, why, re] of RISK_CODE) {
+          if (re.test(line) && !(entry && why === "unsafe code")) found.set(why, level);
+        }
+      }
+    }
+  }
+  if (lines > BIG_DIFF) found.set(`${lines} lines`, "medium");
+  const why = [...found.keys()].sort((a, b) => Number(found.get(a) === "medium") - Number(found.get(b) === "medium"));
+  return { level: why.length === 0 ? "low" : found.get(why[0])!, why };
+}
+
+// The risk of each head commit, so the page reads each diff once.
+const risks = new Map<string, Risk>();
+
+async function riskOf(pr: Any): Promise<Risk> {
+  const known = risks.get(pr.headRefOid);
+  if (known) return known;
+  try {
+    const r = risk(await ghText("pr", "diff", String(pr.number), "-R", REPO));
+    risks.set(pr.headRefOid, r);
+    return r;
+  } catch {
+    // GitHub refuses very large diffs. Not cached: the page tries again on the next load.
+    return { level: "high", why: ["diff too large to read"] };
+  }
 }
 
 async function fetchAll(): Promise<[Any[], Any[], Any[]]> {
@@ -71,7 +144,9 @@ async function fetchAll(): Promise<[Any[], Any[], Any[]]> {
       "--json", "workflowName,status,conclusion,displayTitle,url,startedAt,updatedAt,headSha"),
   ]);
   const repo = data.data.repository;
-  return [repo.issues.nodes, repo.pullRequests.nodes, runs];
+  const prs: Any[] = repo.pullRequests.nodes;
+  await Promise.all(prs.map(async (pr) => { pr.risk = await riskOf(pr); }));
+  return [repo.issues.nodes, prs, runs];
 }
 
 /** Codex's own state, from the JSON it hides in its summary comment, and when it last changed. */
@@ -273,6 +348,10 @@ function card(e: Entry, bucket: keyof Buckets): string {
   const it = e.item;
   const num = it.number ? `#${it.number} ` : "";
   const draft = it.isDraft ? '<span class="draft">Draft</span>' : "";
+  const r: Risk | undefined = it.risk;
+  const badge = !r ? "" : r.level === "low" ? '<span class="pill good">Low risk</span>'
+    : `<span class="pill ${r.level === "high" ? "bad" : "warn"}">${r.level === "high" ? "Read it" : "Look at it"}: ` +
+      `${esc(r.why.join(", "))}</span>`;
   // The PR steps are rows, like GitHub's checks. The issue steps are a progress line.
   const form = (path: string, text: string, extra = "") =>
     `<form method="post" action="${path}"${extra}><input type="hidden" name="pr" value="${it.number}">` +
@@ -296,7 +375,7 @@ function card(e: Entry, bucket: keyof Buckets): string {
   const merge = e.why === "Ready to merge"
     ? form("/merge", "Squash and merge", ` onsubmit="return confirm('Squash and merge #${it.number}?')"`) : "";
   return `<div class="card"><a class="title" href="${esc(it.url)}" target="_blank">` +
-    `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a>${draft}${steps}` +
+    `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a>${draft}${badge ? `<div class="risk">${badge}</div>` : ""}${steps}` +
     `<div class="foot">${need}${merge}</div>${closes}</div>`;
 }
 
@@ -413,6 +492,8 @@ button:hover { filter: brightness(1.08); }
 .pill { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 99px; padding: 2px 10px; margin: 8px 6px 0 0;
   background: var(--line); color: var(--dim); }
 a.pill { text-decoration: none; }
+/* A long risk badge wraps: a full pill would look like a blob. */
+.risk .pill { border-radius: 8px; }
 a.pill:hover { text-decoration: underline; }
 .pill.accent { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .pill.good { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }

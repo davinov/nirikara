@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AGENT, CODEX, type Step, TEST_MARK, handle, sort } from "./factory.ts";
+import { AGENT, CODEX, type Step, TEST_MARK, handle, risk, sort } from "./factory.ts";
 
 function pr(title: string, { codex = "", ci = "SUCCESS", test = "", seen = "abc", asked = "", pushed = "2026-01-01T08:00:00Z",
   mergeable = "MERGEABLE", closes = [] as any[] } = {}) {
@@ -138,4 +138,29 @@ test("a held run needs you, and an issue with a PR has no card of its own", () =
   const e = b.you[0];
   expect(e.why).toBe("Approve the CI run");
   expect(e.steps[0]).toMatchObject({ name: "CI", state: "warn", url: "run", ask: "/approve" });
+});
+
+// A diff that changes one file: the given lines, added.
+const diff = (file: string, ...added: string[]) =>
+  `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n${added.map((l) => `+${l}`).join("\n")}\n`;
+
+test("risk reads paths and added code", () => {
+  expect(risk(diff("crates/modules/src/battery/mod.rs", "let x = 1;"))).toEqual({ level: "low", why: [] });
+  expect(risk(diff("crates/core/src/shell.rs", "Command::new(\"x\")"))).toEqual(
+    { level: "medium", why: ["core", "runs programs"] });
+  // High reasons come first, whatever their order in the diff.
+  expect(risk(diff("crates/core/src/x.rs", "a") + diff(".github/workflows/check.yml", "b"))).toEqual(
+    { level: "high", why: ["CI", "core"] });
+  expect(risk(diff("crates/lock/src/lib.rs", "a")).level).toBe("high");
+  // Only added code counts, and the "+++" header is not a line.
+  expect(risk(diff("a.rs").replace("@@ -1 +1 @@\n", "@@ -1 +1 @@\n-unsafe { x }\n")).why).toEqual([]);
+  expect(risk(diff("a.md", "unsafe")).why).toEqual([]);
+  expect(risk(diff("a.rs", ...Array(501).fill("x"))).why).toEqual(["501 lines"]);
+});
+
+test("risk skips the plugin entry point, but not other unsafe code", () => {
+  const entry = ["#[unsafe(no_mangle)]", 'pub unsafe extern "C" fn peas_register_types(module: *mut c_void) {', "    unsafe {"];
+  expect(risk(diff("plugins/x/src/lib.rs", ...entry)).why).toEqual([]);
+  expect(risk(diff("plugins/x/src/lib.rs", "        unsafe { root.set_data(1) };")).why).toEqual(["unsafe code"]);
+  expect(risk(diff("crates/modules/src/lib.rs", ...entry)).why).toEqual(["unsafe code"]);
 });
