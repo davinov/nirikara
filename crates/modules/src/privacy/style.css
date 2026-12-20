@@ -1,0 +1,5 @@
+/* Privacy: the call pill at the start of the idle island. */
+.call-pill {
+  border-radius: 999px;
+  background-color: alpha(var(--success-color), 0.15);
+}

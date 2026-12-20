@@ -26,6 +26,8 @@ pub struct Win {
     pub id: u64,
     pub app_id: Option<String>,
     pub title: Option<String>,
+    /// The process that owns the window.
+    pub pid: Option<i32>,
     pub workspace_id: Option<u64>,
     pub is_focused: bool,
     pub is_floating: bool,
@@ -44,6 +46,7 @@ impl From<&Window> for Win {
             id: w.id,
             app_id: w.app_id.clone(),
             title: w.title.clone(),
+            pid: w.pid,
             workspace_id: w.workspace_id,
             is_focused: w.is_focused,
             is_floating: w.is_floating,

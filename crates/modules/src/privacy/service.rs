@@ -16,16 +16,39 @@ pub struct InUse {
     pub screen: Vec<String>,
 }
 
+/// The first app that uses the microphone: a call, for the call pill.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Call {
+    pub app: String,
+    /// The process that records, from PipeWire.
+    pub pid: Option<i32>,
+    /// Its program's name, such as `firefox`.
+    pub binary: Option<String>,
+    /// The same app also uses a camera.
+    pub camera: bool,
+}
+
+const SOURCE: &str = "@DEFAULT_AUDIO_SOURCE@";
+
 pub struct Privacy {
     pub state: Rc<Observable<InUse>>,
+    pub call: Rc<Observable<Option<Call>>>,
+    /// Whether the default microphone is muted. Read only while it is in use.
+    pub muted: Rc<Observable<bool>>,
 }
 
 impl Privacy {
     pub fn new() -> Rc<Self> {
         let state = Observable::new(InUse::default());
+        let call = Observable::new(None);
+        let muted = Observable::new(false);
+        let this = Rc::new(Self { state: state.clone(), call: call.clone(), muted: muted.clone() });
+        if nirikara_core::is_fake() {
+            return this;
+        }
         let objects = RefCell::new(HashMap::<u64, Value>::new());
         let text = RefCell::new(String::new());
-        let st = state.clone();
+        let (st, call_st) = (state.clone(), call.clone());
         cmd::watch_lines(&["pw-dump", "--monitor", "--no-colors"], move |line| {
             let mut t = text.borrow_mut();
             t.push_str(line);
@@ -43,16 +66,37 @@ impl Privacy {
                     false => objects.insert(id, o),
                 };
             }
-            st.update(in_use(&objects));
+            let (used, call) = in_use(&objects);
+            // A mute changes the source node, so this runs again then.
+            if call.is_some() {
+                let m = muted.clone();
+                nirikara_core::spawn(async move {
+                    if let Ok(out) = cmd::run(&["wpctl", "get-volume", SOURCE]).await {
+                        m.update(out.contains("[MUTED]"));
+                    }
+                });
+            }
+            st.update(used);
+            call_st.update(call);
             true
         });
-        Rc::new(Self { state })
+        this
+    }
+
+    /// Mutes or unmutes the default microphone.
+    pub fn toggle_mute(&self) {
+        if nirikara_core::is_fake() {
+            return self.muted.update(!self.muted.get());
+        }
+        cmd::spawn(&["wpctl", "set-mute", SOURCE, "toggle"]);
     }
 }
 
-/// The apps linked to a microphone, a camera or a screen cast node.
-fn in_use(objects: &HashMap<u64, Value>) -> InUse {
+/// The apps linked to a microphone, a camera or a screen cast node, and the
+/// first app on the microphone.
+fn in_use(objects: &HashMap<u64, Value>) -> (InUse, Option<Call>) {
     let mut used = InUse::default();
+    let mut callers = Vec::<Call>::new();
     let props = |id: &Value| id.as_u64().and_then(|id| objects.get(&id)).map(|o| &o["info"]["props"]);
     for link in objects.values().filter(|o| o["type"] == "PipeWire:Interface:Link") {
         let (Some(from), Some(to)) = (props(&link["info"]["output-node-id"]), props(&link["info"]["input-node-id"])) else {
@@ -69,11 +113,19 @@ fn in_use(objects: &HashMap<u64, Value>) -> InUse {
         if !list.iter().any(|a| a == app) {
             list.push(app.into());
         }
+        if from["media.class"] == "Audio/Source" && !callers.iter().any(|c| c.app == app) {
+            // A number from PipeWire's own clients, a string from others.
+            let pid = &to["application.process.id"];
+            let pid = pid.as_i64().or_else(|| pid.as_str()?.parse().ok()).and_then(|p| i32::try_from(p).ok());
+            let binary = to["application.process.binary"].as_str().map(String::from);
+            callers.push(Call { app: app.into(), pid, binary, camera: false });
+        }
     }
     for list in [&mut used.mic, &mut used.camera, &mut used.screen] {
         list.sort();
     }
-    used
+    let call = callers.into_iter().min_by(|a, b| a.app.cmp(&b.app)).map(|c| Call { camera: used.camera.contains(&c.app), ..c });
+    (used, call)
 }
 
 #[cfg(test)]
@@ -104,9 +156,25 @@ mod tests {
             link(25, 1, 11),
         ]
         .into();
-        let used = in_use(&objects);
+        let (used, call) = in_use(&objects);
         assert_eq!(used.mic, ["Firefox", "zoom"]);
         assert_eq!(used.camera, ["zoom"]);
         assert_eq!(used.screen, ["OBS Studio"]);
+        assert_eq!(call, Some(Call { app: "Firefox".into(), ..Default::default() }));
+    }
+
+    #[test]
+    fn the_call_has_a_pid_and_the_camera() {
+        let objects: HashMap<u64, Value> = [
+            (1, json!({"id": 1, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Audio/Source"}}})),
+            (2, json!({"id": 2, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Video/Source", "device.api": "v4l2"}}})),
+            (10, json!({"id": 10, "type": "PipeWire:Interface:Node", "info": {"props": {
+                "application.name": "Zoom", "application.process.id": "4242", "application.process.binary": "zoom"}}})),
+            (20, json!({"id": 20, "type": "PipeWire:Interface:Link", "info": {"output-node-id": 1, "input-node-id": 10}})),
+            (21, json!({"id": 21, "type": "PipeWire:Interface:Link", "info": {"output-node-id": 2, "input-node-id": 10}})),
+        ]
+        .into();
+        let (_, call) = in_use(&objects);
+        assert_eq!(call, Some(Call { app: "Zoom".into(), pid: Some(4242), binary: Some("zoom".into()), camera: true }));
     }
 }
