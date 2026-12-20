@@ -602,6 +602,13 @@ impl Shell {
         }
     }
 
+    /// A short notice on the focused island. See `Island::flash_notice`.
+    pub fn flash_notice(&self, key: &str, icon: &str, text: &str) {
+        if let Some(i) = self.focused_island() {
+            i.flash_notice(key, icon, text);
+        }
+    }
+
     /// Changes the config and saves it. The file monitor then reloads it.
     pub fn edit_config(&self, f: impl FnOnce(&mut Config)) {
         let mut c = self.config.get();

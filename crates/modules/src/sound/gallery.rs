@@ -1,4 +1,4 @@
-//! Gallery: a sound section, and the volume OSD story.
+//! Gallery: a sound section, and the volume OSD and output notice stories.
 
 use super::devices::{AudioDevice, Card, Devices};
 use super::streams::Stream;
@@ -41,6 +41,9 @@ pub fn add(audio: &Rc<Audio>, reg: &mut Registry) {
     });
     reg.gallery_row("hardware", "", &row);
     reg.gallery_story("Island: volume OSD", |i| i.flash_osd("audio-volume-medium-symbolic", 0.6));
+    reg.gallery_story("Island: audio output notice", |i| {
+        i.flash_notice(super::OUTPUT_NOTICE, &super::output_icon("audio-headphones"), "WF-C510")
+    });
     let st = audio.streams.clone();
     reg.gallery_story("Sound: apps", move |i| {
         st.update(sample_streams());
