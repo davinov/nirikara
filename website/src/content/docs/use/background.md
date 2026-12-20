@@ -47,7 +47,7 @@ swirl = 1.0
 | Key | What it does |
 |---|---|
 | `pattern` | What is drawn over the colors: `"fold"`, `"glass"`, `"stripes"` or `"custom"`. |
-| `colors` | 2 to 6 colors, as `#rrggbb`. |
+| `colors` | 2 to 12 colors, as `#rrggbb`. |
 | `colors_dark` | The colors when the dark style is on. |
 | `speed` | `1.0` is a slow drift. `0.0` stands still. At most `5.0` in the settings app. |
 | `swirl` | How much the waves bend the colors, from `0.0` (flat) to `2.0`. Stripes have no swirl. |
@@ -116,10 +116,13 @@ The shell sets these uniforms. Declare the ones you use:
 ```glsl
 uniform vec2 u_size;       // framebuffer size, in pixels
 uniform float u_time;      // seconds times `speed`; wraps every hour
-uniform int u_count;       // number of colors, 2 to 6
-uniform vec3 u_colors[6];  // the colors (or the dark ones), in OKLab
+uniform int u_count;       // number of colors, 2 to 12
+uniform vec3 u_colors[12]; // the colors (or the dark ones), in OKLab
 uniform float u_swirl;     // the swirl setting, 0 to 2
 ```
+
+A shader written for the old limit of 6 colors, with `u_colors[6]`, still
+works with 6 colors or fewer. Declare 12 to use more.
 
 `u_time` goes back to 0 every hour. Make your animation loop, or the hour
 will show as a jump.
@@ -139,7 +142,7 @@ Rings that move out from the center, in the first two colors:
 ```glsl title="rings.frag"
 uniform vec2 u_size;
 uniform float u_time;
-uniform vec3 u_colors[6];
+uniform vec3 u_colors[12];
 
 out vec4 frag;
 

@@ -3,10 +3,10 @@
 // hexagons, or glass stripes. The CPU sends the moving parts for the current time.
 
 uniform vec2 u_size;       // framebuffer size, in pixels
-uniform int u_count;       // number of colors, 2 to 6
-uniform vec3 u_colors[6];  // OKLab
-uniform vec2 u_top[6];     // blob centers of the upper layer, x and y in 0..1
-uniform vec2 u_bottom[6];  // and of the lower layer
+uniform int u_count;       // number of colors, 2 to 12
+uniform vec3 u_colors[12]; // OKLab
+uniform vec2 u_top[12];    // blob centers of the upper layer, x and y in 0..1
+uniform vec2 u_bottom[12]; // and of the lower layer
 uniform float u_swirl;     // 0 flat, 1 normal, 2 strong
 uniform vec4 u_phase;      // the waves' phases
 uniform float u_wave;      // the fold's phase

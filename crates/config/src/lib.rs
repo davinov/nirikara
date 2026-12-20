@@ -108,7 +108,7 @@ pub enum Pattern {
 #[serde(default)]
 pub struct Generative {
     pub pattern: Pattern,
-    /// 2 to 6 colors, as `#rrggbb`.
+    /// 2 to 12 colors, as `#rrggbb`.
     pub colors: Vec<String>,
     /// The same, shown when dark style is on.
     pub colors_dark: Vec<String>,

@@ -1,5 +1,6 @@
 //! Background tab, generative mode: the pattern or a custom shader, the light and dark colors, a few presets, the speed and the swirl.
 
+use super::generative::MAX_COLORS;
 use super::prefs::hex;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -46,7 +47,7 @@ const PRESETS: &[(&str, [&[&str]; 2])] = &[
             &["#2e1a6b", "#5b3fd6", "#8f5bd8", "#3a2a9e", "#c061cb"],
         ],
     ),
-    // Pride flags. Progress keeps 6 of its 11 colors: the presets have 6 at most.
+    // Pride flags.
     (
         "Pride",
         [
@@ -57,8 +58,14 @@ const PRESETS: &[(&str, [&[&str]; 2])] = &[
     (
         "Progress",
         [
-            &["#5bcefa", "#f5a9b8", "#ffffff", "#613915", "#e40303", "#004dff"],
-            &["#3a9cc4", "#c4879a", "#d9d9d9", "#3d220b", "#000000", "#750787"],
+            &[
+                "#ffffff", "#f5a9b8", "#5bcefa", "#613915", "#000000", "#e40303", "#ff8c00", "#ffed00", "#008026",
+                "#004dff", "#750787",
+            ],
+            &[
+                "#d9d9d9", "#c4879a", "#49a5c8", "#4d2d10", "#000000", "#b00202", "#cc6f00", "#ccbd00", "#006620",
+                "#003ecc", "#5c0569",
+            ],
         ],
     ),
     // The colors of a few distributions.
@@ -92,7 +99,6 @@ const PRESETS: &[(&str, [&[&str]; 2])] = &[
     ),
 ];
 const MIN_COLORS: usize = 2;
-const MAX_COLORS: usize = 6;
 
 type Palette = Rc<RefCell<Vec<String>>>;
 
@@ -105,6 +111,9 @@ fn palette_row(title: &str, colors: &Palette, changed: Rc<dyn Fn()>) -> (adw::Ac
     let show = Rc::new(move || {
         nirikara_core::widgets::clear(&swatches);
         let list = colors.borrow().clone();
+        // 6 colors a line, so 12 still fit the page.
+        let grid = gtk::Grid::builder().column_spacing(6).row_spacing(6).valign(gtk::Align::Center).build();
+        swatches.append(&grid);
         for (i, c) in list.iter().enumerate() {
             let button = gtk::ColorDialogButton::builder()
                 .dialog(&gtk::ColorDialog::builder().with_alpha(false).build())
@@ -117,7 +126,7 @@ fn palette_row(title: &str, colors: &Palette, changed: Rc<dyn Fn()>) -> (adw::Ac
                 }
                 changed();
             });
-            swatches.append(&button);
+            grid.attach(&button, (i % 6) as i32, (i / 6) as i32, 1, 1);
         }
         let less = gtk::Button::builder().icon_name("list-remove-symbolic").tooltip_text("One Color Less").build();
         let more = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("One Color More").build();

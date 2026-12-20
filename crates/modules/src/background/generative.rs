@@ -3,7 +3,8 @@
 
 use std::f64::consts::TAU;
 
-pub const MAX_COLORS: usize = 6;
+/// Keep in sync with the arrays in the shader.
+pub const MAX_COLORS: usize = 12;
 /// The glass pattern's hexagons, at most. Keep in sync with `u_hex` in the shader.
 pub const MAX_HEXAGONS: usize = 7;
 /// Speed 1.0 in the config: one blob crosses the screen in a few minutes.
@@ -172,7 +173,7 @@ mod tests {
         let p = Params::new(&["#f8c825".into(), "bad".into(), "#3d82e0".into()], 5.0, 1.0, 0, 1.0);
         assert_eq!(p.colors.len(), 2);
         assert_eq!(p.swirl, 2.0);
-        let many = vec!["#000000".to_string(); 9];
+        let many = vec!["#000000".to_string(); 15];
         assert_eq!(Params::new(&many, 1.0, 1.0, 0, 1.0).colors.len(), MAX_COLORS);
         assert_eq!(Params::new(&many, 1.0, 1.0, 20, 1.0).hexagons, MAX_HEXAGONS);
     }
