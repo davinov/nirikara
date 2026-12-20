@@ -59,6 +59,8 @@ pub struct NetworkState {
 
 pub struct Network {
     pub state: Rc<Observable<NetworkState>>,
+    /// Why the hotspot did not start, until the next try.
+    pub hotspot_error: Rc<Observable<Option<String>>>,
     pending: Cell<bool>,
 }
 
@@ -156,7 +158,11 @@ fn parse(radio: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
 
 impl Network {
     pub fn new() -> Rc<Self> {
-        let this = Rc::new(Self { state: Observable::new(NetworkState::default()), pending: Cell::new(false) });
+        let this = Rc::new(Self {
+            state: Observable::new(NetworkState::default()),
+            hotspot_error: Observable::new(None),
+            pending: Cell::new(false),
+        });
         // The gallery sets fake data: do not read the real state over it.
         if nirikara_core::is_fake() {
             return this;
@@ -264,14 +270,25 @@ impl Network {
             s.hotspot = on.then(|| Hotspot { uuid: "1".into(), ssid: "Laptop".into(), password: "tulip-garden-42".into() });
             return self.state.update(s);
         }
+        self.hotspot_error.update(None);
         match (on, s.hotspot, s.hotspot_device) {
-            (true, None, Some(dev)) => nirikara_core::spawn(async move {
-                // A hotspot needs the Wi-Fi radio.
-                if !s.wifi_enabled {
-                    let _ = cmd::run(&["nmcli", "radio", "wifi", "on"]).await;
-                }
-                let _ = cmd::run(&["nmcli", "device", "wifi", "hotspot", "ifname", &dev]).await;
-            }),
+            // NetworkManager starts dnsmasq to give addresses to the devices that join.
+            // Without it, the hotspot stops at once with an unclear error.
+            (true, None, Some(_)) if glib::find_program_in_path("dnsmasq").is_none() => {
+                self.hotspot_error.update(Some("Install dnsmasq to share this connection.".into()));
+            }
+            (true, None, Some(dev)) => {
+                let error = self.hotspot_error.clone();
+                nirikara_core::spawn(async move {
+                    // A hotspot needs the Wi-Fi radio.
+                    if !s.wifi_enabled {
+                        let _ = cmd::run(&["nmcli", "radio", "wifi", "on"]).await;
+                    }
+                    if let Err(e) = cmd::run(&["nmcli", "device", "wifi", "hotspot", "ifname", &dev]).await {
+                        error.update(Some(e));
+                    }
+                });
+            }
             (false, Some(h), _) => cmd::spawn(&["nmcli", "connection", "down", "uuid", &h.uuid]),
             _ => {}
         }

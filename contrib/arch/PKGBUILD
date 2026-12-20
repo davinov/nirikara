@@ -16,6 +16,7 @@ optdepends=(
   'libpulse: sound devices, the sound glow, the media visualizer (pactl, parec)'
   'pipewire-pulse: the PulseAudio server that pactl and parec talk to'
   'networkmanager: Wi-Fi, wired and VPN'
+  'dnsmasq: the Wi-Fi hotspot (NetworkManager needs it to share the connection)'
   'upower: battery'
   'bluez: Bluetooth'
   'power-profiles-daemon: power modes'

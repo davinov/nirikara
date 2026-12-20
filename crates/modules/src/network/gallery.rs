@@ -87,4 +87,10 @@ pub fn add(net: &Rc<Network>, reg: &mut Registry) {
         n.set_hotspot(true);
         i.open_quick("hotspot");
     });
+    let n = net.clone();
+    reg.gallery_story("Hotspot: failed", move |i| {
+        n.set_hotspot(false);
+        n.hotspot_error.set(Some("Install dnsmasq to share this connection.".into()));
+        i.open_quick("hotspot");
+    });
 }

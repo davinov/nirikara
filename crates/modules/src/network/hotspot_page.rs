@@ -54,6 +54,18 @@ pub fn page(net: &Rc<Network>, back: impl Fn() + 'static) -> gtk::Box {
         .build();
     page.append(&off);
 
+    let error = gtk::Label::builder().css_classes(["error"]).wrap(true).max_width_chars(40).xalign(0.0).build();
+    page.append(&error);
+    let sw = switch.clone();
+    net.hotspot_error.subscribe(move |e| {
+        error.set_label(e.as_deref().unwrap_or_default());
+        error.set_visible(e.is_some());
+        // The switch moved when clicked: put it back.
+        if e.is_some() {
+            sw.set_active(false);
+        }
+    });
+
     net.state.clone().subscribe(move |s| {
         switch.set_active(s.hotspot.is_some());
         list.set_visible(s.hotspot.is_some());
