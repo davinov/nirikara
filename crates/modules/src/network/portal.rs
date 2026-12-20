@@ -27,7 +27,11 @@ pub fn watch(net: &Rc<Network>) {
             return;
         }
         let body = match &s.primary {
-            Primary::Wifi { ssid, .. } if !ssid.is_empty() => format!("“{ssid}” needs you to sign in before you can use the internet."),
+            Primary::Wifi { ssid, .. } if !ssid.is_empty() => {
+                // The body is read as markup: the network name must not be.
+                let ssid = gtk::glib::markup_escape_text(ssid);
+                format!("“{ssid}” needs you to sign in before you can use the internet.")
+            }
             _ => "This network needs you to sign in before you can use the internet.".to_string(),
         };
         let icon = match s.primary {
