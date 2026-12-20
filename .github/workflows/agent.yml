@@ -135,6 +135,23 @@ jobs:
           fi
           EOF
           chmod +x /usr/local/bin/trusted-comments
+      # Replies go through REST with a comment id, but only GraphQL resolves a thread, with the
+      # thread's id. This command finds the thread that holds a comment and resolves it.
+      - run: |
+          cat > /usr/local/bin/resolve-thread <<'EOF'
+          #!/bin/sh
+          # resolve-thread <pr> <comment id>
+          set -e
+          case "$1$2" in ''|*[!0-9]*) echo "usage: resolve-thread <pr> <comment id>" >&2; exit 2;; esac
+          thread=$(gh api graphql -F owner="${{ github.repository_owner }}" -F name="${{ github.event.repository.name }}" -F pr="$1" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
+              reviewThreads(first: 100) { nodes { id comments(first: 100) { nodes { databaseId } } } } } } }' \
+            --jq ".data.repository.pullRequest.reviewThreads.nodes[] | select(any(.comments.nodes[]; .databaseId == $2)) | .id")
+          [ -n "$thread" ] || { echo "No review thread holds comment $2" >&2; exit 1; }
+          gh api graphql -f id="$thread" -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' \
+            --jq .data.resolveReviewThread.thread.isResolved
+          EOF
+          chmod +x /usr/local/bin/resolve-thread
       - uses: actions/cache@v6
         with:
           path: |
@@ -229,6 +246,9 @@ jobs:
             When you are done, reply on the PR with `gh pr comment` and say what you did.
             If you acted on a review comment on the code, also reply in its thread, in one or two short sentences:
               gh api repos/${{ github.repository }}/pulls/${{ github.event.issue.number || github.event.pull_request.number }}/comments/<comment id>/replies -f body='...'
+            When you fixed what the comment asks, and pushed the fix, also resolve its thread:
+              resolve-thread ${{ github.event.issue.number || github.event.pull_request.number }} <comment id>
+            When you did not fix it, leave the thread open: the owner reads it.
             The comment:
             ${{ github.event.comment.body }}
       # A Codex review with comments gets a fix round, at most 2 per PR. The marker comment counts
@@ -269,6 +289,9 @@ jobs:
             Reply in each comment's thread, in one or two short sentences: what you fixed, or why not.
               gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments/<comment id>/replies -f body='...'
             Before you push, pull the PR branch: another agent may have pushed to it. Then push your commits.
+            After you push, resolve the thread of each comment you fixed:
+              resolve-thread ${{ github.event.pull_request.number }} <comment id>
+            Leave the threads you did not fix open: the owner reads them.
             Do not ask Codex for a new review: it ignores requests from bots.
       # The PR to test: the one on the branch the agent ended on, or the PR commented on.
       # The tester runs once per PR, when it has no report yet, and again on "@claude test".
