@@ -16,7 +16,7 @@ pub struct Reading {
     pub mem_total: u64,
     /// The CPU package, in °C. None when no sensor is known.
     pub temp: Option<f64>,
-    /// The CPU slowed down to cool off since the last reading. None when the
+    /// The CPU slows down to cool off. None when the
     /// system does not tell (most AMD CPUs): then only the temperature counts.
     pub throttled: Option<bool>,
     /// Bytes per second, all interfaces but loopback.
@@ -52,6 +52,8 @@ pub struct Sampler {
     net: (u64, u64),
     /// Intel's thermal throttle counters, summed over all CPUs.
     throttles: Option<u64>,
+    /// The temperature when the counters last grew, while the CPU still throttles.
+    hot_at: Option<f64>,
     at: Instant,
     uid: u32,
     /// Executable name to (app name, icon), from the installed .desktop files.
@@ -61,7 +63,7 @@ pub struct Sampler {
 impl Sampler {
     pub fn new() -> Self {
         let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
-        let mut this = Self { cpu: (0, 0), procs: HashMap::new(), net: (0, 0), throttles: None, at: Instant::now(), uid, apps: desktop_apps() };
+        let mut this = Self { cpu: (0, 0), procs: HashMap::new(), net: (0, 0), throttles: None, hot_at: None, at: Instant::now(), uid, apps: desktop_apps() };
         // A first reading sets the counters; rates start with the next one.
         this.read();
         this
@@ -87,7 +89,7 @@ impl Sampler {
         r.temp = cpu_temp();
         let count = throttle_count();
         r.throttled = match (count, self.throttles) {
-            (Some(now), Some(before)) => Some(now > before),
+            (Some(now), Some(before)) => Some(still_throttles(&mut self.hot_at, now > before, r.temp)),
             (Some(_), None) => Some(false),
             (None, _) => cooling_on(&cpu_cooling()),
         };
@@ -269,6 +271,26 @@ fn throttle_count() -> Option<u64> {
     sum
 }
 
+/// Intel counts a throttle when it starts, not while it lasts. So once the
+/// count grows, the CPU still throttles until it cools a few degrees below
+/// the temperature it had then, like the kernel's own check.
+fn still_throttles(hot_at: &mut Option<f64>, grew: bool, temp: Option<f64>) -> bool {
+    if grew {
+        *hot_at = temp;
+        return true;
+    }
+    match (*hot_at, temp) {
+        (Some(start), Some(t)) if t > start - COOLED => true,
+        _ => {
+            *hot_at = None;
+            false
+        }
+    }
+}
+
+/// Degrees below the start of a throttle that mean it is over.
+const COOLED: f64 = 5.0;
+
 /// (type, cur_state) of each thermal cooling device that slows a CPU down.
 /// ARM boards have one per CPU cluster ("cpufreq-cpu0").
 fn cpu_cooling() -> Vec<(String, u64)> {
@@ -357,6 +379,20 @@ mod tests {
         assert_eq!(cooling_on(&[d("Processor", 2), d("Fan", 1)]), None);
         assert_eq!(cooling_on(&[d("cpufreq-cpu0", 0), d("cpufreq-cpu4", 0)]), Some(false));
         assert_eq!(cooling_on(&[d("cpufreq-cpu0", 0), d("cpufreq-cpu4", 3)]), Some(true));
+    }
+
+    #[test]
+    fn a_throttle_lasts_until_the_cpu_cools() {
+        let mut hot_at = None;
+        assert!(!still_throttles(&mut hot_at, false, Some(90.0)));
+        assert!(still_throttles(&mut hot_at, true, Some(90.0)), "the count grows");
+        assert!(still_throttles(&mut hot_at, false, Some(88.0)), "no new count, still hot");
+        assert!(!still_throttles(&mut hot_at, false, Some(84.0)), "cooled off");
+        assert!(!still_throttles(&mut hot_at, false, Some(89.0)), "over until the count grows again");
+        // No sensor: only a growing count tells.
+        let mut hot_at = None;
+        assert!(still_throttles(&mut hot_at, true, None));
+        assert!(!still_throttles(&mut hot_at, false, None));
     }
 
     #[test]
