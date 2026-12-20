@@ -63,13 +63,24 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let button = gtk::Button::builder().child(&row).css_classes(["flat"]).tooltip_text("Battery Details").build();
         let open = ctx.quick_page_opener(PAGE);
         button.connect_clicked(move |_| open());
-        let btn = button.clone();
-        b.state.subscribe(move |b| {
-            label.set_label(&format!("{:.0} %", b.percent));
-            nirikara_core::widgets::name(&btn, &format!("Battery Details, {:.0} %", b.percent));
-            icon.set_icon_name(Some(&b.icon));
-            btn.set_visible(b.present);
+        // A desktop has no battery, but may have wireless devices: then the button opens their list.
+        let (btn, battery) = (button.clone(), b.clone());
+        let refresh = Rc::new(move || {
+            let (b, devices) = (battery.state.get(), battery.peripherals.get());
+            if b.present {
+                label.set_label(&format!("{:.0} %", b.percent));
+                nirikara_core::widgets::name(&btn, &format!("Battery Details, {:.0} %", b.percent));
+                icon.set_icon_name(Some(&b.icon));
+            } else if let Some(d) = devices.first() {
+                label.set_label("Devices");
+                nirikara_core::widgets::name(&btn, "Battery of Devices");
+                icon.set_icon_name(Some(&d.icon));
+            }
+            btn.set_visible(b.present || !devices.is_empty());
         });
+        let r = refresh.clone();
+        b.state.subscribe(move |_| r());
+        b.peripherals.subscribe(move |_| refresh());
         button.upcast()
     });
 

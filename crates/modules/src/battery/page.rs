@@ -17,10 +17,13 @@ pub fn page(battery: &Rc<Battery>, back: impl Fn() + 'static) -> gtk::Box {
     let top = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_start(4).build();
     top.append(&level);
     top.append(&status);
-    page.append(&top);
+    // The laptop's battery. A desktop has none: then the page only lists the devices.
+    let own = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
+    own.append(&top);
+    page.append(&own);
 
     let graph = Graph::new();
-    page.append(&graph.root);
+    own.append(&graph.root);
 
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).margin_top(4).build();
     let power = value_row(&list, "Power Use");
@@ -38,7 +41,7 @@ pub fn page(battery: &Rc<Battery>, back: impl Fn() + 'static) -> gtk::Box {
             b.set_charge_limit(row.is_active(), move || r.set_sensitive(true));
         }
     });
-    page.append(&list);
+    own.append(&list);
 
     let devices_title = gtk::Label::builder().label("Devices").css_classes(["heading"]).xalign(0.0).margin_top(4).build();
     let devices = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
@@ -62,6 +65,7 @@ pub fn page(battery: &Rc<Battery>, back: impl Fn() + 'static) -> gtk::Box {
 
     let (g, l) = (graph.clone(), list.clone());
     battery.state.subscribe(move |b: &BatteryState| {
+        own.set_visible(b.present);
         level.set_label(&format!("{:.0} %", b.percent));
         status.set_label(&status_text(b));
         power.0.set_title(if b.charging { "Charging Power" } else { "Power Use" });

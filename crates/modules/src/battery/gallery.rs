@@ -72,6 +72,13 @@ pub fn add(battery: &Rc<Battery>, profiles: &PowerProfiles, reg: &mut Registry) 
         b.peripherals.update(fake_peripherals());
         i.open_quick(PAGE);
     });
+    let b = battery.clone();
+    reg.gallery_story("Battery: devices only", move |i| {
+        b.state.update(BatteryState::default());
+        b.history.update(Vec::new());
+        b.peripherals.update(fake_peripherals());
+        i.open_quick(PAGE);
+    });
     for (name, percent) in [("Island: battery low", 9.0), ("Island: battery critical", 3.0)] {
         let b = battery.clone();
         reg.gallery_story(name, move |_| b.state.update(sample(percent, false)));
