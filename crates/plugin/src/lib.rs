@@ -42,12 +42,12 @@ pub const API: u32 = 1;
 /// The `.plugin` key that holds the API version (`X-Niri-Shell-API`).
 pub const API_KEY: &str = "Niri-Shell-API";
 
-/// Set by `nirikara_core::enable_fake()`, in the gallery, before it loads plugins.
-pub const GALLERY_ENV: &str = "NIRIKARA_GALLERY";
+/// The gallery's program name. `nirikara_core::enable_fake()` sets it, before it loads plugins.
+pub const GALLERY: &str = "nirikara-gallery";
 
 /// True in the gallery: show fake data, and run no service.
 pub fn is_gallery() -> bool {
-    std::env::var_os(GALLERY_ENV).is_some()
+    glib::prgname().as_deref() == Some(GALLERY)
 }
 
 /// The extension points.

@@ -139,7 +139,7 @@ peas_register_types (PeasObjectModule *module)
 
 The gallery loads plugins too, so you can see them in every state. There, a
 plugin must not touch the system: `nirikara_plugin::is_gallery()` is
-true (from C: the `NIRIKARA_GALLERY` environment variable is set). Show
+true (from C: `g_get_prgname()` is `"nirikara-gallery"`). Show
 fake data instead of starting your service, and add a `NirikaraGalleryKnobs`
 extension whose rows change that data. The plugins of this repository do it.
 A plugin's island page gets its own story in the gallery's list, under the
