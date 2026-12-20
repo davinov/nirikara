@@ -16,8 +16,9 @@ pub struct Reading {
     pub mem_total: u64,
     /// The CPU package, in °C. None when no sensor is known.
     pub temp: Option<f64>,
-    /// The CPU slows down to cool off. None when the
-    /// system does not tell (most AMD CPUs): then only the temperature counts.
+    /// The CPU slows down to cool off. None when the system does not tell
+    /// (most AMD CPUs), or not yet (Intel, before its first throttle since
+    /// the start): then only the temperature counts.
     pub throttled: Option<bool>,
     /// Bytes per second, all interfaces but loopback.
     pub net_down: f64,
@@ -54,6 +55,9 @@ pub struct Sampler {
     throttles: Option<u64>,
     /// The temperature when the counters last grew, while the CPU still throttles.
     hot_at: Option<f64>,
+    /// The counters grew once since the start. Before that, a throttle that
+    /// began earlier is not seen, so the temperature limit counts.
+    seen_throttle: bool,
     at: Instant,
     uid: u32,
     /// Executable name to (app name, icon), from the installed .desktop files.
@@ -63,7 +67,7 @@ pub struct Sampler {
 impl Sampler {
     pub fn new() -> Self {
         let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
-        let mut this = Self { cpu: (0, 0), procs: HashMap::new(), net: (0, 0), throttles: None, hot_at: None, at: Instant::now(), uid, apps: desktop_apps() };
+        let mut this = Self { cpu: (0, 0), procs: HashMap::new(), net: (0, 0), throttles: None, hot_at: None, seen_throttle: false, at: Instant::now(), uid, apps: desktop_apps() };
         // A first reading sets the counters; rates start with the next one.
         this.read();
         this
@@ -89,8 +93,12 @@ impl Sampler {
         r.temp = cpu_temp();
         let count = throttle_count();
         r.throttled = match (count, self.throttles) {
-            (Some(now), Some(before)) => Some(still_throttles(&mut self.hot_at, now > before, r.temp)),
-            (Some(_), None) => Some(false),
+            (Some(now), Some(before)) => {
+                self.seen_throttle |= now > before;
+                let on = still_throttles(&mut self.hot_at, now > before, r.temp);
+                self.seen_throttle.then_some(on)
+            }
+            (Some(_), None) => None,
             (None, _) => cooling_on(&cpu_cooling()),
         };
         self.throttles = count;
