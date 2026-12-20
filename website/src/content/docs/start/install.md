@@ -37,7 +37,7 @@ Optional:
 On Arch Linux:
 
 ```sh
-sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager \
+sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager dnsmasq \
   pipewire-pulse wireplumber upower bluez power-profiles-daemon wl-clipboard
 ```
 
