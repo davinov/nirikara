@@ -1,10 +1,12 @@
 //! Network: Wi-Fi, wired and VPN, through NetworkManager.
-//! Status icon, Wi-Fi, hotspot and VPN tiles, and their sub-pages, and the Wi-Fi and VPN password prompt.
+//! Status icon, Wi-Fi, hotspot and VPN tiles, and their sub-pages, the Wi-Fi and VPN password prompt,
+//! and a notification to sign in on a captive portal.
 
 mod agent;
 mod gallery;
 mod hotspot_page;
 mod icons;
+mod portal;
 mod secret_page;
 mod service;
 mod vpn_auth;
@@ -35,6 +37,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         agent::register(&agent);
     }
     reg.modal_page(agent::PAGE, move |_| secret_page::build(&agent));
+    portal::watch(&net);
 
     let n = net.clone();
     reg.status_icon(move |_| {
@@ -84,12 +87,21 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let net = n.clone();
         tile.on_toggle(move |on| net.set_hotspot(on));
         tile.on_arrow(ctx.quick_page_opener("hotspot"));
-        let t = tile.clone();
-        n.state.subscribe(move |s| {
+        let (t, net) = (tile.clone(), n.clone());
+        let show = Rc::new(move || {
+            let s = net.state.get();
             // Hidden when no Wi-Fi card can run a hotspot.
             t.root.set_visible(s.hotspot_device.is_some());
-            t.set(s.hotspot.is_some(), s.hotspot.as_ref().map_or("", |h| h.ssid.as_str()));
+            let subtitle = match (&s.hotspot, net.hotspot_error.get()) {
+                (Some(h), _) => h.ssid.clone(),
+                (None, Some(_)) => "Could not start".into(),
+                (None, None) => String::new(),
+            };
+            t.set(s.hotspot.is_some(), &subtitle);
         });
+        let f = show.clone();
+        n.state.subscribe(move |_| f());
+        n.hotspot_error.subscribe(move |_| show());
         tile.root.upcast()
     });
 

@@ -32,12 +32,13 @@ Optional:
 | `evolution-data-server` | Calendar events |
 | `udisks2` | Removable drives |
 | `pacman-contrib` (Arch) | The System Updates plugin |
-| `xdg-terminal-exec` | The System Updates plugin, to open your default terminal |
+| `xdg-terminal-exec` | The System Updates, Failed Units and Containers plugins, to open your default terminal |
+| `docker` or `podman` | The Containers plugin. For Podman, run `systemctl --user enable --now podman.socket` |
 
 On Arch Linux:
 
 ```sh
-sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager \
+sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager dnsmasq \
   pipewire-pulse wireplumber upower bluez power-profiles-daemon wl-clipboard
 ```
 

@@ -8,6 +8,7 @@ pub mod battery;
 pub mod bluetooth;
 pub mod brightness;
 pub mod screenshots;
+pub mod security_key;
 pub mod clipboard;
 pub mod emoji;
 pub mod dark_style;
@@ -16,6 +17,7 @@ pub mod events;
 mod gl;
 pub use gl::gpu_name;
 pub mod glow;
+pub mod kbd_backlight;
 pub mod keyboard;
 pub mod launcher;
 pub mod lock;
@@ -85,6 +87,7 @@ pub fn all() -> Vec<Module> {
         bluetooth::MODULE,
         sound::MODULE,
         brightness::MODULE,
+        kbd_backlight::MODULE,
         power_profiles::MODULE,
         dark_style::MODULE,
         night_light::MODULE,
@@ -105,6 +108,7 @@ pub fn all() -> Vec<Module> {
         lock::MODULE,
         polkit::MODULE,
         drives::MODULE,
+        security_key::MODULE,
         // After the other modules with a status icon: the battery last.
         battery::MODULE,
         workspaces::MODULE,

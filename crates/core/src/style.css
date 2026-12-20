@@ -112,12 +112,16 @@ window.shell {
   padding: 0 5px;
 }
 
-/* Volume and brightness, under the island; attached, it hangs from it. */
+/* Volume, brightness and notices, under the island; attached, it hangs from it. */
 .osd-pane {
   margin-top: 6px;
 }
 .ears.attached-top > .osd-pane {
   margin-top: 0;
+}
+/* One row per message, each as tall as the island. */
+.osd-row {
+  min-height: 34px;
 }
 
 .island-page.panel {
