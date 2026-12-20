@@ -143,6 +143,23 @@ async fn focused() -> Window {
     last_focused(&serde_json::from_str(&out).unwrap_or_default())
 }
 
+/// niri's id of the window that has the keyboard now. None when no window has
+/// it: a layer surface (a launcher, a lock screen) may have it instead.
+async fn focused_now() -> Option<u64> {
+    if is_gallery() {
+        return Some(1);
+    }
+    let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
+    let argv = ["niri", "msg", "--json", "windows"].map(std::ffi::OsStr::new);
+    let proc = gio::Subprocess::newv(&argv, flags).ok()?;
+    let (Some(out), _) = proc.communicate_utf8_future(None).await.ok()? else { return None };
+    current_focus(&serde_json::from_str(&out).unwrap_or_default())
+}
+
+fn current_focus(windows: &serde_json::Value) -> Option<u64> {
+    windows.as_array()?.iter().find(|w| w["is_focused"].as_bool() == Some(true))?["id"].as_u64()
+}
+
 /// The window that had the focus last. While the island has the keyboard,
 /// niri says no window has the focus: its focus time still tells.
 fn last_focused(windows: &serde_json::Value) -> Window {
@@ -527,9 +544,10 @@ impl Page {
                     if p.is_shown() || p.opened.get() != opened || shell_has_keyboard() {
                         return;
                     }
-                    // The user went to another window meanwhile: the keys
-                    // could land in a chat or a terminal.
-                    if target.is_none() || focused().await.id != target {
+                    // The user went to another window meanwhile, or another
+                    // program's layer (a launcher) has the keyboard: the keys
+                    // could land in a chat, a terminal or a search.
+                    if target.is_none() || focused_now().await != target {
                         return;
                     }
                     let text = if !username.is_empty() { format!("{username}	{password}") } else { password };
@@ -721,6 +739,18 @@ mod tests {
         let w = last_focused(&windows);
         assert_eq!((w.id, w.app_id.as_str()), (Some(2), "org.mozilla.firefox"));
         assert_eq!(last_focused(&serde_json::json!([])).id, None);
+    }
+
+    #[test]
+    fn finds_the_window_focused_now() {
+        // A layer surface has the keyboard: no window is focused, even the one focused last.
+        let windows = serde_json::json!([
+            { "id": 1, "is_focused": false, "focus_timestamp": { "secs": 10, "nanos": 9 } },
+            { "id": 2, "is_focused": false, "focus_timestamp": { "secs": 10, "nanos": 5 } },
+        ]);
+        assert_eq!(current_focus(&windows), None);
+        let windows = serde_json::json!([{ "id": 1, "is_focused": false }, { "id": 2, "is_focused": true }]);
+        assert_eq!(current_focus(&windows), Some(2));
     }
 
     #[test]
