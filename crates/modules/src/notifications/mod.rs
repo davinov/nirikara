@@ -12,12 +12,13 @@ pub use calendar::{CALENDAR_ITEMS, CalendarItem, UNDER_CALENDAR, UnderCalendar};
 pub use service::*;
 
 use adw::prelude::*;
+use nirikara_core::island::Island;
 use nirikara_core::module::Page;
 use nirikara_core::prefs::{spin_row, switch_row};
 use nirikara_core::widgets::tile::Tile;
 use nirikara_core::{Module, Registry, Shell, css};
-use std::cell::Cell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
 pub const MODULE: Module = Module { id: "notifications", title: "Notifications", icon: "preferences-system-notifications-symbolic", description: "Shows the apps' notifications in the island, and keeps them next to the calendar.", start, prefs };
 
@@ -74,8 +75,20 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 /// A new notification shows on the focused island, unless Do Not Disturb is on.
 fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
     // The notification on screen. It may differ from `svc.popup`: a new one
-    // does not cover a popup the user types a reply in.
+    // does not cover a popup the user types a reply in. When its buttons
+    // change, the island that shows it updates the card in place.
     let shown = Rc::new(Cell::new(None::<u32>));
+    let shown_on = Rc::new(RefCell::new(Weak::<Island>::new()));
+    let sh = shown.clone();
+    let on = shown_on.clone();
+    let s = svc.clone();
+    svc.changed.subscribe(move |n| {
+        if let Some(n) = n.as_ref().filter(|n| sh.get() == Some(n.id))
+            && let Some(island) = on.borrow().upgrade()
+        {
+            island.update_popup(&card::card(n, &s));
+        }
+    });
     let weak = Rc::downgrade(shell);
     let sh = shown.clone();
     svc.closed.subscribe(move |id| {
@@ -101,6 +114,7 @@ fn route_popups(shell: &Rc<Shell>, svc: &Rc<Notifications>) {
                     && i.show_popup(&card::card(n, &s), timeout)
                 {
                     shown.set(Some(n.id));
+                    *shown_on.borrow_mut() = Rc::downgrade(&i);
                 }
             }
             _ => {

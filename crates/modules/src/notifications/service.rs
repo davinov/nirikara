@@ -64,6 +64,9 @@ pub struct Notifications {
     /// The id of the last closed notification, so its popup can go even when
     /// `popup` already holds a newer one.
     pub closed: Rc<Observable<u32>>,
+    /// The last notification whose buttons changed, so its popup can change
+    /// in place.
+    pub changed: Rc<Observable<Option<Notification>>>,
     conn: RefCell<Option<gio::DBusConnection>>,
     /// The exported object, removed when the module stops.
     registration: RefCell<Option<gio::RegistrationId>>,
@@ -118,6 +121,7 @@ impl Notifications {
             next_id: Cell::new(1),
             own: RefCell::new(HashMap::new()),
             closed: Observable::new(0),
+            changed: Observable::new(None),
             reply_to: RefCell::new(HashMap::new()),
         });
         if !bus {
@@ -288,12 +292,10 @@ impl Notifications {
         if n.actions == actions {
             return;
         }
-        n.actions = actions.clone();
+        n.actions = actions;
+        let n = n.clone();
         self.list.set(list);
-        if let Some(mut p) = self.popup.get().filter(|p| p.id == id) {
-            p.actions = actions;
-            self.popup.set(Some(p));
-        }
+        self.changed.set(Some(n));
     }
 
     /// Shows a notification, and keeps it in the list unless `transient`.
@@ -479,6 +481,7 @@ mod tests {
         assert_eq!(list.iter().map(|n| n.id).collect::<Vec<_>>(), [other, id]);
         assert_eq!(list[1].actions, [("power-saver".to_string(), "Power Saver".to_string())]);
         assert_eq!(svc.popup.get().map(|n| n.id), Some(other));
+        assert_eq!(svc.changed.get().map(|n| n.id), Some(id));
     }
 
     #[test]

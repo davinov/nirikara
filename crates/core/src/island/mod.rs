@@ -470,6 +470,15 @@ impl Island {
         true
     }
 
+    /// Puts `content` in place of the popup on screen, and keeps its timeout.
+    /// Does nothing when no popup shows.
+    pub fn update_popup(&self, content: &impl IsA<gtk::Widget>) {
+        if self.is(POPUP) && !self.replying() {
+            widgets::clear(&self.popup);
+            self.popup.append(content);
+        }
+    }
+
     /// Collapses the island if it shows `page`.
     pub fn close(&self, page: &str) {
         if self.is(page) {
