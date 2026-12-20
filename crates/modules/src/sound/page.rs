@@ -19,7 +19,7 @@ pub fn page(audio: &Rc<Audio>, back: impl Fn() + 'static) -> gtk::Box {
         &gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
-            .max_content_height(400)
+            .max_content_height(560)
             .child(&content)
             .build(),
     );
@@ -77,31 +77,41 @@ fn apps(audio: &Rc<Audio>) -> gtk::Box {
     root
 }
 
+/// App icon, then the name above a slider. The slider's button mutes the app.
 fn app_row(audio: &Rc<Audio>, list: &gtk::ListBox, s: &Stream) -> Slider {
-    let slider = Slider::new(&s.icon, &format!("{} volume", s.name));
+    let slider = Slider::new("audio-volume-high-symbolic", &format!("{} volume", s.name));
     widgets::name(&slider.icon, &format!("Mute {}", s.name));
     let (a, index) = (audio.clone(), s.index);
     slider.on_change(move |v| a.set_stream_volume(index, v));
     let a = audio.clone();
     slider.icon.connect_clicked(move |_| a.toggle_stream_mute(index));
-    let name = gtk::Label::builder().label(&s.name).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
-    let column = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .margin_top(8)
-        .margin_bottom(4)
+    let icon = gtk::Image::builder().icon_name(&s.icon).pixel_size(32).valign(gtk::Align::Center).build();
+    let name = gtk::Label::builder()
+        .label(&s.name)
+        .xalign(0.0)
+        .margin_start(6)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
+    column.append(&name);
+    column.append(&slider.root);
+    let row = gtk::Box::builder()
+        .spacing(10)
+        .margin_top(6)
+        .margin_bottom(6)
         .margin_start(12)
         .margin_end(12)
         .build();
-    column.append(&name);
-    column.append(&slider.root);
-    list.append(&gtk::ListBoxRow::builder().activatable(false).child(&column).build());
+    row.append(&icon);
+    row.append(&column);
+    list.append(&gtk::ListBoxRow::builder().activatable(false).child(&row).build());
     slider
 }
 
-/// A muted app shows the muted icon in place of its own.
+/// The button shows the muted icon when the app is muted.
 fn show(slider: &Slider, s: &Stream) {
-    slider.icon.set_icon_name(if s.muted { "audio-volume-muted-symbolic" } else { &s.icon });
+    let icon = if s.muted { "audio-volume-muted-symbolic" } else { "audio-volume-high-symbolic" };
+    slider.icon.set_icon_name(icon);
     let pressed = if s.muted { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False };
     slider.icon.update_state(&[gtk::accessible::State::Pressed(pressed)]);
     slider.set(s.volume);
