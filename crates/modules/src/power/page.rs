@@ -1,14 +1,16 @@
 //! Power menu. Actions that end the session ask for a second click.
 
 use super::inhibitors::{self, Inhibitor};
-use super::session;
-use gtk::prelude::*;
-use nirikara_core::Shell;
+use super::session::{self, Targets};
+use adw::prelude::*;
 use nirikara_core::island::Island;
+use nirikara_core::{Observable, Shell, widgets};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 type Action = Rc<dyn Fn()>;
+/// Shows the confirm view: the question, the button's label, and the action.
+type Ask = Rc<dyn Fn(&str, &str, Action)>;
 
 /// Fake blocks for the gallery. None: ask logind.
 pub type Fake = Rc<RefCell<Option<Vec<Inhibitor>>>>;
@@ -21,7 +23,7 @@ pub struct Power {
 }
 
 impl Power {
-    pub fn new(shell: &Rc<Shell>, island: Weak<Island>, fake: Fake) -> Rc<Self> {
+    pub fn new(shell: &Rc<Shell>, island: Weak<Island>, targets: &Rc<Observable<Targets>>, fake: Fake) -> Rc<Self> {
         let root = gtk::Stack::builder()
             .css_classes(["island-page", "panel"])
             .vhomogeneous(false)
@@ -41,6 +43,16 @@ impl Power {
         confirm_box.append(&question);
         confirm_box.append(&buttons);
 
+        let ask: Ask = {
+            let (root, pending, question, confirm) = (root.clone(), pending.clone(), question.clone(), confirm.clone());
+            Rc::new(move |q, label, action| {
+                question.set_label(q);
+                confirm.set_label(label);
+                pending.replace(Some(action));
+                root.set_visible_child_name("confirm");
+            })
+        };
+
         let row = gtk::Box::builder().spacing(14).build();
         let entries: [(&str, &str, bool, Action); 4] = [
             ("weather-clear-night-symbolic", "Suspend", false, Rc::new(session::suspend)),
@@ -51,21 +63,13 @@ impl Power {
             ("system-reboot-symbolic", "Restart", true, Rc::new(session::reboot)),
             ("system-shutdown-symbolic", "Power Off", true, Rc::new(session::power_off)),
         ];
-        for (icon, label, ask, action) in entries {
-            let button = gtk::Button::builder().icon_name(icon).css_classes(["circular", "power-button"]).build();
-            nirikara_core::widgets::name(&button, label);
-            let item = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
-            item.append(&button);
-            item.append(&gtk::Label::builder().label(label).css_classes(["caption"]).build());
+        for (icon, label, needs_ok, action) in entries {
+            let (item, split, button) = round(icon, label);
             row.append(&item);
-            let (root, island, pending, question, confirm) =
-                (root.clone(), island.clone(), pending.clone(), question.clone(), confirm.clone());
+            let (island, ask) = (island.clone(), ask.clone());
             button.connect_clicked(move |_| {
-                if ask {
-                    question.set_label(&format!("{label}?"));
-                    confirm.set_label(label);
-                    pending.replace(Some(action.clone()));
-                    root.set_visible_child_name("confirm");
+                if needs_ok {
+                    ask(&format!("{label}?"), label, action.clone());
                 } else {
                     if let Some(i) = island.upgrade() {
                         i.collapse();
@@ -73,6 +77,23 @@ impl Power {
                     action();
                 }
             });
+            if label == "Restart" {
+                // A split button, like the quick settings tiles. The arrow opens the
+                // list of places to restart to, when the system has some.
+                let arrow = gtk::Button::builder().icon_name("go-next-symbolic").css_classes(["power-arrow"]).build();
+                widgets::name(&arrow, "Restart To");
+                let r = root.clone();
+                arrow.connect_clicked(move |_| r.set_visible_child_name("restart-to"));
+                split.append(&arrow);
+                targets.subscribe(move |t| {
+                    arrow.set_visible(t.any());
+                    if t.any() {
+                        split.add_css_class("split");
+                    } else {
+                        split.remove_css_class("split");
+                    }
+                });
+            }
         }
         // The apps that block suspend or shutdown, below the buttons.
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
@@ -84,6 +105,7 @@ impl Power {
         page.append(&blocks);
         root.add_named(&page, Some("buttons"));
         root.add_named(&confirm_box, Some("confirm"));
+        root.add_named(&restart_to(&root, targets, &ask), Some("restart-to"));
 
         let r = root.clone();
         cancel.connect_clicked(move |_| r.set_visible_child_name("buttons"));
@@ -136,4 +158,50 @@ impl Power {
         }
         self.blocks.set_visible(!blocks.is_empty());
     }
+}
+
+/// A round button with its label below. Returns the item, the box around
+/// the button (an arrow can join it there), and the button.
+fn round(icon: &str, label: &str) -> (gtk::Box, gtk::Box, gtk::Button) {
+    let button = gtk::Button::builder().icon_name(icon).css_classes(["circular", "power-button"]).build();
+    widgets::name(&button, label);
+    let split = gtk::Box::builder().css_classes(["power-split"]).halign(gtk::Align::Center).build();
+    split.append(&button);
+    let item = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+    item.append(&split);
+    item.append(&gtk::Label::builder().label(label).css_classes(["caption"]).build());
+    (item, split, button)
+}
+
+/// The list of places to restart to: the firmware setup, then each boot entry.
+fn restart_to(root: &gtk::Stack, targets: &Rc<Observable<Targets>>, ask: &Ask) -> gtk::Box {
+    let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).width_request(320).build();
+    let r = root.clone();
+    page.append(&widgets::header("Restart To", move || r.set_visible_child_name("buttons"), None));
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    page.append(&list);
+
+    let ask = ask.clone();
+    targets.subscribe(move |t| {
+        list.remove_all();
+        let add = |icon: &str, name: String, entry: Option<String>| {
+            let row = adw::ActionRow::builder().title(&name).activatable(true).build();
+            row.add_prefix(&gtk::Image::from_icon_name(icon));
+            let ask = ask.clone();
+            row.connect_activated(move |_| {
+                let entry = entry.clone();
+                ask(&format!("Restart to {name}?"), "Restart", Rc::new(move || session::reboot_to(entry.clone())));
+            });
+            list.append(&row);
+        };
+        if t.firmware {
+            add("application-x-firmware-symbolic", "Firmware Setup".into(), None);
+        }
+        for id in &t.entries {
+            if let Some(name) = session::entry_name(id) {
+                add("drive-harddisk-system-symbolic", name, Some(id.clone()));
+            }
+        }
+    });
+    page
 }

@@ -7,6 +7,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use nirikara_core::module::Page;
 use nirikara_core::niri::NiriState;
+use nirikara_core::display::title;
 use nirikara_core::{Ctx, Module, Observable, Registry, Shell, cmd, widgets};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -121,25 +122,6 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         Page { widget: page(&shell, &m, ctx).upcast(), on_show: None, on_hide: None }
     });
     reg.gallery_story("Mirror", |i| i.show(PAGE));
-}
-
-/// What a user knows an output by: the model of the screen. A laptop panel
-/// has no useful model, so it is "Built-in display". The connector (`eDP-1`)
-/// stays as the subtitle.
-fn title(connector: &str) -> String {
-    let internal = ["eDP", "LVDS", "DSI"].iter().any(|p| connector.starts_with(p));
-    if internal {
-        return "Built-in display".into();
-    }
-    let model = gtk::gdk::Display::default().and_then(|d| {
-        let monitors = d.monitors();
-        (0..monitors.n_items()).filter_map(|i| monitors.item(i).and_downcast::<gtk::gdk::Monitor>()).find(|m| m.connector().as_deref() == Some(connector)).and_then(|m| m.model())
-    });
-    // Some screens report a raw id like "0x1234".
-    match model {
-        Some(m) if !m.is_empty() && !m.starts_with("0x") => m.to_string(),
-        _ => "External display".into(),
-    }
 }
 
 /// What the page shows: while a mirror runs, what it shows and a Stop button.

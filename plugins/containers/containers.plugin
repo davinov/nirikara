@@ -1,0 +1,6 @@
+[Plugin]
+Module=containers
+Name=Containers
+Icon=container-symbolic
+Description=Your running Docker and Podman containers, with their image, state and ports. Stop or restart one, or read its logs in your default terminal
+X-Niri-Shell-API=2

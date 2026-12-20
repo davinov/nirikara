@@ -2,3 +2,13 @@
   min-width: 56px;
   min-height: 56px;
 }
+
+/* Restart with its arrow: one pill, split in two, like the quick settings tiles. */
+.power-split.split > .power-button {
+  border-radius: 99px 0 0 99px;
+}
+.power-split > .power-arrow {
+  min-height: 56px;
+  padding: 0 8px;
+  border-radius: 0 99px 99px 0;
+}

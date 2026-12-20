@@ -3,7 +3,7 @@ name = "nirikara-plugin-updates"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "nirikara plugin: pending updates, from pacman, the AUR, Flatpak or any command"
+description = "nirikara plugin: pending updates, from pacman, the AUR, Flatpak, fwupd or any command"
 
 [lib]
 name = "updates"

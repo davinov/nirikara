@@ -51,6 +51,8 @@ pub struct NetworkState {
     pub primary: Primary,
     pub access_points: Vec<AccessPoint>,
     pub vpns: Vec<Vpn>,
+    /// NetworkManager found a captive portal: the user must sign in on a web page.
+    pub portal: bool,
     /// The Wi-Fi device that can run a hotspot, if any.
     pub hotspot_device: Option<String>,
     /// The hotspot, while it runs.
@@ -103,7 +105,7 @@ fn without_connection(devices: &str, uuid: Option<&str>) -> String {
     devices.lines().filter(|l| split_terse(l).last().map(String::as_str) != Some(uuid)).collect::<Vec<_>>().join("\n")
 }
 
-fn parse(radio: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
+fn parse(radio: &str, connectivity: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
     let saved: Vec<Vec<String>> = rows(conns).collect();
     let mut access_points: Vec<AccessPoint> = Vec::new();
     for f in rows(aps) {
@@ -153,7 +155,15 @@ fn parse(radio: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
         .collect();
 
     let wifi_device = !wifi_devices(devices).is_empty();
-    NetworkState { wifi_device, wifi_enabled: radio.trim() == "enabled", primary, access_points, vpns, ..Default::default() }
+    NetworkState {
+        wifi_device,
+        wifi_enabled: radio.trim() == "enabled",
+        primary,
+        access_points,
+        vpns,
+        portal: connectivity.trim() == "portal",
+        ..Default::default()
+    }
 }
 
 impl Network {
@@ -195,6 +205,7 @@ impl Network {
         let state = self.state.clone();
         nirikara_core::spawn(async move {
             let radio = cmd::run(&["nmcli", "radio", "wifi"]).await.unwrap_or_default();
+            let connectivity = cmd::run(&["nmcli", "-t", "-f", "CONNECTIVITY", "general"]).await.unwrap_or_default();
             let devices = cmd::run(&["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION,CON-UUID", "device"]).await;
             let aps = cmd::run(&[
                 "nmcli",
@@ -229,7 +240,12 @@ impl Network {
             // Another Wi-Fi card can still be connected.
             let others = without_connection(&devices, hotspot.as_ref().map(|h| h.uuid.as_str()));
             let wifi_device = !wifi_devices(&devices).is_empty();
-            state.update(NetworkState { wifi_device, hotspot_device, hotspot, ..parse(&radio, &others, &aps, &conns) });
+            state.update(NetworkState {
+                wifi_device,
+                hotspot_device,
+                hotspot,
+                ..parse(&radio, &connectivity, &others, &aps, &conns)
+            });
         });
     }
 
@@ -337,16 +353,30 @@ mod tests {
     fn parses_state() {
         let s = parse(
             "enabled\n",
+            "full\n",
             "wlan0:wifi:connected:Home:42\neth0:ethernet:unavailable::\nlo:loopback:connected (externally):lo:7\n",
             "*:Home:70:WPA2\n:Home:90:WPA2\n:Cafe:40:\n::30:WPA2\n",
             "Home:802-11-wireless:yes\nwork:vpn:no\nwg0:wireguard:yes\n",
         );
-        assert!(s.wifi_device && s.wifi_enabled);
+        assert!(s.wifi_device && s.wifi_enabled && !s.portal);
         assert_eq!(s.primary, Primary::Wifi { ssid: "Home".into(), signal: 70 });
         assert_eq!(s.access_points.len(), 2);
         assert!(s.access_points[0].active && s.access_points[0].known);
         assert!(!s.access_points[1].secure && !s.access_points[1].known);
         assert_eq!(s.vpns, vec![Vpn { name: "work".into(), active: false }, Vpn { name: "wg0".into(), active: true }]);
+    }
+
+    #[test]
+    fn parses_portal() {
+        let s = parse(
+            "enabled\n",
+            "portal\n",
+            "wlan0:wifi:connected:Hotel:42\n",
+            "*:Hotel:60:\n",
+            "Hotel:802-11-wireless:yes\n",
+        );
+        assert!(s.portal);
+        assert_eq!(s.primary, Primary::Wifi { ssid: "Hotel".into(), signal: 60 });
     }
 
     #[test]
