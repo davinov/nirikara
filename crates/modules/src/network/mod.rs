@@ -1,8 +1,9 @@
 //! Network: Wi-Fi, wired and VPN, through NetworkManager.
-//! Status icon, Wi-Fi and VPN tiles, and their sub-pages, and the Wi-Fi and VPN password prompt.
+//! Status icon, Wi-Fi, hotspot and VPN tiles, and their sub-pages, and the Wi-Fi and VPN password prompt.
 
 mod agent;
 mod gallery;
+mod hotspot_page;
 mod icons;
 mod secret_page;
 mod service;
@@ -79,6 +80,21 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
 
     let n = net.clone();
     reg.quick_tile(move |ctx| {
+        let tile = Tile::new("network-wireless-hotspot-symbolic", "Hotspot", true);
+        let net = n.clone();
+        tile.on_toggle(move |on| net.set_hotspot(on));
+        tile.on_arrow(ctx.quick_page_opener("hotspot"));
+        let t = tile.clone();
+        n.state.subscribe(move |s| {
+            // Hidden when no Wi-Fi card can run a hotspot.
+            t.root.set_visible(s.hotspot_device.is_some());
+            t.set(s.hotspot.is_some(), s.hotspot.as_ref().map_or("", |h| h.ssid.as_str()));
+        });
+        tile.root.upcast()
+    });
+
+    let n = net.clone();
+    reg.quick_tile(move |ctx| {
         let vpn = Tile::new("network-vpn-symbolic", "VPN", true);
         let net = n.clone();
         vpn.on_toggle(move |on| {
@@ -105,6 +121,10 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let n = net.clone();
     reg.quick_page("wifi", move |ctx| {
         crate::with_settings_link(wifi_page::page(&n, ctx.quick_page_opener("main")), ctx, "Wi-Fi Settings", "wifi")
+    });
+    let n = net.clone();
+    reg.quick_page("hotspot", move |ctx| {
+        crate::with_settings_link(hotspot_page::page(&n, ctx.quick_page_opener("main")), ctx, "Wi-Fi Settings", "wifi")
     });
     reg.quick_page("vpn", move |ctx| {
         crate::with_settings_link(vpn_page::page(&net, ctx.quick_page_opener("main")), ctx, "VPN Settings", "network")

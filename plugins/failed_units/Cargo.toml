@@ -1,0 +1,15 @@
+[package]
+name = "nirikara-plugin-failed-units"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "nirikara plugin: failed systemd units, to restart them or read their logs"
+
+[lib]
+name = "failed_units"
+crate-type = ["cdylib"]
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+nirikara-plugin.workspace = true

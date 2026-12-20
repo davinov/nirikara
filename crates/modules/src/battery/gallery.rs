@@ -18,6 +18,8 @@ fn sample(percent: f64, charging: bool) -> BatteryState {
         time_to_empty: if charging { 0 } else { (percent * 160.0) as i64 },
         time_to_full: if charging { ((100.0 - percent) * 70.0) as i64 } else { 0 },
         capacity: 91.0,
+        charge_limit_supported: false,
+        charge_limit: false,
     }
 }
 
@@ -44,6 +46,14 @@ pub fn add(battery: &Rc<Battery>, reg: &mut Registry) {
     story(reg, "Battery", 72.0, false, true);
     story(reg, "Battery: charging", 64.0, true, true);
     story(reg, "Battery: no history", 72.0, false, false);
+    for (name, on) in [("Battery: charge limit off", false), ("Battery: charge limit on", true)] {
+        let b = battery.clone();
+        reg.gallery_story(name, move |i| {
+            b.state.update(BatteryState { charge_limit_supported: true, charge_limit: on, ..sample(72.0, false) });
+            b.history.update(fake_history(72.0, false));
+            i.open_quick(PAGE);
+        });
+    }
 
     let row = section("Battery");
     let level = spin_row("Level %", 100.0, 5.0, 72.0);
