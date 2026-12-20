@@ -267,7 +267,7 @@ pub struct Monitor {
     pub memory: Alert,
     /// The CPU above `limit` °C.
     pub temperature: Alert,
-    /// Less than `limit` GB free in the home folder's disk.
+    /// Less than `limit` GB free in the home folder's disk, or in `/`.
     pub disk: Alert,
     /// Apps never warned about ("Don't warn about this app again").
     pub ignored_apps: Vec<String>,
