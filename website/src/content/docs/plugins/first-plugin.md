@@ -44,7 +44,7 @@ Module=hello
 Name=Hello
 Icon=face-smile-symbolic
 Description=A smile in the island, and a page that greets you
-X-Niri-Shell-API=1
+X-Niri-Shell-API=2
 ```
 
 - `Module` is the library's name, without `lib` and `.so`.

@@ -3,4 +3,4 @@ Module=kdeconnect
 Name=KDE Connect
 Icon=phone-symbolic
 Description=Your phone through KDE Connect: a tile with its battery, and a page to ring it, send the clipboard or browse its files
-X-Niri-Shell-API=1
+X-Niri-Shell-API=2
