@@ -1,7 +1,7 @@
 //! A nirikara plugin: an island icon with the number of pending updates. Hidden
 //! when the system is up to date. The updates come from a list of sources (pacman,
-//! the AUR, Flatpak, or the user's own): each one has a check command, which prints
-//! one line per update, and an update command. A click opens an island page with
+//! the AUR, Flatpak, firmware from fwupd, or the user's own): each one has a check
+//! command, which prints one line per update, and an update command. A click opens an island page with
 //! each source's count. It runs the update commands, of one source or of all
 //! sources with updates, in the default terminal (xdg-terminal-exec).
 //! Built as `libupdates.so`; install it next to `updates.plugin` (see the plugin docs in website/).
@@ -63,11 +63,18 @@ struct Preset {
     update: &'static str,
 }
 
-const PRESETS: [Preset; 4] = [
+/// `fwupdmgr get-updates` prints a block per device, so this reads its JSON and
+/// prints one line per device: "Name 1.2.2 -> 1.2.4". The device keys have 6
+/// spaces before them, the release keys 10. When the daemon fails, it prints an
+/// error object: its message goes to stderr, so the check counts as failed.
+const FWUPD_CHECK: &str = r#"fwupdmgr get-updates --json | awk -F'"' '/^      "Name"/ { n = $4; v = "" } /^      "Version"/ { v = $4 } /^          "Version"/ && n { print n " " v " -> " $4; n = "" } /^    "Message"/ { print $4 > "/dev/stderr"; exit 1 }'"#;
+
+const PRESETS: [Preset; 5] = [
     Preset { name: "pacman", program: "checkupdates", check: "checkupdates", update: "sudo pacman -Syu" },
     Preset { name: "AUR (paru)", program: "paru", check: "paru -Qua", update: "paru -Sua" },
     Preset { name: "AUR (yay)", program: "yay", check: "yay -Qua", update: "yay -Sua" },
     Preset { name: "Flatpak", program: "flatpak", check: "flatpak remote-ls --updates --columns=application", update: "flatpak update" },
+    Preset { name: "Firmware", program: "fwupdmgr", check: FWUPD_CHECK, update: "fwupdmgr update" },
 ];
 
 impl Preset {
@@ -114,13 +121,14 @@ fn updates(n: u32) -> String {
 }
 
 /// The gallery's fake counts: `n` from pacman, 2 from the AUR when `n` is not 0,
-/// and a Flatpak check that failed.
+/// a Flatpak check that failed, and 1 firmware update when `n` is not 0.
 fn fake(n: u32) -> Vec<(Source, Found)> {
     let lines = |n: u32, name: &str| (1..=n).map(|i| format!("{name}-{i} 1.{i}-1 -> 1.{}-1", i + 1)).collect();
     vec![
         (PRESETS[0].source(), Found { lines: lines(n, "package"), failed: false }),
         (PRESETS[1].source(), Found { lines: lines(if n > 0 { 2 } else { 0 }, "aur-package"), failed: false }),
         (PRESETS[3].source(), Found { lines: vec![], failed: true }),
+        (PRESETS[4].source(), Found { lines: if n > 0 { vec!["Integrated Webcam 1.2.2 -> 1.2.4".into()] } else { vec![] }, failed: false }),
     ]
 }
 
@@ -467,7 +475,15 @@ fn fill(list: &gtk::ListBox, menu: &gio::Menu, sources: &Sources, open: Option<u
     list.remove_all();
     let current = sources.borrow().clone();
     for (i, s) in current.iter().enumerate() {
-        let row = adw::ExpanderRow::builder().title(&s.name).subtitle(&s.check).expanded(open == Some(i)).build();
+        // The command is plain text, not markup ("&&" in it is fine), and long ones
+        // end with "…": the full command is in the "Check Command" field.
+        let row = adw::ExpanderRow::builder()
+            .title(&s.name)
+            .subtitle(&s.check)
+            .use_markup(false)
+            .subtitle_lines(1)
+            .expanded(open == Some(i))
+            .build();
         let remove = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
             .tooltip_text("Remove")
@@ -766,5 +782,70 @@ mod tests {
         let list = vec![PRESETS[0].source(), Source { name: "Mine".into(), ..Default::default() }];
         let value = toml::Value::try_from(&list).unwrap();
         assert_eq!(value.try_into::<Vec<Source>>().unwrap(), list);
+    }
+
+    /// Runs the fwupd check on `json`, as if `fwupdmgr` had printed it.
+    fn fwupd(json: &str) -> (String, String, bool) {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let check = FWUPD_CHECK.replace("fwupdmgr get-updates --json", "cat");
+        let mut child = Command::new("sh").args(["-c", &check]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(json.as_bytes()).unwrap();
+        let out = child.wait_with_output().unwrap();
+        (String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap(), out.status.success())
+    }
+
+    #[test]
+    fn the_fwupd_check_prints_one_line_per_device() {
+        // Cut from the real output of fwupd 2.1.10.
+        let json = r#"{
+  "Devices": [
+    {
+      "Name": "Integrated Webcam™",
+      "DeviceId": "08d460be0f1f9f128413f816022a6439e0078018",
+      "Summary": "Fake webcam",
+      "Version": "1.2.2",
+      "VersionLowest": "1.2.0",
+      "Releases": [
+        {
+          "Name": "Integrated Webcam",
+          "Summary": "Firmware for the fake webcam",
+          "Version": "1.2.4",
+          "Checksum": [
+            "0000000000000000000000000000000000000000"
+          ]
+        },
+        {
+          "Name": "Integrated Webcam",
+          "Version": "1.2.3"
+        }
+      ]
+    },
+    {
+      "Name": "System Firmware",
+      "Version": "0.0.3.17",
+      "Releases": [
+        {
+          "Name": "Laptop System Update",
+          "Version": "0.0.3.19"
+        }
+      ]
+    }
+  ]
+}"#;
+        assert_eq!(fwupd(json), ("Integrated Webcam™ 1.2.2 -> 1.2.4\nSystem Firmware 0.0.3.17 -> 0.0.3.19\n".into(), String::new(), true));
+        assert_eq!(fwupd("{\n  \"Devices\": [\n  ]\n}\n"), (String::new(), String::new(), true));
+    }
+
+    #[test]
+    fn the_fwupd_check_fails_when_the_daemon_does() {
+        let json = r#"{
+  "Error": {
+    "Domain": "g-dbus-error-quark",
+    "Code": 23,
+    "Message": "Failed to connect to daemon"
+  }
+}"#;
+        assert_eq!(fwupd(json), (String::new(), "Failed to connect to daemon\n".into(), false));
     }
 }
