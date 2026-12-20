@@ -33,6 +33,7 @@ pub mod plugins;
 pub mod power_profiles;
 pub mod privacy;
 pub mod sound;
+pub mod thunderbolt;
 pub mod tray;
 pub mod window_title;
 pub mod workspaces;
@@ -108,6 +109,7 @@ pub fn all() -> Vec<Module> {
         lock::MODULE,
         polkit::MODULE,
         drives::MODULE,
+        thunderbolt::MODULE,
         security_key::MODULE,
         // After the other modules with a status icon: the battery last.
         battery::MODULE,

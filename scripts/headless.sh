@@ -17,7 +17,9 @@
 #   --mock NAME  before the session starts, run a fake system service from
 #                python-dbusmock, on a system bus of its own: upower,
 #                networkmanager, bluez5 or power_profiles_daemon. Repeat it for
-#                several. Then give them devices with steps, for example:
+#                several. NAME may also be a template file, like
+#                scripts/mocks/bolt.py (its header says how to use it).
+#                Then give them devices with steps, for example:
 #                --do 'gdbus call --system -d org.freedesktop.UPower -o /org/freedesktop/UPower
 #                      -m org.freedesktop.DBus.Mock.AddDischargingBattery BAT0 Battery 30.0 3600'
 #                --do 'gdbus call --system -d org.freedesktop.NetworkManager
@@ -94,7 +96,7 @@ if [ -n "$mocks" ]; then
     mock_pids=$!
     wait_for "the system bus" '[ -S "$XDG_RUNTIME_DIR/system-bus" ]'
     for mock in $mocks; do
-        setsid python3 -m dbusmock --system --template "$mock" >"$logs/mock-$mock.log" 2>&1 &
+        setsid python3 -m dbusmock --system --template "$mock" >"$logs/mock-$(basename "$mock").log" 2>&1 &
         mock_pids="$mock_pids $!"
     done
     # The shell must find the services when it starts.
