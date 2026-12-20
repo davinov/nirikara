@@ -2,7 +2,7 @@
 //! serves the Docker API too, so one small HTTP client covers both. It talks
 //! to each socket that exists: rootless Podman (`$XDG_RUNTIME_DIR/podman/podman.sock`,
 //! from `podman.socket`) and Docker (`/var/run/docker.sock`).
-//! An island icon shows the number of running containers. It hides when no socket
+//! A wing item, next to the tray, shows the number of running containers. It hides when no socket
 //! answers, or when nothing runs. A click opens a page with one row per container:
 //! its image, state and ports, and buttons to stop it, restart it, or follow its
 //! logs in the default terminal (xdg-terminal-exec).
@@ -204,23 +204,23 @@ fn toggle_page() {
 }
 
 thread_local! {
-    /// The live icon object: the page and the gallery's knob read it.
-    static ICON: glib::WeakRef<ContainersIcon> = glib::WeakRef::new();
+    /// The live wing object: the page and the gallery's knob read it.
+    static WING: glib::WeakRef<ContainersWing> = glib::WeakRef::new();
 }
 
 mod imp {
     use super::*;
 
     #[derive(Default, glib::Properties)]
-    #[properties(wrapper_type = super::ContainersIcon)]
-    pub struct ContainersIcon {
+    #[properties(wrapper_type = super::ContainersWing)]
+    pub struct ContainersWing {
         /// Running containers, from every socket.
         #[property(get, set)]
         pub count: Cell<u32>,
         /// What the tooltip says. Notified when the list changes: the page redraws.
         #[property(get, set)]
         pub summary: RefCell<String>,
-        /// The icon shows: a socket answered, and a container runs.
+        /// The wing item shows: a socket answered, and a container runs.
         #[property(get, set)]
         pub shown: Cell<bool>,
         pub containers: RefCell<Vec<(Engine, Container)>>,
@@ -237,19 +237,19 @@ mod imp {
     }
 
     #[glib::object_subclass]
-    impl ObjectSubclass for ContainersIcon {
-        const NAME: &'static str = "NirikaraContainersIcon";
-        type Type = super::ContainersIcon;
+    impl ObjectSubclass for ContainersWing {
+        const NAME: &'static str = "NirikaraContainersWing";
+        type Type = super::ContainersWing;
     }
 
     #[glib::derived_properties]
-    impl ObjectImpl for ContainersIcon {
+    impl ObjectImpl for ContainersWing {
         /// The plugin turned on: read now, then on each step. A socket that
         /// comes or goes later is seen at the next read.
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
-            ICON.with(|i| i.set(Some(&*obj)));
+            WING.with(|i| i.set(Some(&*obj)));
             if is_gallery() {
                 self.pending.borrow_mut().insert("b2".into());
                 obj.show(true, fake());
@@ -279,10 +279,10 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct ContainersIcon(ObjectSubclass<imp::ContainersIcon>);
+    pub struct ContainersWing(ObjectSubclass<imp::ContainersWing>);
 }
 
-impl ContainersIcon {
+impl ContainersWing {
     /// `found`: a socket answered. The page redraws only when the list changed.
     fn show(&self, found: bool, containers: Vec<(Engine, Container)>) {
         let n = containers.len();
@@ -374,18 +374,22 @@ fn logs(engine: Engine, id: &str) {
     }
 }
 
-impl Extension for ContainersIcon {
+impl Extension for ContainersWing {
     fn create(&self) -> gtk::Widget {
-        let icon = gtk::Image::from_icon_name("package-x-generic-symbolic");
-        let label = gtk::Label::new(None);
-        let row = gtk::Box::builder().spacing(4).build();
-        row.append(&icon);
-        row.append(&label);
+        // GNOME's "container" icon, from the Icon Library dev kit (CC0). It is not
+        // installed with Adwaita: the plugin ships it next to its `.plugin` file.
+        let icon = gtk::Image::from_icon_name("container-symbolic");
+        let label = gtk::Label::builder().css_classes(["numeric"]).build();
+        let content = gtk::Box::builder().spacing(4).build();
+        content.append(&icon);
+        content.append(&label);
+        let button = gtk::Button::builder().child(&content).css_classes(["flat"]).build();
+        button.update_property(&[gtk::accessible::Property::Label("Containers")]);
+        button.connect_clicked(|_| toggle_page());
         self.bind_property("count", &label, "label").sync_create().build();
-        self.bind_property("shown", &row, "visible").sync_create().build();
-        // A click opens the island page: the shell handles it.
-        self.bind_property("summary", &row, "tooltip-text").sync_create().build();
-        row.upcast()
+        self.bind_property("shown", &button, "visible").sync_create().build();
+        self.bind_property("summary", &button, "tooltip-text").sync_create().build();
+        button.upcast()
     }
 }
 
@@ -414,7 +418,7 @@ impl Extension for ContainersKnobs {
         let section = adw::ExpanderRow::builder().title("Containers").subtitle("Plugin").build();
         let running = adw::SwitchRow::builder().title("Running Containers").active(true).build();
         running.connect_active_notify(|r| {
-            if let Some(icon) = ICON.with(|i| i.upgrade()) {
+            if let Some(icon) = WING.with(|i| i.upgrade()) {
                 icon.show(true, if r.is_active() { fake() } else { vec![] });
             }
         });
@@ -450,8 +454,8 @@ fn row_button(icon: &str, tooltip: &str) -> gtk::Button {
     button
 }
 
-/// Rebuilds the page from the icon's last read.
-fn fill_page(icon: &ContainersIcon, state: &gtk::Label, list: &gtk::ListBox) {
+/// Rebuilds the page from the wing's last read.
+fn fill_page(icon: &ContainersWing, state: &gtk::Label, list: &gtk::ListBox) {
     let containers = icon.imp().containers.borrow();
     state.set_label(&running(containers.len()));
     list.remove_all();
@@ -479,14 +483,14 @@ fn fill_page(icon: &ContainersIcon, state: &gtk::Label, list: &gtk::ListBox) {
         let stop = row_button("media-playback-stop-symbolic", "Stop");
         let i = id.clone();
         stop.connect_clicked(move |_| {
-            if let Some(icon) = ICON.with(|w| w.upgrade()) {
+            if let Some(icon) = WING.with(|w| w.upgrade()) {
                 icon.act(engine, &i, "stop");
             }
         });
         let restart = row_button("view-refresh-symbolic", "Restart");
         let i = id.clone();
         restart.connect_clicked(move |_| {
-            if let Some(icon) = ICON.with(|w| w.upgrade()) {
+            if let Some(icon) = WING.with(|w| w.upgrade()) {
                 icon.act(engine, &i, "restart");
             }
         });
@@ -526,8 +530,8 @@ impl Extension for ContainersPage {
             .build();
         root.append(&scroll);
 
-        // The icon object holds the list: the shell creates every object before any widget.
-        if let Some(icon) = ICON.with(|i| i.upgrade()) {
+        // The wing object holds the list: the shell creates every object before any widget.
+        if let Some(icon) = WING.with(|i| i.upgrade()) {
             fill_page(&icon, &state, &list);
             let (s, l) = (state.downgrade(), list.downgrade());
             icon.connect_summary_notify(move |icon| {
@@ -561,7 +565,7 @@ impl Extension for ContainersPage {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn peas_register_types(module: *mut c_void) {
     unsafe {
-        implement::<ContainersIcon>(module, Point::StatusIcon);
+        implement::<ContainersWing>(module, Point::RightWingItem);
         implement::<ContainersPage>(module, Point::IslandPage);
         implement::<ContainersKnobs>(module, Point::GalleryKnobs);
     }
