@@ -110,6 +110,11 @@ async fn focused() -> Window {
     Window { app_id: text("app_id"), title: text("title") }
 }
 
+/// A window of the shell has the keyboard, so `wtype` would type in it.
+fn shell_has_keyboard() -> bool {
+    gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<gtk::Window>().ok()).any(|w| w.is_active())
+}
+
 /// Types `text` in the focused window, from `wtype`'s standard input.
 async fn type_text(text: String) -> Result<(), Error> {
     if is_gallery() {
@@ -341,8 +346,9 @@ impl Page {
                         glib::timeout_future(Duration::from_millis(50)).await;
                     }
                     glib::timeout_future(Duration::from_millis(1000)).await;
-                    // Opened again meanwhile: the keys would go to its search.
-                    if p.is_shown() {
+                    // A shell page took the keyboard meanwhile (this one again, or
+                    // the launcher): the keys would go to its search.
+                    if p.is_shown() || shell_has_keyboard() {
                         return;
                     }
                     let text = if user && !username.is_empty() { format!("{username}\t{password}") } else { password };
