@@ -1,5 +1,5 @@
-//! Power: the power menu page (suspend, log out, restart, restart to the
-//! firmware setup or another system, power off), and the Lock and Power
+//! Power: the power menu page (suspend, hibernate, log out, restart, restart
+//! to the firmware setup or another system, power off), and the Lock and Power
 //! buttons in quick settings. The menu also lists the apps that block
 //! suspend or shutdown.
 
@@ -58,7 +58,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let targets = Observable::new(Targets::default());
     let fake = nirikara_core::is_fake();
     if fake {
-        targets.set(session::fake_targets(true));
+        targets.set(session::fake_targets(true, true));
     } else {
         refresh(&targets);
     }
@@ -80,21 +80,27 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     });
     let (t, b) = (targets.clone(), blocks.clone());
     reg.gallery_story("Power menu", move |i| {
-        t.set(session::fake_targets(true));
+        t.set(session::fake_targets(true, false));
+        b.replace(None);
+        i.show(PAGE);
+    });
+    let (t, b) = (targets.clone(), blocks.clone());
+    reg.gallery_story("Power menu: hibernate", move |i| {
+        t.set(session::fake_targets(true, true));
         b.replace(None);
         i.show(PAGE);
     });
     let (t, b) = (targets.clone(), blocks.clone());
     reg.gallery_story("Power menu: apps block suspend", move |i| {
         let block = |who: &str, why: &str| inhibitors::Inhibitor { who: who.into(), why: why.into(), pid: 0 };
-        t.set(session::fake_targets(true));
+        t.set(session::fake_targets(true, false));
         b.replace(Some(vec![block("Firefox", "Playing a video"), block("GNOME Software", "Installing updates"), block("backup.sh", "Copying files to the server")]));
         i.show(PAGE);
     });
     for (name, entries) in [("Power menu: restart to", true), ("Power menu: restart to firmware", false)] {
         let (t, b, l) = (targets.clone(), blocks.clone(), last.clone());
         reg.gallery_story(name, move |i| {
-            t.set(session::fake_targets(entries));
+            t.set(session::fake_targets(entries, false));
             b.replace(None);
             i.show(PAGE);
             if let Some(p) = l.borrow().upgrade() {

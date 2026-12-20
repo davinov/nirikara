@@ -39,44 +39,55 @@ pub fn suspend() {
     logind("Suspend");
 }
 
-/// Where the system can restart to, besides the normal boot.
+pub fn hibernate() {
+    logind("Hibernate");
+}
+
+/// What logind supports, besides the actions every system has:
+/// hibernate, and where the system can restart to, besides the normal boot.
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Targets {
+    /// Needs swap and a resume setup, so most systems do not have it.
+    pub hibernate: bool,
     pub firmware: bool,
     /// Boot loader entry ids, like `auto-windows` or `arch.conf`.
     pub entries: Vec<String>,
 }
 
 impl Targets {
+    /// The system has somewhere else to restart to.
     pub fn any(&self) -> bool {
         self.firmware || !self.entries.is_empty()
     }
 }
 
 /// Gallery: the firmware setup and two other systems.
-pub fn fake_targets(entries: bool) -> Targets {
+pub fn fake_targets(entries: bool, hibernate: bool) -> Targets {
     let entries = if entries { vec!["arch.conf".into(), "auto-windows".into(), "auto-efi-shell".into()] } else { vec![] };
-    Targets { firmware: true, entries }
+    Targets { hibernate, firmware: true, entries }
 }
 
-/// Asks logind what the system supports. "challenge" means polkit will ask:
-/// only "na" and errors mean no.
+/// Asks logind what the system supports. "challenge" means polkit will ask.
 pub async fn targets() -> Targets {
     let Ok(proxy) = nirikara_core::dbus::proxy(gio::BusType::System, NAME, PATH, IFACE).await else { return Targets::default() };
-    let can = async |method: &str| match proxy.call_future(method, None, gio::DBusCallFlags::NONE, -1).await {
-        Ok(v) => v.get::<(String,)>().is_some_and(|(s,)| s != "na"),
+    let ask = async |method: &str| match proxy.call_future(method, None, gio::DBusCallFlags::NONE, -1).await {
+        Ok(v) => v.get::<(String,)>().map(|(s,)| s),
         Err(e) => {
             eprintln!("{method}: {e}");
-            false
+            None
         }
     };
+    // For these, only "na" and errors mean no.
+    let can = async |method: &str| ask(method).await.is_some_and(|s| s != "na");
+    // Hibernate also says "no" when there is no swap or resume setup.
+    let hibernate = ask("CanHibernate").await.is_some_and(|s| s == "yes" || s == "challenge");
     let firmware = can("CanRebootToFirmwareSetup").await;
     let mut entries = Vec::new();
     if can("CanRebootToBootLoaderEntry").await {
         entries = nirikara_core::dbus::prop::<Vec<String>>(&proxy, "BootLoaderEntries").unwrap_or_default();
         entries.retain(|id| entry_name(id).is_some());
     }
-    Targets { firmware, entries }
+    Targets { hibernate, firmware, entries }
 }
 
 /// A name a user knows for a boot entry id. None for the entries that are not
