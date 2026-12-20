@@ -424,13 +424,21 @@ impl Page {
             .build();
         menu.update_property(&[gtk::accessible::Property::Label("Copy a Field")]);
         // The fields are read each time the menu opens, and dropped when it closes.
-        let (login, weak) = (login.clone(), Rc::downgrade(self));
+        // Each opening gets a number: a read that ends after its menu closed
+        // (or opened again) drops its fields.
+        let opening = Rc::new(Cell::new(0u32));
+        let (login, weak, open) = (login.clone(), Rc::downgrade(self), opening.clone());
         popover.connect_show(move |popover| {
+            open.set(open.get().wrapping_add(1));
             clear(&items);
             items.append(&adw::Spinner::builder().height_request(24).margin_top(8).margin_bottom(8).build());
             let (items, popover, login, weak) = (items.clone(), popover.downgrade(), login.clone(), weak.clone());
+            let (open, this) = (open.clone(), open.get());
             glib::spawn_future_local(async move {
                 let read = fields(&login).await;
+                if open.get() != this {
+                    return;
+                }
                 clear(&items);
                 let fields = match read {
                     Ok(f) if f.is_empty() => return items.append(&note("No fields to copy")),
@@ -459,7 +467,10 @@ impl Page {
                 }
             });
         });
-        popover.connect_closed(|p| p.child().and_downcast::<gtk::Box>().iter().for_each(clear));
+        popover.connect_closed(move |p| {
+            opening.set(opening.get().wrapping_add(1));
+            p.child().and_downcast::<gtk::Box>().iter().for_each(clear);
+        });
         row.add_suffix(&menu);
         self.menus.borrow_mut().push(menu);
         row
