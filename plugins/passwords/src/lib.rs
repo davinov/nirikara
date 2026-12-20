@@ -219,7 +219,9 @@ fn gallery_logins() -> Vec<Login> {
 }
 
 struct Page {
-    root: gtk::Box,
+    /// Weak: the root keeps the page (see `create`), so a strong one would keep
+    /// both alive after the shell drops the page.
+    root: glib::WeakRef<gtk::Box>,
     search: gtk::SearchEntry,
     list: gtk::ListBox,
     scroll: gtk::ScrolledWindow,
@@ -245,7 +247,8 @@ struct Page {
 }
 
 impl Page {
-    fn new() -> Rc<Page> {
+    /// The page and its root widget. The page holds the root only weakly: keep the root.
+    fn new() -> (Rc<Page>, gtk::Box) {
         let search = gtk::SearchEntry::builder().placeholder_text("Search logins").hexpand(true).build();
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["boxed-list"]).build();
         let scroll = gtk::ScrolledWindow::builder()
@@ -267,7 +270,7 @@ impl Page {
         root.append(&status);
         root.append(&spinner);
         let page = Rc::new(Page {
-            root,
+            root: root.downgrade(),
             search,
             list,
             scroll,
@@ -330,7 +333,7 @@ impl Page {
         page.search.add_controller(keys);
         // Each time the page opens: an empty search, and fresh logins.
         let weak = Rc::downgrade(&page);
-        page.root.connect_map(move |_| {
+        root.connect_map(move |_| {
             let Some(p) = weak.upgrade() else { return };
             p.opened.set(p.opened.get() + 1);
             p.selected.replace(None);
@@ -339,7 +342,7 @@ impl Page {
             p.load();
         });
         page.show();
-        page
+        (page, root)
     }
 
     /// Reads the focused window and the logins again. The last logins show meanwhile.
@@ -465,9 +468,10 @@ impl Page {
     /// The page is open. While the island closes it, it stays mapped a bit
     /// longer, for the animation: only the island's stack knows.
     fn is_shown(&self) -> bool {
-        let stack = self.root.ancestor(gtk::Stack::static_type()).and_downcast::<gtk::Stack>();
+        let Some(root) = self.root.upgrade() else { return false };
+        let stack = root.ancestor(gtk::Stack::static_type()).and_downcast::<gtk::Stack>();
         let page = stack.and_then(|s| s.visible_child());
-        self.root.is_mapped() && page.is_none_or(|c| c == self.root || self.root.is_ancestor(&c))
+        root.is_mapped() && page.is_none_or(|c| c == root || root.is_ancestor(&c))
     }
 
     /// Types the login of row `index`: the username, Tab, then the password.
@@ -498,9 +502,10 @@ impl Page {
                     // niri to settle the window's focus. Under 1 s, the password
                     // got lost after the Tab in 2 of 3 headless runs.
                     // shortcut: polls, then a fixed 1 s; wait on a focus event if the shell gets one.
-                    let island = p.root.root().and_downcast::<gtk::Window>();
+                    let root = p.root.upgrade();
+                    let island = root.as_ref().and_then(|r| r.root()).and_downcast::<gtk::Window>();
                     for _ in 0..40 {
-                        if !p.root.is_mapped() && !island.as_ref().is_some_and(|w| w.is_active()) {
+                        if !root.as_ref().is_some_and(|r| r.is_mapped()) && !island.as_ref().is_some_and(|w| w.is_active()) {
                             break;
                         }
                         glib::timeout_future(Duration::from_millis(50)).await;
@@ -609,9 +614,9 @@ glib::wrapper! {
 
 impl Extension for PasswordsPage {
     fn create(&self) -> gtk::Widget {
-        let page = Page::new();
-        let root = page.root.clone();
-        // SAFETY: only this plugin reads the key, and never as another type. The page lives as long as its widget.
+        let (page, root) = Page::new();
+        // SAFETY: only this plugin reads the key, and never as another type. The page lives as long as its widget,
+        // and holds it only weakly, so both go when the shell drops the widget.
         unsafe { root.set_data("passwords-page", page) };
         root.upcast()
     }
