@@ -40,7 +40,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         island: RefCell::default(),
         waiting: Cell::new(false),
     });
-    // The screen that shows the question is gone: show it on another one.
+    // The screens changed: show the question if its screen is gone, or if no screen showed it yet.
     let weak = Rc::downgrade(&asker);
     gtk::gdk::Display::default().expect("a display").monitors().connect_items_changed(move |_, _, _, _| {
         // After the shell drops and builds its windows, in its own idle.
@@ -117,12 +117,13 @@ impl Asker {
         false
     }
 
-    /// Asks again when the island that showed the question went with its screen.
+    /// Asks again when the island that showed the question went with its screen,
+    /// or when no screen could show it yet.
     fn retry_if_gone(this: &Rc<Self>) {
         let Some(shell) = this.shell.upgrade() else { return };
         // The weak keeps the address: no new island can take it.
         let island = this.island.borrow().as_ptr();
-        if this.shown.borrow().is_none() || shell.islands().iter().any(|i| Rc::as_ptr(i) == island) {
+        if this.shown.borrow().is_some() && shell.islands().iter().any(|i| Rc::as_ptr(i) == island) {
             return;
         }
         this.shown.replace(None);
