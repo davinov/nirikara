@@ -294,7 +294,8 @@ impl Island {
         self.sync_surface();
     }
 
-    fn is(&self, page: &str) -> bool {
+    /// Whether the island shows `page` now.
+    pub fn is(&self, page: &str) -> bool {
         *self.page.borrow() == page
     }
 

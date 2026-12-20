@@ -7,9 +7,10 @@ mod service;
 
 pub use service::*;
 
-use nirikara_core::{Module, Registry, Shell, css};
-use std::cell::RefCell;
-use std::rc::Rc;
+use gtk::glib;
+use nirikara_core::{Module, Observable, Registry, Shell, css};
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
 pub const PAGE: &str = "thunderbolt";
 
@@ -30,26 +31,72 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     }
 
     // Opens the page for a new question, or for an error. Closes it when the question goes.
-    let shell = Rc::downgrade(shell);
-    let shown: RefCell<Option<(String, String)>> = RefCell::default();
+    let asker = Rc::new(Asker {
+        shell: Rc::downgrade(shell),
+        prompt: Rc::downgrade(&tb.prompt),
+        shown: RefCell::default(),
+        waiting: Cell::new(false),
+    });
     tb.prompt.subscribe(move |p| {
-        let Some(shell) = shell.upgrade() else { return };
+        let Some(shell) = asker.shell.upgrade() else { return };
         match p {
             None => {
-                shown.replace(None);
+                asker.shown.replace(None);
                 shell.islands().iter().for_each(|i| i.close(PAGE));
             }
             // A password prompt from polkit may hide it: show it again with the result.
             Some(p) if p.busy => {
-                shown.replace(None);
+                asker.shown.replace(None);
             }
-            Some(p) => {
-                let key = Some((p.device.uid.clone(), p.error.clone()));
-                if shown.replace(key.clone()) != key {
-                    shell.focused_island().into_iter().for_each(|i| i.show(PAGE));
-                }
-            }
+            Some(_) => Asker::ask(&asker),
         }
     });
     reg.page(PAGE, true, move |_| page::build(&tb));
+}
+
+/// Shows the question in the island once per device and error.
+struct Asker {
+    shell: Weak<Shell>,
+    prompt: Weak<Observable<Option<Prompt>>>,
+    /// The device and error shown last.
+    shown: RefCell<Option<(String, String)>>,
+    /// A timer tries again: a modal page (a password) blocked the question.
+    waiting: Cell<bool>,
+}
+
+impl Asker {
+    fn ask(this: &Rc<Self>) {
+        if !this.try_show() || this.waiting.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(this);
+        glib::timeout_add_seconds_local(1, move || {
+            let Some(this) = weak.upgrade() else { return glib::ControlFlow::Break };
+            match this.try_show() {
+                true => glib::ControlFlow::Continue,
+                false => {
+                    this.waiting.set(false);
+                    glib::ControlFlow::Break
+                }
+            }
+        });
+    }
+
+    /// Shows the question if it is new. Returns true when a modal page blocks it.
+    fn try_show(&self) -> bool {
+        let (Some(shell), Some(p)) = (self.shell.upgrade(), self.prompt.upgrade().and_then(|p| p.get())) else {
+            return false;
+        };
+        let key = Some((p.device.uid, p.error));
+        if p.busy || *self.shown.borrow() == key {
+            return false;
+        }
+        let Some(island) = shell.focused_island() else { return false };
+        island.show(PAGE);
+        if !island.is(PAGE) {
+            return true;
+        }
+        self.shown.replace(key);
+        false
+    }
 }
