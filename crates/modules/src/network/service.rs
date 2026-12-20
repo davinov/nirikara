@@ -42,6 +42,8 @@ pub struct NetworkState {
     pub primary: Primary,
     pub access_points: Vec<AccessPoint>,
     pub vpns: Vec<Vpn>,
+    /// NetworkManager found a captive portal: the user must sign in on a web page.
+    pub portal: bool,
 }
 
 pub struct Network {
@@ -67,7 +69,7 @@ fn rows(out: &str) -> impl Iterator<Item = Vec<String>> + '_ {
     out.lines().filter(|l| !l.is_empty()).map(split_terse)
 }
 
-fn parse(radio: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
+fn parse(radio: &str, connectivity: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
     let saved: Vec<Vec<String>> = rows(conns).collect();
     let mut access_points: Vec<AccessPoint> = Vec::new();
     for f in rows(aps) {
@@ -117,7 +119,14 @@ fn parse(radio: &str, devices: &str, aps: &str, conns: &str) -> NetworkState {
         .collect();
 
     let wifi_device = rows(devices).any(|f| f.first().is_some_and(|k| k == "wifi"));
-    NetworkState { wifi_device, wifi_enabled: radio.trim() == "enabled", primary, access_points, vpns }
+    NetworkState {
+        wifi_device,
+        wifi_enabled: radio.trim() == "enabled",
+        primary,
+        access_points,
+        vpns,
+        portal: connectivity.trim() == "portal",
+    }
 }
 
 impl Network {
@@ -151,6 +160,7 @@ impl Network {
         let state = self.state.clone();
         nirikara_core::spawn(async move {
             let radio = cmd::run(&["nmcli", "radio", "wifi"]).await.unwrap_or_default();
+            let connectivity = cmd::run(&["nmcli", "-t", "-f", "CONNECTIVITY", "general"]).await.unwrap_or_default();
             let devices = cmd::run(&["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"]).await;
             let aps = cmd::run(&[
                 "nmcli",
@@ -169,7 +179,7 @@ impl Network {
             // No NetworkManager (or it stopped): show the default (disconnected) state.
             // `nmcli monitor` keeps running and prints a line when it comes back.
             state.update(match (devices, conns) {
-                (Ok(devices), Ok(conns)) => parse(&radio, &devices, &aps, &conns),
+                (Ok(devices), Ok(conns)) => parse(&radio, &connectivity, &devices, &aps, &conns),
                 _ => NetworkState::default(),
             });
         });
@@ -228,15 +238,24 @@ mod tests {
     fn parses_state() {
         let s = parse(
             "enabled\n",
+            "full\n",
             "wifi:connected:Home\nethernet:unavailable:\nloopback:connected (externally):lo\n",
             "*:Home:70:WPA2\n:Home:90:WPA2\n:Cafe:40:\n::30:WPA2\n",
             "Home:802-11-wireless:yes\nwork:vpn:no\nwg0:wireguard:yes\n",
         );
-        assert!(s.wifi_device && s.wifi_enabled);
+        assert!(s.wifi_device && s.wifi_enabled && !s.portal);
         assert_eq!(s.primary, Primary::Wifi { ssid: "Home".into(), signal: 70 });
         assert_eq!(s.access_points.len(), 2);
         assert!(s.access_points[0].active && s.access_points[0].known);
         assert!(!s.access_points[1].secure && !s.access_points[1].known);
         assert_eq!(s.vpns, vec![Vpn { name: "work".into(), active: false }, Vpn { name: "wg0".into(), active: true }]);
+    }
+
+    #[test]
+    fn parses_portal() {
+        let s =
+            parse("enabled\n", "portal\n", "wifi:connected:Hotel\n", "*:Hotel:60:\n", "Hotel:802-11-wireless:yes\n");
+        assert!(s.portal);
+        assert_eq!(s.primary, Primary::Wifi { ssid: "Hotel".into(), signal: 60 });
     }
 }

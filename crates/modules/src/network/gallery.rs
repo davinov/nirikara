@@ -15,6 +15,7 @@ fn sample() -> NetworkState {
         primary: Primary::Wifi { ssid: "Home".into(), signal: 82 },
         access_points: vec![ap("Home", 82, true), ap("Café", 55, false), ap("Neighbour 5G", 30, false)],
         vpns: vec![Vpn { name: "Work".into(), active: false }],
+        portal: false,
     }
 }
 
@@ -28,10 +29,12 @@ pub fn add(net: &Rc<Network>, reg: &mut Registry) {
     row.add_row(&enabled);
     row.add_row(&connected);
     row.add_row(&signal);
+    let portal = switch_row("Needs a Sign-In", false);
+    row.add_row(&portal);
     let cable = switch_row("Ethernet Cable", false);
 
-    let (r, e, c, s, w, st) =
-        (row.clone(), enabled.clone(), connected.clone(), signal.clone(), cable.clone(), state.clone());
+    let (r, e, c, s, p, w, st) =
+        (row.clone(), enabled.clone(), connected.clone(), signal.clone(), portal.clone(), cable.clone(), state.clone());
     let apply: Apply = Rc::new(move || {
         let mut n = sample();
         n.vpns = st.get().vpns; // the VPN tile may have changed them
@@ -53,10 +56,11 @@ pub fn add(net: &Rc<Network>, reg: &mut Registry) {
         } else {
             Primary::None
         };
+        n.portal = n.primary != Primary::None && p.is_active();
         st.update(n);
     });
     on_enable(&row, &apply);
-    for sw in [&enabled, &connected, &cable] {
+    for sw in [&enabled, &connected, &portal, &cable] {
         on_switch(sw, &apply);
     }
     on_spin(&signal, &apply);
@@ -65,6 +69,11 @@ pub fn add(net: &Rc<Network>, reg: &mut Registry) {
         if n.wifi_device {
             enabled.set_active(n.wifi_enabled);
         }
+    });
+    let p = portal.clone();
+    reg.gallery_story("Island: Wi-Fi sign-in", move |_| {
+        p.set_active(false);
+        p.set_active(true);
     });
     reg.gallery_row("hardware", "", &row);
     reg.gallery_row("hardware", "", &cable);
