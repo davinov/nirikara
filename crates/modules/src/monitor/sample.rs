@@ -22,6 +22,9 @@ pub struct Reading {
     /// The home folder's disk.
     pub disk_free: u64,
     pub disk_total: u64,
+    /// The system disk (`/`), when it is not the home folder's. Else 0.
+    pub root_free: u64,
+    pub root_total: u64,
     /// Watts drawn from the battery, while it discharges.
     pub battery_watts: Option<f64>,
     /// Hours left at that rate.
@@ -85,10 +88,12 @@ impl Sampler {
         }
         self.net = (rx, tx);
 
-        let home = gio::File::for_path(gtk::glib::home_dir());
-        if let Ok(info) = home.query_filesystem_info("filesystem::free,filesystem::size", gio::Cancellable::NONE) {
-            r.disk_free = info.attribute_uint64("filesystem::free");
-            r.disk_total = info.attribute_uint64("filesystem::size");
+        let home = gtk::glib::home_dir();
+        (r.disk_free, r.disk_total) = disk_space(&home);
+        // One alert per disk: skip `/` when the home folder is on it too.
+        let dev = |p: &std::path::Path| std::fs::metadata(p).map(|m| m.dev()).ok();
+        if dev(&home) != dev("/".as_ref()) {
+            (r.root_free, r.root_total) = disk_space("/".as_ref());
         }
         (r.battery_watts, r.battery_hours) = battery();
         r.apps = self.apps(dt);
@@ -132,6 +137,14 @@ impl Sampler {
         let mut apps: Vec<App> = groups.into_values().collect();
         apps.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
         apps
+    }
+}
+
+/// (free, total) bytes of the disk that holds `path`.
+fn disk_space(path: &std::path::Path) -> (u64, u64) {
+    match gio::File::for_path(path).query_filesystem_info("filesystem::free,filesystem::size", gio::Cancellable::NONE) {
+        Ok(info) => (info.attribute_uint64("filesystem::free"), info.attribute_uint64("filesystem::size")),
+        Err(_) => (0, 0),
     }
 }
 
