@@ -57,7 +57,7 @@ impl Power {
             ("system-shutdown-symbolic", "Power Off", true, Rc::new(session::power_off)),
         ];
         for (icon, label, needs_ok, action) in entries {
-            let (item, button) = round(icon, label);
+            let (item, split, button) = round(icon, label);
             row.append(&item);
             let (island, ask) = (island.clone(), ask.clone());
             button.connect_clicked(move |_| {
@@ -71,12 +71,21 @@ impl Power {
                 }
             });
             if label == "Restart" {
-                // Restart to the firmware setup or another system, when the system can.
-                let (item, button) = round("drive-multidisk-symbolic", "Restart To…");
-                row.append(&item);
+                // A split button, like the quick settings tiles. The arrow opens the
+                // list of places to restart to, when the system has some.
+                let arrow = gtk::Button::builder().icon_name("go-next-symbolic").css_classes(["power-arrow"]).build();
+                widgets::name(&arrow, "Restart To");
                 let r = root.clone();
-                button.connect_clicked(move |_| r.set_visible_child_name("restart-to"));
-                targets.subscribe(move |t| item.set_visible(t.any()));
+                arrow.connect_clicked(move |_| r.set_visible_child_name("restart-to"));
+                split.append(&arrow);
+                targets.subscribe(move |t| {
+                    arrow.set_visible(t.any());
+                    if t.any() {
+                        split.add_css_class("split");
+                    } else {
+                        split.remove_css_class("split");
+                    }
+                });
             }
         }
         root.add_named(&row, Some("buttons"));
@@ -101,14 +110,17 @@ impl Power {
     }
 }
 
-/// A round button with its label below.
-fn round(icon: &str, label: &str) -> (gtk::Box, gtk::Button) {
+/// A round button with its label below. Returns the item, the box around
+/// the button (an arrow can join it there), and the button.
+fn round(icon: &str, label: &str) -> (gtk::Box, gtk::Box, gtk::Button) {
     let button = gtk::Button::builder().icon_name(icon).css_classes(["circular", "power-button"]).build();
     widgets::name(&button, label);
+    let split = gtk::Box::builder().css_classes(["power-split"]).halign(gtk::Align::Center).build();
+    split.append(&button);
     let item = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
-    item.append(&button);
+    item.append(&split);
     item.append(&gtk::Label::builder().label(label).css_classes(["caption"]).build());
-    (item, button)
+    (item, split, button)
 }
 
 /// The list of places to restart to: the firmware setup, then each boot entry.
