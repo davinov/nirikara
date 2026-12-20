@@ -23,6 +23,7 @@ optdepends=(
   'wtype: the emoji picker types the emoji, not only copies it'
   'wl-mirror: mirror an output on another one'
   'fprintd: fingerprint unlock'
+  'yubikey-touch-detector: show when a security key waits for a touch'
   'pacman-contrib: the System Updates plugin'
   'xdg-terminal-exec: the System Updates plugin, to open your terminal'
   'kdeconnect: the KDE Connect plugin'
