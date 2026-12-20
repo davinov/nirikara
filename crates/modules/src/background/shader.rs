@@ -15,13 +15,15 @@ const FRAGMENT: &str = concat!("#version 330 core\n", include_str!("generative.f
 pub(super) struct Program {
     id: u32,
     vao: u32,
-    uniforms: [i32; 11],
+    uniforms: [i32; 13],
     /// The custom shader asked for, even when it failed and the built-in one runs.
     pub(super) custom: Option<String>,
 }
 
-const UNIFORMS: [&str; 11] =
-    ["u_size", "u_count", "u_colors", "u_top", "u_bottom", "u_swirl", "u_phase", "u_wave", "u_glass", "u_hex", "u_time"];
+const UNIFORMS: [&str; 13] = [
+    "u_size", "u_count", "u_colors", "u_top", "u_bottom", "u_swirl", "u_phase", "u_wave", "u_glass", "u_hex", "u_time",
+    "u_stripes", "u_drift",
+];
 
 impl Program {
     /// The custom shader, or the built-in one if there is none or it does not build.
@@ -44,7 +46,7 @@ impl Program {
     pub(super) unsafe fn draw(&self, p: &Params, width: i32, height: i32) {
         let f = generative::now(p);
         let n = p.colors.len() as i32;
-        let [size, count, colors, top, bottom, swirl, phase, wave, glass, hex, time] = self.uniforms;
+        let [size, count, colors, top, bottom, swirl, phase, wave, glass, hex, time, stripes, drift] = self.uniforms;
         unsafe {
             gl::Viewport(0, 0, width, height);
             gl::UseProgram(self.id);
@@ -60,6 +62,8 @@ impl Program {
             gl::Uniform1i(glass, p.hexagons as i32);
             gl::Uniform4fv(hex, f.hex.len() as i32, f.hex.as_ptr().cast());
             gl::Uniform1f(time, f.time);
+            gl::Uniform1i(stripes, p.stripes);
+            gl::Uniform3f(drift, f.stripes[0], f.stripes[1], f.stripes[2]);
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
         }
     }

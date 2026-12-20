@@ -46,22 +46,26 @@ swirl = 1.0
 
 | Key | What it does |
 |---|---|
-| `pattern` | What is drawn over the colors: `"fold"`, `"glass"` or `"custom"`. |
-| `colors` | 2 to 6 colors, as `#rrggbb`. |
+| `pattern` | What is drawn over the colors: `"fold"`, `"glass"`, `"stripes"` or `"custom"`. |
+| `colors` | 2 to 12 colors, as `#rrggbb`. |
 | `colors_dark` | The colors when the dark style is on. |
 | `speed` | `1.0` is a slow drift. `0.0` stands still. At most `5.0` in the settings app. |
-| `swirl` | How much the waves bend the colors, from `0.0` (flat) to `2.0`. |
+| `swirl` | How much the waves bend the colors, from `0.0` (flat) to `2.0`. Stripes have no swirl. |
 | `hexagons` | Glass only: how many hexagons, 3 to 7. |
 | `size` | Glass only: the size of the hexagons, 0.5 to 1.5. |
+| `horizontal` | Stripes only: `true` for stripes that go across, `false` (the default) for stripes that go up and down. |
 | `shader` | Custom only: the shader file. See below. |
 
 The settings app has a few presets for the colors: Amber, Lagoon, Moss, Night
-and Indigo.
+and Indigo, the Pride and Progress flags, and the colors of Arch, Debian,
+Fedora and Ubuntu.
 
 The patterns:
 
 - **Fold**: a soft fold with a light shadow, like GNOME's "amber" wallpaper.
 - **Glass**: glass hexagons that drift and turn slowly.
+- **Stripes**: straight glass stripes that drift slowly, like GNOME 3's
+  "Stripes" wallpaper.
 - **Custom**: your own shader.
 
 ### When it stops
@@ -112,10 +116,13 @@ The shell sets these uniforms. Declare the ones you use:
 ```glsl
 uniform vec2 u_size;       // framebuffer size, in pixels
 uniform float u_time;      // seconds times `speed`; wraps every hour
-uniform int u_count;       // number of colors, 2 to 6
-uniform vec3 u_colors[6];  // the colors (or the dark ones), in OKLab
+uniform int u_count;       // number of colors, 2 to 12
+uniform vec3 u_colors[12]; // the colors (or the dark ones), in OKLab
 uniform float u_swirl;     // the swirl setting, 0 to 2
 ```
+
+A shader written for the old limit of 6 colors, with `u_colors[6]`, still
+works with 6 colors or fewer. Declare 12 to use more.
 
 `u_time` goes back to 0 every hour. Make your animation loop, or the hour
 will show as a jump.
@@ -125,7 +132,7 @@ mix without going grey. To get sRGB, copy `linear_from_oklab` and
 `srgb_from_linear` from the built-in shader.
 
 The built-in shader also gets `u_top`, `u_bottom`, `u_phase`, `u_wave`,
-`u_glass` and `u_hex`, the parts that move. To start from it, copy
+`u_glass`, `u_hex`, `u_stripes` and `u_drift`, the parts that move. To start from it, copy
 [`generative.frag`](https://github.com/davinov/nirikara/blob/main/crates/modules/src/background/generative.frag).
 
 ### Example
@@ -135,7 +142,7 @@ Rings that move out from the center, in the first two colors:
 ```glsl title="rings.frag"
 uniform vec2 u_size;
 uniform float u_time;
-uniform vec3 u_colors[6];
+uniform vec3 u_colors[12];
 
 out vec4 frag;
 

@@ -3,7 +3,8 @@
 
 use std::f64::consts::TAU;
 
-pub const MAX_COLORS: usize = 6;
+/// Keep in sync with the arrays in the shader.
+pub const MAX_COLORS: usize = 12;
 /// The glass pattern's hexagons, at most. Keep in sync with `u_hex` in the shader.
 pub const MAX_HEXAGONS: usize = 7;
 /// Speed 1.0 in the config: one blob crosses the screen in a few minutes.
@@ -19,6 +20,8 @@ pub struct Params {
     /// Glass hexagons instead of the fold: how many (0 for the fold), and their size.
     pub hexagons: usize,
     pub size: f64,
+    /// Stripes instead of the fold: 0 none, 1 up and down, 2 across.
+    pub stripes: i32,
     /// A custom fragment shader's source, ready to compile. None: the built-in one.
     pub shader: Option<String>,
 }
@@ -42,6 +45,7 @@ impl Params {
             speed: speed.clamp(0.0, 10.0),
             hexagons: if hexagons == 0 { 0 } else { (hexagons as usize).clamp(3, MAX_HEXAGONS) },
             size: size.clamp(0.5, 1.5),
+            stripes: 0,
             shader: None,
         }
     }
@@ -65,9 +69,15 @@ pub struct Frame {
     /// Each hexagon, back to front: center x and y (0..1, x is scaled by the
     /// aspect), radius, angle. Only the first `Params::hexagons` are drawn.
     pub hex: [[f32; 4]; MAX_HEXAGONS],
+    /// How far each layer of stripes has drifted, in stripes. It wraps at
+    /// `STRIPES_PERIOD`, where the shader's pattern repeats, so it never jumps.
+    pub stripes: [f32; 3],
     /// Seconds times the speed, for custom shaders. It wraps every hour, so f32 stays precise.
     pub time: f32,
 }
+
+/// The stripes repeat after this many. Keep in sync with the shader.
+const STRIPES_PERIOD: f64 = 256.0;
 
 /// Wall-clock time drives it, so the lock screen and the desktop show the same frame.
 pub fn now(p: &Params) -> Frame {
@@ -94,6 +104,8 @@ pub fn frame(p: &Params, t: f64) -> Frame {
         phase: [wrap(0.3 * t), wrap(0.4 * t), wrap(0.25 * t), wrap(0.35 * t)],
         wave: wrap(0.2 * t),
         hex: hexagons(p.hexagons, p.size, t),
+        // Each layer drifts at its own speed, the middle one the other way.
+        stripes: [0.057, -0.091, 0.125].map(|v| (v * t).rem_euclid(STRIPES_PERIOD) as f32),
         time: 0.0,
     }
 }
@@ -161,7 +173,7 @@ mod tests {
         let p = Params::new(&["#f8c825".into(), "bad".into(), "#3d82e0".into()], 5.0, 1.0, 0, 1.0);
         assert_eq!(p.colors.len(), 2);
         assert_eq!(p.swirl, 2.0);
-        let many = vec!["#000000".to_string(); 9];
+        let many = vec!["#000000".to_string(); 15];
         assert_eq!(Params::new(&many, 1.0, 1.0, 0, 1.0).colors.len(), MAX_COLORS);
         assert_eq!(Params::new(&many, 1.0, 1.0, 20, 1.0).hexagons, MAX_HEXAGONS);
     }
@@ -189,6 +201,8 @@ mod tests {
         assert_ne!(a.hex, b.hex);
         assert!(a.top.iter().chain(&a.bottom).flatten().all(|v| (0.0..=1.0).contains(v)));
         assert!(a.phase.iter().all(|v| (0.0..=std::f32::consts::TAU).contains(v)));
+        assert_ne!(a.stripes, b.stripes);
+        assert!(a.stripes.iter().all(|v| (0.0..STRIPES_PERIOD as f32).contains(v)));
     }
 
     #[test]

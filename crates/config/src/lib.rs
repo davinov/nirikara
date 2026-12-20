@@ -97,6 +97,8 @@ pub enum Pattern {
     Fold,
     /// Glass hexagons that drift and turn slowly.
     Glass,
+    /// Straight glass stripes that drift slowly, like GNOME 3's "Stripes" wallpaper.
+    Stripes,
     /// The user's own fragment shader, from `Generative::shader`.
     Custom,
 }
@@ -106,7 +108,7 @@ pub enum Pattern {
 #[serde(default)]
 pub struct Generative {
     pub pattern: Pattern,
-    /// 2 to 6 colors, as `#rrggbb`.
+    /// 2 to 12 colors, as `#rrggbb`.
     pub colors: Vec<String>,
     /// The same, shown when dark style is on.
     pub colors_dark: Vec<String>,
@@ -118,6 +120,8 @@ pub struct Generative {
     pub hexagons: u32,
     /// Glass pattern: their size, 0.5 to 1.5.
     pub size: f64,
+    /// Stripes pattern: the stripes go across instead of up and down.
+    pub horizontal: bool,
     /// Custom pattern: a GLSL fragment shader file. It gets the same uniforms as the built-in one.
     pub shader: String,
 }
@@ -136,6 +140,7 @@ impl Default for Generative {
             hexagons: 5,
             shader: String::new(),
             size: 1.0,
+            horizontal: false,
         }
     }
 }
@@ -445,6 +450,7 @@ mod tests {
                 swirl: 1.5,
                 hexagons: 3,
                 size: 0.8,
+                horizontal: true,
                 shader: "/tmp/a.frag".into(),
             },
             overview_blur: false,

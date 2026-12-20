@@ -1,10 +1,11 @@
 //! Background tab, generative mode: the pattern or a custom shader, the light and dark colors, a few presets, the speed and the swirl.
 
+use super::generative::MAX_COLORS;
 use super::prefs::hex;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use nirikara_config::{Generative, Pattern};
-use nirikara_core::prefs::{Edit, set, spin_row};
+use nirikara_core::prefs::{Edit, set, spin_row, switch_row};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -46,9 +47,58 @@ const PRESETS: &[(&str, [&[&str]; 2])] = &[
             &["#2e1a6b", "#5b3fd6", "#8f5bd8", "#3a2a9e", "#c061cb"],
         ],
     ),
+    // Pride flags.
+    (
+        "Pride",
+        [
+            &["#e40303", "#ff8c00", "#ffed00", "#008026", "#004dff", "#750787"],
+            &["#b00202", "#cc6f00", "#ccbd00", "#006620", "#003ecc", "#5c0569"],
+        ],
+    ),
+    (
+        "Progress",
+        [
+            &[
+                "#ffffff", "#f5a9b8", "#5bcefa", "#613915", "#000000", "#e40303", "#ff8c00", "#ffed00", "#008026",
+                "#004dff", "#750787",
+            ],
+            &[
+                "#d9d9d9", "#c4879a", "#49a5c8", "#4d2d10", "#000000", "#b00202", "#cc6f00", "#ccbd00", "#006620",
+                "#003ecc", "#5c0569",
+            ],
+        ],
+    ),
+    // The colors of a few distributions.
+    (
+        "Arch",
+        [
+            &["#1793d1", "#4fb5e6", "#0e6a9c", "#bfe3f5", "#2b6f99"],
+            &["#0b1824", "#1793d1", "#0f4c6e", "#1c2530", "#0e6a9c"],
+        ],
+    ),
+    (
+        "Debian",
+        [
+            &["#d70a53", "#f06292", "#a80030", "#fbd3e1", "#c2185b"],
+            &["#2a000d", "#a80030", "#d70a53", "#1c060c", "#6b0f2e"],
+        ],
+    ),
+    (
+        "Fedora",
+        [
+            &["#51a2da", "#3c6eb4", "#294172", "#b6daf2", "#79b4e3"],
+            &["#0b1730", "#294172", "#3c6eb4", "#51a2da", "#13234a"],
+        ],
+    ),
+    (
+        "Ubuntu",
+        [
+            &["#e95420", "#f6a26b", "#77216f", "#c34113", "#fbd7c4"],
+            &["#2c001e", "#5e2750", "#77216f", "#e95420", "#3b0a2e"],
+        ],
+    ),
 ];
 const MIN_COLORS: usize = 2;
-const MAX_COLORS: usize = 6;
 
 type Palette = Rc<RefCell<Vec<String>>>;
 
@@ -61,6 +111,9 @@ fn palette_row(title: &str, colors: &Palette, changed: Rc<dyn Fn()>) -> (adw::Ac
     let show = Rc::new(move || {
         nirikara_core::widgets::clear(&swatches);
         let list = colors.borrow().clone();
+        // 6 colors a line, so 12 still fit the page.
+        let grid = gtk::Grid::builder().column_spacing(6).row_spacing(6).valign(gtk::Align::Center).build();
+        swatches.append(&grid);
         for (i, c) in list.iter().enumerate() {
             let button = gtk::ColorDialogButton::builder()
                 .dialog(&gtk::ColorDialog::builder().with_alpha(false).build())
@@ -73,7 +126,7 @@ fn palette_row(title: &str, colors: &Palette, changed: Rc<dyn Fn()>) -> (adw::Ac
                 }
                 changed();
             });
-            swatches.append(&button);
+            grid.attach(&button, (i % 6) as i32, (i / 6) as i32, 1, 1);
         }
         let less = gtk::Button::builder().icon_name("list-remove-symbolic").tooltip_text("One Color Less").build();
         let more = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("One Color More").build();
@@ -156,8 +209,12 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         }
     });
 
-    const PATTERNS: [(Pattern, &str); 3] =
-        [(Pattern::Fold, "Fold"), (Pattern::Glass, "Glass Hexagons"), (Pattern::Custom, "Custom Shader")];
+    const PATTERNS: [(Pattern, &str); 4] = [
+        (Pattern::Fold, "Fold"),
+        (Pattern::Glass, "Glass Hexagons"),
+        (Pattern::Stripes, "Stripes"),
+        (Pattern::Custom, "Custom Shader"),
+    ];
     let pattern = adw::ComboRow::builder()
         .title("Pattern")
         .model(&gtk::StringList::new(&PATTERNS.map(|(_, n)| n)))
@@ -182,15 +239,26 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
     size.set_subtitle("Of the hexagons");
     size.set_digits(1);
 
+    let horizontal = switch_row(
+        "Horizontal",
+        g.horizontal,
+        set(e, |c, on: bool| c.background.generative.horizontal = on),
+    );
+    horizontal.set_subtitle("The stripes go across");
+
     let shader = shader_row(&g.shader, e);
 
-    // The glass rows show only with glass, and swirl says what it bends.
+    // Each pattern shows only its own rows. Stripes stay straight, so they have
+    // no swirl. Swirl says what it bends.
     let show_pattern = {
-        let (swirl, hexagons, size, shader) = (swirl.clone(), hexagons.clone(), size.clone(), shader.clone());
+        let (swirl, hexagons, size, horizontal, shader) =
+            (swirl.clone(), hexagons.clone(), size.clone(), horizontal.clone(), shader.clone());
         move |p: Pattern| {
             let glass = p == Pattern::Glass;
             hexagons.set_visible(glass);
             size.set_visible(glass);
+            horizontal.set_visible(p == Pattern::Stripes);
+            swirl.set_visible(p != Pattern::Stripes);
             shader.set_visible(p == Pattern::Custom);
             swirl.set_subtitle(if glass {
                 "How much the colors behind the glass bend; 0 is flat"
@@ -208,7 +276,7 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
 
     let group = adw::PreferencesGroup::builder()
         .title("Generative")
-        .description("Soft colors that drift slowly, with a fold or glass hexagons over them")
+        .description("Soft colors that drift slowly, with a fold, glass hexagons or stripes over them")
         .build();
     for w in [
         pattern.upcast_ref::<gtk::Widget>(),
@@ -220,6 +288,7 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         swirl.upcast_ref(),
         hexagons.upcast_ref(),
         size.upcast_ref(),
+        horizontal.upcast_ref(),
     ] {
         group.add(w);
     }

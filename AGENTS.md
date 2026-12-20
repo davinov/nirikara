@@ -28,7 +28,10 @@ scripts/headless.sh screenshot.png
 
 ## UI changes
 
-- Each new page, popup or state gets a gallery story (`reg.gallery_story`), on fake data.
+- Each new page or popup gets a gallery story (`reg.gallery_story`), on fake data.
+  So does a state that is hard to reach in the real shell: an error, an empty list, a device prompt.
+- Options do not get their own story. A settings page is one story, whatever its options show or hide.
+  Otherwise there would be one story for each combination of settings.
 - Take a screenshot of each story, and look at it:
 
   ```sh
@@ -73,7 +76,7 @@ For reviewers of a PR (Codex reviews every PR):
 
 - The diff does what the linked issue asks, and nothing more.
 - It follows the rules above: no new setting the issue does not ask for, nothing that niri already owns.
-- Each new page, popup or state has a gallery story. The UI uses libadwaita and `nirikara_core::widgets`, and names a user knows.
+- Each new page or popup, and each state that is hard to reach, has a gallery story. Do not ask for a story per option of a settings page. The UI uses libadwaita and `nirikara_core::widgets`, and names a user knows.
 - Look for what breaks on real hardware: several outputs, batteries, devices that come and go while the shell runs.
 - Security code (lock, polkit, passwords) and CI changes need a careful read: say so when a PR touches them.
 - Comments, commits and the PR text use short, plain sentences.
