@@ -3078,6 +3078,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nirikara-pointer"
+version = "0.1.0"
+dependencies = [
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
 name = "nirikara-settings"
 version = "0.1.0"
 dependencies = [

@@ -9,6 +9,8 @@
 #   --do CMD     run a shell command, then wait a second. To open a shell page:
 #                --do 'gapplication action dev.nirikara.Shell quick-settings'
 #                Keys: --do 'wtype -k Down'. niri: --do 'niri msg action focus-workspace 2'
+#                Pointer, in logical pixels: --do 'nirikara-pointer move 960 0',
+#                --do 'nirikara-pointer click' (or click right), --do 'nirikara-pointer scroll 3'
 #   --shot FILE  take a screenshot now
 #   --mock NAME  before the session starts, run a fake system service from
 #                python-dbusmock, on a system bus of its own: upower,
@@ -48,6 +50,8 @@ XDG_RUNTIME_DIR=$(mktemp -d)
 export XDG_RUNTIME_DIR
 unset NIRI_SOCKET WAYLAND_DISPLAY
 cargo build --manifest-path "$root/Cargo.toml"
+# The steps find our tools, such as nirikara-pointer, by name.
+PATH=$root/target/debug:$PATH
 
 # Each one in its own process group, so the cleanup also stops their children.
 setsid weston --backend=headless --shell=kiosk --socket=headless-host --width=1920 --height=1080 \

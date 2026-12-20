@@ -43,6 +43,7 @@ scripts/headless.sh screenshot.png
       --shot shots/qs.png --do 'wtype -k Down'
   ```
 
+  To hover, click or scroll, use `--do 'nirikara-pointer move X Y'`, `click` and `scroll`.
   The page actions are in `crates/settings/src/binds.rs`. The real session has no system bus in CI:
   network, battery and Bluetooth show as missing. Fake them with `--mock` (python-dbusmock), and send
   notifications with `notify-send`. The script's header has examples. The gallery also covers these states.
