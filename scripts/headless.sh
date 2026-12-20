@@ -12,6 +12,8 @@
 #                Pointer, in logical pixels: --do 'nirikara-pointer move 960 0',
 #                --do 'nirikara-pointer click' (or click right), --do 'nirikara-pointer scroll 3'
 #   --shot FILE  take a screenshot now
+#   --run CMD    run a shell command outside the session, with its niri
+#                socket, and wait for it. The test fails if it fails.
 #   --mock NAME  before the session starts, run a fake system service from
 #                python-dbusmock, on a system bus of its own: upower,
 #                networkmanager, bluez5 or power_profiles_daemon. Repeat it for
@@ -38,6 +40,7 @@ while [ $# -gt 1 ]; do
     case $1 in
     --mock) mocks="$mocks $2"; shift 2; continue ;;
     --do) printf 'do %s\n' "$2" ;;
+    --run) printf 'run %s\n' "$2" ;;
     --shot) mkdir -p "$(dirname "$2")"; printf 'shot %s\n' "$(realpath "$2")" ;;
     *) break ;;
     esac >>"$logs/steps"
@@ -118,6 +121,7 @@ if [ -s "$logs/steps" ]; then
         case $step in
         do) niri msg action spawn-sh -- "$arg" || fail "niri msg failed"; sleep 1 ;;
         shot) WAYLAND_DISPLAY=$display grim "$arg" || fail "the screenshot failed" ;;
+        run) sh -c "$arg" </dev/null || fail "the step failed" ;;
         esac
     done <"$logs/steps"
 fi
