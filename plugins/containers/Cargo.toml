@@ -1,0 +1,17 @@
+[package]
+name = "nirikara-plugin-containers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "nirikara plugin: running containers, from Docker and Podman"
+
+[lib]
+name = "containers"
+crate-type = ["cdylib"]
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+nirikara-plugin.workspace = true
+serde.workspace = true
+serde_json.workspace = true
