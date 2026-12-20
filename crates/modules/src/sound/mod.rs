@@ -6,6 +6,7 @@ mod gallery;
 pub mod levels;
 mod page;
 mod service;
+mod streams;
 
 pub use service::*;
 

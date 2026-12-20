@@ -1,5 +1,5 @@
 //! Battery sub-page: the level and what it does now, a graph of the last
-//! hours, the power in or out, and the battery's health.
+//! hours, the power in or out, the battery's health and its charge limit.
 
 use super::{Battery, BatteryState, HISTORY_SECS, Point};
 use adw::prelude::*;
@@ -25,6 +25,18 @@ pub fn page(battery: &Rc<Battery>, back: impl Fn() + 'static) -> gtk::Box {
     let power = value_row(&list, "Power Use");
     let health = value_row(&list, "Health");
     health.0.set_subtitle("Full charge, compared to when new");
+    let limit = adw::SwitchRow::builder().title("Limit Charge").subtitle("Stop charging early to keep the battery healthy").build();
+    list.append(&limit);
+    let b = battery.clone();
+    limit.connect_active_notify(move |row| {
+        // The state sets the switch too: act only when the user moved it.
+        if row.is_active() != b.state.get().charge_limit {
+            // Wait for UPower before the next change: a second click would race the first.
+            row.set_sensitive(false);
+            let r = row.clone();
+            b.set_charge_limit(row.is_active(), move || r.set_sensitive(true));
+        }
+    });
     page.append(&list);
 
     // Read the history each time the page opens: UPower adds a point every few minutes.
@@ -40,7 +52,9 @@ pub fn page(battery: &Rc<Battery>, back: impl Fn() + 'static) -> gtk::Box {
         power.0.set_visible(b.rate > 0.0 && !b.full);
         health.1.set_label(&format!("{:.0} %", b.capacity));
         health.0.set_visible(b.capacity > 0.0);
-        l.set_visible(power.0.is_visible() || health.0.is_visible());
+        limit.set_active(b.charge_limit);
+        limit.set_visible(b.charge_limit_supported);
+        l.set_visible(power.0.is_visible() || health.0.is_visible() || limit.is_visible());
         g.set_now(b.percent);
     });
     let g = graph.clone();

@@ -1,7 +1,7 @@
 //! The dynamic island: one glass pane per monitor at the top center.
 //! It is a `gtk::Stack` whose size animates between pages, so the glass pane
-//! seems to grow from the clock into a popup or a panel. Volume and brightness
-//! show in a small pane under it (the OSD).
+//! seems to grow from the clock into a popup or a panel. Volume, brightness and
+//! short notices show in a small pane under it (the OSD).
 //! The core pages are below; modules add the others (launcher, calendar…).
 
 mod collapsed;
@@ -90,9 +90,7 @@ pub struct Island {
     page: RefCell<String>,
     /// Bumped on every page change, so an old auto-collapse timer does nothing.
     generation: Cell<u64>,
-    osd: osd::Osd,
-    /// Bumped on every OSD flash, so only the last one hides the pane.
-    osd_flash: Cell<u64>,
+    osd: Rc<osd::Osd>,
     popup: gtk::Box,
     connector: Option<String>,
     /// The parts the modules fill: rebuilt in place when a module starts or stops.
@@ -200,7 +198,7 @@ impl Island {
 
         let popup = gtk::Box::builder().width_request(380).css_classes(["island-page", "panel"]).build();
         stack.add_named(&Fit::new(&popup), Some(POPUP));
-        // Volume and brightness show in their own glass pane under the island,
+        // Volume, brightness and notices show in their own glass pane under the island,
         // so the island keeps its content (and the pointer its target).
         let osd = osd::Osd::new();
         let osd_ears = layer::with_ears(&osd.root, layer::Side::Top);
@@ -229,13 +227,22 @@ impl Island {
             stack: stack.clone(),
             page: RefCell::new(IDLE.into()),
             generation: Cell::new(0),
-            osd,
-            osd_flash: Cell::new(0),
+            osd: osd.clone(),
             popup,
             connector,
             quick: RefCell::new(gtk::Stack::new()),
             pages: RefCell::default(),
             content: RefCell::new(Scope::new()),
+        });
+        let weak = this.me.clone();
+        osd.connect_shown(move |shown| {
+            let Some(this) = weak.upgrade() else { return };
+            this.osd_reveal.set_reveal_child(shown);
+            match shown {
+                true => this.ears.add_css_class("osd-shown"),
+                false => this.ears.remove_css_class("osd-shown"),
+            }
+            this.sync_busy();
         });
         this.fill(shell);
         this
@@ -372,7 +379,7 @@ impl Island {
     }
 
     fn sync_busy(&self) {
-        self.busy.update(!self.is(IDLE) || self.osd_reveal.reveals_child());
+        self.busy.update(!self.is(IDLE) || self.osd.shown());
         self.sync_surface();
     }
 
@@ -437,20 +444,13 @@ impl Island {
         if self.interactive(&self.page.borrow()) {
             return;
         }
-        self.osd.set(icon, level);
-        self.osd_reveal.set_reveal_child(true);
-        self.ears.add_css_class("osd-shown");
-        self.sync_busy();
-        let flash = self.osd_flash.get() + 1;
-        self.osd_flash.set(flash);
-        let weak = self.me.clone();
-        glib::timeout_add_local_once(Duration::from_millis(1500), move || {
-            if let Some(this) = weak.upgrade().filter(|t| t.osd_flash.get() == flash) {
-                this.osd_reveal.set_reveal_child(false);
-                this.ears.remove_css_class("osd-shown");
-                this.sync_busy();
-            }
-        });
+        self.osd.flash(osd::LEVEL, icon, osd::Content::Level(level), 1500);
+    }
+
+    /// A short notice, in the pane under the island, for 3 s. `key` names it:
+    /// a notice with the same key replaces it, others show in a row below.
+    pub fn flash_notice(&self, key: &str, icon: &str, text: &str) {
+        self.osd.flash(key, icon, osd::Content::Text(text), 3000);
     }
 
     /// Shows `content` (a notification) for a while.

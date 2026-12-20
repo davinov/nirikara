@@ -3049,6 +3049,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "nirikara-plugin-containers"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-plugin",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nirikara-plugin-failed-units"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-plugin",
+]
+
+[[package]]
 name = "nirikara-plugin-kdeconnect"
 version = "0.1.0"
 dependencies = [

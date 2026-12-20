@@ -23,7 +23,7 @@ The API is a set of GObject interfaces with a plain C layout. The shell
 registers them when it starts; a plugin finds them by name. So a plugin links
 nothing from the shell, and does not need the shell's compiler or crate versions.
 
-The API version is `1`. A plugin's `.plugin` file says which version it uses; the
+The API version is `2`. A plugin's `.plugin` file says which version it uses; the
 shell skips a plugin made for another version.
 
 ```ini
@@ -32,7 +32,7 @@ Module=updates
 Name=System Updates
 Icon=software-update-available-symbolic
 Description=A badge with the number of pending updates
-X-Niri-Shell-API=1
+X-Niri-Shell-API=2
 ```
 
 `Module` is the library's name: `updates` loads `libupdates.so`, next to the
@@ -139,7 +139,7 @@ peas_register_types (PeasObjectModule *module)
 
 The gallery loads plugins too, so you can see them in every state. There, a
 plugin must not touch the system: `nirikara_plugin::is_gallery()` is
-true (from C: the `NIRIKARA_GALLERY` environment variable is set). Show
+true (from C: `g_get_prgname()` is `"nirikara-gallery"`). Show
 fake data instead of starting your service, and add a `NirikaraGalleryKnobs`
 extension whose rows change that data. The plugins of this repository do it.
 A plugin's island page gets its own story in the gallery's list, under the

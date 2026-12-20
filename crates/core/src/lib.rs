@@ -8,6 +8,7 @@ pub mod auth;
 pub mod autohide;
 pub mod cmd;
 pub mod dbus;
+pub mod display;
 mod focus;
 mod fullscreen;
 pub mod island;
@@ -29,15 +30,11 @@ pub use scope::{Scope, on_drop, spawn};
 pub use shell::Shell;
 /// Fake mode, for the gallery: services touch nothing on the system.
 /// They start empty, and setters only update their state.
-/// It sets the env var that plugins read, so the shell and plugins agree.
-///
-/// # Safety
-///
-/// It changes the environment: call it at the start of `main`, while no other thread runs.
-/// Tests run on many threads, so they must not call it.
-pub unsafe fn enable_fake() {
-    // SAFETY: the caller promises that no other thread runs.
-    unsafe { std::env::set_var(nirikara_plugin::GALLERY_ENV, "1") };
+/// It sets the program name that plugins read, so the shell and plugins agree.
+/// Call it at the start of `main`, before GTK starts. Tests must not call it.
+pub fn enable_fake() {
+    // GLib keeps one program name per process, behind a lock, so plugin .so files see it, and no unsafe is needed.
+    gtk::glib::set_prgname(Some(nirikara_plugin::GALLERY));
 }
 
 pub fn is_fake() -> bool {

@@ -15,6 +15,9 @@ fn sample() -> NetworkState {
         primary: Primary::Wifi { ssid: "Home".into(), signal: 82 },
         access_points: vec![ap("Home", 82, true), ap("Café", 55, false), ap("Neighbour 5G", 30, false)],
         vpns: vec![Vpn { name: "Work".into(), active: false }],
+        portal: false,
+        hotspot_device: Some("wlan0".into()),
+        hotspot: None,
     }
 }
 
@@ -28,15 +31,22 @@ pub fn add(net: &Rc<Network>, reg: &mut Registry) {
     row.add_row(&enabled);
     row.add_row(&connected);
     row.add_row(&signal);
+    let portal = switch_row("Needs a Sign-In", false);
+    row.add_row(&portal);
     let cable = switch_row("Ethernet Cable", false);
 
-    let (r, e, c, s, w, st) =
-        (row.clone(), enabled.clone(), connected.clone(), signal.clone(), cable.clone(), state.clone());
+    let (r, e, c, s, p, w, st) =
+        (row.clone(), enabled.clone(), connected.clone(), signal.clone(), portal.clone(), cable.clone(), state.clone());
     let apply: Apply = Rc::new(move || {
         let mut n = sample();
-        n.vpns = st.get().vpns; // the VPN tile may have changed them
+        // The VPN and hotspot tiles may have changed them.
+        let old = st.get();
+        n.vpns = old.vpns;
+        n.hotspot = old.hotspot;
         n.wifi_device = r.enables_expansion();
         n.wifi_enabled = n.wifi_device && e.is_active();
+        n.hotspot_device = n.wifi_device.then(|| "wlan0".into());
+        n.hotspot = n.hotspot.filter(|_| n.wifi_device);
         let signal = s.value() as u8;
         let home_active = n.wifi_enabled && c.is_active();
         if n.wifi_enabled {
@@ -53,10 +63,11 @@ pub fn add(net: &Rc<Network>, reg: &mut Registry) {
         } else {
             Primary::None
         };
+        n.portal = n.primary != Primary::None && p.is_active();
         st.update(n);
     });
     on_enable(&row, &apply);
-    for sw in [&enabled, &connected, &cable] {
+    for sw in [&enabled, &connected, &portal, &cable] {
         on_switch(sw, &apply);
     }
     on_spin(&signal, &apply);
@@ -66,8 +77,29 @@ pub fn add(net: &Rc<Network>, reg: &mut Registry) {
             enabled.set_active(n.wifi_enabled);
         }
     });
+    let p = portal.clone();
+    reg.gallery_story("Island: Wi-Fi sign-in", move |_| {
+        p.set_active(false);
+        p.set_active(true);
+    });
     reg.gallery_row("hardware", "", &row);
     reg.gallery_row("hardware", "", &cable);
     let n = net.clone();
     reg.gallery_story("Island: VPN connected", move |_| n.set_connection("Work", true));
+    let n = net.clone();
+    reg.gallery_story("Hotspot: off", move |i| {
+        n.set_hotspot(false);
+        i.open_quick("hotspot");
+    });
+    let n = net.clone();
+    reg.gallery_story("Hotspot: on", move |i| {
+        n.set_hotspot(true);
+        i.open_quick("hotspot");
+    });
+    let n = net.clone();
+    reg.gallery_story("Hotspot: failed", move |i| {
+        n.set_hotspot(false);
+        n.hotspot_error.set(Some("Install dnsmasq to share this connection.".into()));
+        i.open_quick("hotspot");
+    });
 }

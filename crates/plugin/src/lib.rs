@@ -1,7 +1,7 @@
 //! The plugin API: GObject interfaces with a C ABI, so a plugin does not need the
 //! shell's compiler or crate versions, only the same [`API`] version.
 //!
-//! A plugin is a libpeas module. Its `.plugin` file says `X-Niri-Shell-API=1`. Its
+//! A plugin is a libpeas module. Its `.plugin` file says `X-Niri-Shell-API=2`. Its
 //! library exports `peas_register_types`, which registers one GObject type per
 //! extension point it implements. The shell creates one object per extension point
 //! while the plugin is on, and drops it when it turns off: an object's life is the
@@ -36,18 +36,19 @@ use std::ffi::{CString, c_void};
 /// The TOML crate that [`options`] uses, so a plugin builds values of the same version.
 pub use toml;
 
-/// Bumped when an interface changes. The shell loads only plugins with its version.
-pub const API: u32 = 1;
+/// Bumped when an interface changes, or how a plugin must behave. The shell loads only plugins with its version.
+/// 2: the gallery is marked by the program name, no longer by `NIRIKARA_GALLERY`.
+pub const API: u32 = 2;
 
 /// The `.plugin` key that holds the API version (`X-Niri-Shell-API`).
 pub const API_KEY: &str = "Niri-Shell-API";
 
-/// Set by `nirikara_core::enable_fake()`, in the gallery, before it loads plugins.
-pub const GALLERY_ENV: &str = "NIRIKARA_GALLERY";
+/// The gallery's program name. `nirikara_core::enable_fake()` sets it, before it loads plugins.
+pub const GALLERY: &str = "nirikara-gallery";
 
 /// True in the gallery: show fake data, and run no service.
 pub fn is_gallery() -> bool {
-    std::env::var_os(GALLERY_ENV).is_some()
+    glib::prgname().as_deref() == Some(GALLERY)
 }
 
 /// The extension points.
@@ -245,7 +246,7 @@ pub mod options {
     use gtk::gio;
     use gtk::glib;
     use gtk::prelude::*;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     fn path() -> PathBuf {
         match super::is_gallery() {
@@ -256,8 +257,8 @@ pub mod options {
 
     /// The whole file. `Err` when it exists but does not parse: then nothing is
     /// written, so a broken file is never replaced by one with only our table.
-    fn load() -> Result<toml::Table, String> {
-        match std::fs::read_to_string(path()) {
+    fn load(path: &Path) -> Result<toml::Table, String> {
+        match std::fs::read_to_string(path) {
             Ok(text) => text.parse().map_err(|e: toml::de::Error| e.to_string()),
             Err(_) => Ok(toml::Table::new()),
         }
@@ -270,28 +271,34 @@ pub mod options {
 
     /// The value of `key` as it is in the file (a list, a table…), or `None` when it is not set.
     pub fn value(module: &str, key: &str) -> Option<toml::Value> {
-        let all = load().ok()?;
+        value_in(&path(), module, key)
+    }
+
+    pub(crate) fn value_in(path: &Path, module: &str, key: &str) -> Option<toml::Value> {
+        let all = load(path).ok()?;
         all.get("plugins")?.get(module)?.get(key).cloned()
     }
 
     /// Saves `key`. `value` is text, or any TOML value, such as a list of tables.
     pub fn set(module: &str, key: &str, value: impl Into<toml::Value>) {
-        let value = value.into();
-        let saved = load().and_then(|mut all| {
+        set_in(&path(), module, key, value.into());
+    }
+
+    pub(crate) fn set_in(path: &Path, module: &str, key: &str, value: toml::Value) {
+        let saved = load(path).and_then(|mut all| {
             let table = |v: &mut toml::Value| v.as_table_mut().map(|_| ()).ok_or("not a table".to_string());
             let plugins = all.entry("plugins").or_insert_with(|| toml::Table::new().into());
             table(plugins)?;
             let mine = plugins.as_table_mut().unwrap().entry(module).or_insert_with(|| toml::Table::new().into());
             table(mine)?;
             mine.as_table_mut().unwrap().insert(key.into(), value);
-            let path = path();
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
             // Write then rename, like the shell, so no one reads a half-written file.
             let tmp = path.with_extension("toml.tmp");
             std::fs::write(&tmp, toml::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-            std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+            std::fs::rename(&tmp, path).map_err(|e| e.to_string())
         });
         if let Err(e) = saved {
             eprintln!("{module}: cannot save option {key}: {e}");
@@ -416,24 +423,22 @@ mod tests {
     #[test]
     fn options_keep_the_rest_of_the_config() {
         let dir = std::env::temp_dir().join(format!("nirikara-plugin-test-{}", std::process::id()));
-        let file = dir.join("nirikara").join("config.toml");
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let file = dir.join("config.toml");
+        std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&file, "[clock]\nformat = \"%H:%M\"\n").unwrap();
-        // SAFETY: set before glib reads it, and no other thread uses the environment.
-        unsafe { std::env::set_var("XDG_CONFIG_HOME", &dir) };
-        assert_eq!(options::get("phone", "island"), None);
-        options::set("phone", "island", "always");
-        assert_eq!(options::get("phone", "island").as_deref(), Some("always"));
+        assert_eq!(options::value_in(&file, "phone", "island"), None);
+        options::set_in(&file, "phone", "island", "always".into());
+        assert_eq!(options::value_in(&file, "phone", "island"), Some("always".into()));
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.starts_with("[clock]\nformat = \"%H:%M\""), "{text}");
         assert!(text.contains("[plugins.phone]\nisland = \"always\""), "{text}");
         // A list of tables comes back as it went in.
         let list: toml::Value = toml::from_str::<toml::Table>("a = [{ name = \"x\" }]").unwrap()["a"].clone();
-        options::set("phone", "list", list.clone());
-        assert_eq!(options::value("phone", "list"), Some(list));
+        options::set_in(&file, "phone", "list", list.clone());
+        assert_eq!(options::value_in(&file, "phone", "list"), Some(list));
         // A broken file is never replaced.
         std::fs::write(&file, "[clock\n").unwrap();
-        options::set("phone", "island", "never");
+        options::set_in(&file, "phone", "island", "never".into());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "[clock\n");
         std::fs::remove_dir_all(dir).unwrap();
     }

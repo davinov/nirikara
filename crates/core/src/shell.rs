@@ -11,7 +11,8 @@ use crate::{Observable, Scope, layer, widgets, wings};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use nirikara_config::Config;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -117,6 +118,11 @@ pub struct Shell {
     focus: crate::focus::Focus,
     /// Until then, new windows play the login intro. A module turned on later does not.
     intro_until: Instant,
+    /// The screens last announced, by connector, with their names. `None` before
+    /// the first check, at start: the screens there at login get no notice.
+    screens: RefCell<Option<BTreeMap<String, String>>>,
+    /// Bumped on each monitor change, so only the last check runs.
+    screens_check: Cell<u64>,
 }
 
 impl Shell {
@@ -233,6 +239,8 @@ impl Shell {
             // Monitor details can arrive just after start and rebuild the windows:
             // they still play the intro.
             intro_until: Instant::now() + Duration::from_secs(2),
+            screens: RefCell::new(None),
+            screens_check: Cell::new(0),
         });
         let weak = Rc::downgrade(&this);
         this.config.subscribe(move |c| {
@@ -386,6 +394,13 @@ impl Shell {
         });
         if crate::is_fake() {
             crate::auth::gallery(reg);
+            let notice = |i: &Island, c: &str, text: &str| i.flash_notice(&format!("screen:{c}"), "video-display-symbolic", text);
+            reg.gallery_story("Island: screen connected", move |i| notice(i, "DP-2", "DELL U2723QE connected"));
+            // Two at once: each message gets its own row.
+            reg.gallery_story("Island: screen notice and volume", move |i| {
+                notice(i, "HDMI-A-1", "External display disconnected");
+                i.flash_osd("audio-volume-medium-symbolic", 0.6);
+            });
         }
         reg.quick_button(|ctx| {
             let ctx = ctx.clone();
@@ -465,6 +480,43 @@ impl Shell {
             kept.push(self.build_output(island, &monitor, intro, attached, scope));
         }
         self.outputs.replace(kept);
+        self.check_screens_later();
+    }
+
+    /// Announces the screens that came or went, once the monitor list is calm for
+    /// a second. After a suspend, screens go and come back in a burst: no notice then.
+    fn check_screens_later(self: &Rc<Self>) {
+        let check = self.screens_check.get() + 1;
+        self.screens_check.set(check);
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(Duration::from_secs(1), move || {
+            if let Some(this) = weak.upgrade().filter(|t| t.screens_check.get() == check) {
+                this.check_screens();
+            }
+        });
+    }
+
+    fn check_screens(&self) {
+        let monitors = gdk::Display::default().expect("a display").monitors();
+        let now: BTreeMap<String, String> = monitors
+            .iter::<gdk::Monitor>()
+            .flatten()
+            .filter_map(|m| {
+                let c = m.connector()?.to_string();
+                let name = crate::display::name(&c, m.model().as_deref());
+                Some((c, name))
+            })
+            .collect();
+        let Some(old) = self.screens.replace(Some(now.clone())) else { return };
+        let came = now.iter().filter(|(c, _)| !old.contains_key(*c)).map(|(c, n)| (c, format!("{n} connected")));
+        let went = old.iter().filter(|(c, _)| !now.contains_key(*c)).map(|(c, n)| (c, format!("{n} disconnected")));
+        let notices: Vec<_> = came.chain(went).collect();
+        // On every screen: the user may look at any of them, and the new one shows it is on.
+        for o in self.outputs.borrow().iter().filter(|o| o.monitor.is_some()) {
+            for (connector, text) in &notices {
+                o.island.flash_notice(&format!("screen:{connector}"), "video-display-symbolic", text);
+            }
+        }
     }
 
     /// The module windows of one screen around its `island`, which `scope` holds.

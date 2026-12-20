@@ -16,6 +16,7 @@ optdepends=(
   'libpulse: sound devices, the sound glow, the media visualizer (pactl, parec)'
   'pipewire-pulse: the PulseAudio server that pactl and parec talk to'
   'networkmanager: Wi-Fi, wired and VPN'
+  'dnsmasq: the Wi-Fi hotspot (NetworkManager needs it to share the connection)'
   'upower: battery'
   'bluez: Bluetooth'
   'power-profiles-daemon: power modes'
@@ -24,8 +25,11 @@ optdepends=(
   'wl-mirror: mirror an output on another one'
   'fprintd: fingerprint unlock'
   'bolt: asks before a Thunderbolt or USB4 device connects'
+  'yubikey-touch-detector: show when a security key waits for a touch'
   'pacman-contrib: the System Updates plugin'
-  'xdg-terminal-exec: the System Updates plugin, to open your terminal'
+  'xdg-terminal-exec: the System Updates, Failed Units and Containers plugins, to open your terminal'
+  'podman: the Containers plugin (enable podman.socket)'
+  'docker: the Containers plugin'
   'kdeconnect: the KDE Connect plugin'
 )
 provides=(nirikara)

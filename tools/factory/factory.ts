@@ -5,6 +5,8 @@
 // Codex only reviews the PRs of team members on its own, not the agent's. So the page has an
 // "Ask for a review" button: it posts "@codex review" as you, and Codex accepts that.
 // The tester runs once per PR. "Ask for a test" posts "@claude test" as you, to test again.
+// "Fix" on a failed CI, a review with changes or a conflict asks the agent to fix it, also as you.
+// "Squash and merge" shows when every check passed.
 //
 // It needs Bun 1.5 or newer. From this folder:
 //
@@ -21,6 +23,14 @@ const LOGO = `data:image/svg+xml,${encodeURIComponent(logoSvg)}`;
 export const AGENT = "claude";
 export const CODEX = "chatgpt-codex-connector";
 export const TEST_MARK = "<!-- nirikara-test -->";
+// What each button posts on the PR, as you.
+const COMMENTS: Record<string, string> = {
+  "/ask-codex": "@codex review",
+  "/ask-test": "@claude test",
+  "/fix-ci": "@claude CI fails on this PR. Read the failing checks with `gh pr checks` and `gh run view --log-failed`, and fix them.",
+  "/fix-review": "@claude Address the open review threads. Fix what is valid, and reply in each thread with what you did or why not.",
+  "/fix-conflicts": "@claude This PR has conflicts with main. Merge main into the branch, fix the conflicts, and push.",
+};
 
 const QUERY = `
 query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
@@ -28,7 +38,7 @@ query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) 
     number title url status { name }
     comments(last: 1) { nodes { author { login } body } } } }
   pullRequests(states: OPEN, first: 50) { nodes {
-    number title url isDraft headRefOid
+    number title url isDraft headRefOid mergeable
     closingIssuesReferences(first: 5) { nodes { number title } }
     comments(last: 30) { nodes { author { login __typename } body url createdAt updatedAt } }
     reviewThreads(last: 30) { nodes { isResolved comments(first: 1) { nodes { author { login } url } } } }
@@ -110,20 +120,20 @@ const FAILED = ["failure", "timed_out", "startup_failure"];
 // The issue status flow, as the project board has it.
 const FLOW = ["Draft", "Backlog", "Todo", "In progress", "In review"];
 
-/** The three checks of a PR: CI, review and test. The agent is not a check: its runs show on the card's last line. */
+/** The four checks of a PR: CI, review, test and conflicts. The agent is not a check: its runs show on the card's last line. */
 function prSteps(pr: Any, ci: string | undefined, codex: Any, asked: boolean, old: boolean,
   test: string | null, testUrl: string | null, stale = false): Step[] {
   const checks = `${pr.url}/checks`;
   const ciStep: Step = ci === "PENDING" || ci === "EXPECTED" ? { name: "CI", state: "run", label: "Running", url: checks }
     : ci === "SUCCESS" ? { name: "CI", state: "good", label: "Passed", url: checks }
-    : ci === "FAILURE" || ci === "ERROR" ? { name: "CI", state: "bad", label: "Failed", url: checks }
+    : ci === "FAILURE" || ci === "ERROR" ? { name: "CI", state: "bad", label: "Failed", url: checks, ask: "/fix-ci" }
     : { name: "CI", state: "idle", label: "No checks" };
   const review: Step = asked || (codex && codex.status !== "completed")
     ? { name: "Review", state: "run", label: "In progress", url: codex?.url }
     : !codex ? { name: "Review", state: "idle", label: "Not asked", ask: "/ask-codex" }
     : old ? { name: "Review", state: "warn", label: "Stale: older commit", url: codex.url, ask: "/ask-codex" }
     : codex.has_unresolved_findings
-    ? { name: "Review", state: "warn", label: "Changes requested", url: openThread(pr) ?? codex.url }
+    ? { name: "Review", state: "warn", label: "Changes requested", url: openThread(pr) ?? codex.url, ask: "/fix-review" }
     : { name: "Review", state: "good", label: "Passed", url: codex.url };
   // The tester runs once per PR. After that, you ask for a new test.
   const testStep: Step = test && stale
@@ -132,7 +142,11 @@ function prSteps(pr: Any, ci: string | undefined, codex: Any, asked: boolean, ol
     : test === "fail" ? { name: "Test", state: "bad", label: "Failed", url: testUrl! }
     : test ? { name: "Test", state: "warn", label: "No result", url: testUrl! }
     : { name: "Test", state: "idle", label: "No test yet", ask: "/ask-test" };
-  return [ciStep, review, testStep];
+  const branch: Step = pr.mergeable === "CONFLICTING"
+    ? { name: "Branch", state: "bad", label: "Conflicts", url: pr.url, ask: "/fix-conflicts" }
+    : pr.mergeable === "MERGEABLE" ? { name: "Branch", state: "good", label: "No conflicts" }
+    : { name: "Branch", state: "idle", label: "Checking" };
+  return [ciStep, review, testStep, branch];
 }
 
 /** The issue's place in the status flow: done steps, the current one, and the ones to come. */
@@ -178,6 +192,8 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
       add("bots", "PR", pr, "Review in progress", { steps });
     } else if (!codex) {
       add("you", "PR", pr, "Ask for a review", { tone: "warn", steps });
+    } else if (!pr.isDraft && steps.every((s) => s.state === "good")) {
+      add("you", "PR", pr, "Ready to merge", { tone: "good", steps });
     } else {
       add("you", "PR", pr, "Review and merge", { steps });
     }
@@ -243,24 +259,28 @@ function card(e: Entry, bucket: keyof Buckets): string {
   const num = it.number ? `#${it.number} ` : "";
   const draft = it.isDraft ? '<span class="draft">Draft</span>' : "";
   // The PR steps are rows, like GitHub's checks. The issue steps are a progress line.
-  const form = (path: string, text: string) =>
-    `<form method="post" action="${path}"><input type="hidden" name="pr" value="${it.number}">` +
-    `<button>${text}</button></form>`;
+  const form = (path: string, text: string, extra = "") =>
+    `<form method="post" action="${path}"${extra}><input type="hidden" name="pr" value="${it.number}">` +
+    `<input type="hidden" name="sha" value="${esc(it.headRefOid ?? "")}">` +
+    `<button title="${esc(COMMENTS[path] ? `Posts: ${COMMENTS[path]}` : "")}">${text}</button></form>`;
   const steps = e.kind === "Issue"
     ? `<ol class="flow">${e.steps.map((s) => `<li class="${s.state}" title="${esc(s.label)}">` +
       link(s.url, `${icon(s.state)}<span>${esc(s.label)}</span>`) + "</li>").join("")}</ol>`
     : e.steps.length
     ? `<div class="steps">${e.steps.map((s) => `<div class="step ${s.state}">${icon(s.state)}<b>${esc(s.name)}</b>` +
-      link(s.url, esc(s.label), "label") + (s.ask && bucket === "you" ? form(s.ask, "Ask") : "") + "</div>").join("")}</div>`
+      link(s.url, esc(s.label), "label") +
+      (s.ask && bucket === "you" ? form(s.ask, s.ask.startsWith("/fix") ? "Fix" : "Ask") : "") + "</div>").join("")}</div>`
     : "";
   // What the card waits for: you, a run, or a bot.
   const why = e.run ? `${e.why} · since ${ago(e.run.startedAt)}` : e.why;
   let need = "";
   if (bucket === "you" && why !== "Ask for a review") need = `<div class="need ${e.tone}">${esc(why)}</div>`;
   else if (bucket !== "you") need = link(e.run?.url, esc(why), "wait");
+  const merge = e.why === "Ready to merge"
+    ? form("/merge", "Squash and merge", ` onsubmit="return confirm('Squash and merge #${it.number}?')"`) : "";
   return `<div class="card"><a class="title" href="${esc(it.url)}" target="_blank">` +
     `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a>${draft}${steps}` +
-    `<div class="foot">${need}</div></div>`;
+    `<div class="foot">${need}${merge}</div></div>`;
 }
 
 async function page(): Promise<string> {
@@ -363,6 +383,7 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 button { margin-top: 10px; font: inherit; font-weight: 700; border: 0; border-radius: 99px; padding: 6px 16px;
   background: var(--accent-bg); color: #fff; cursor: pointer; }
 button:hover { filter: brightness(1.08); }
+.foot form button { margin-top: 10px; padding: 3px 14px; font-size: 13px; }
 .step button { margin: 0; padding: 1px 12px; font-size: 12px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kind { color: var(--dim); font-size: 13px; font-weight: 400; }
@@ -403,14 +424,21 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return new Response("Not implemented", { status: 501 });
   // Another website could post here from your browser: accept only this page's own forms.
   const host = req.headers.get("Host") ?? "";
-  const asks: Record<string, string> = { "/ask-codex": "@codex review", "/ask-test": "@claude test" };
-  if (!Object.hasOwn(asks, path) || req.headers.get("Origin") !== `http://${host}` ||
+  if ((path !== "/merge" && !Object.hasOwn(COMMENTS, path)) || req.headers.get("Origin") !== `http://${host}` ||
     !["localhost", "127.0.0.1"].includes(host.split(":")[0])) {
     return new Response("Forbidden", { status: 403 });
   }
-  const pr = new URLSearchParams(await req.text()).get("pr") ?? "";
-  if (!/^[0-9]+$/.test(pr)) return new Response("Bad request", { status: 400 });
-  await Bun.spawn(["gh", "pr", "comment", pr, "-R", REPO, "--body", asks[path]]).exited;
+  const form = new URLSearchParams(await req.text());
+  const pr = form.get("pr") ?? "";
+  const sha = form.get("sha") ?? "";
+  if (!/^[0-9]+$/.test(pr) || (path === "/merge" && !/^[0-9a-f]{40}$/.test(sha))) {
+    return new Response("Bad request", { status: 400 });
+  }
+  // Merge only the commit the page showed: if someone pushed since, GitHub refuses.
+  const cmd = path === "/merge" ? ["gh", "pr", "merge", pr, "-R", REPO, "--squash", "--match-head-commit", sha]
+    : ["gh", "pr", "comment", pr, "-R", REPO, "--body", COMMENTS[path]];
+  const p = Bun.spawn(cmd, { stdout: "ignore", stderr: "pipe" });
+  if (await p.exited) return new Response(await new Response(p.stderr).text(), { status: 502 });
   return new Response(null, { status: 303, headers: { Location: "/" } });
 }
 

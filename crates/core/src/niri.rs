@@ -168,6 +168,8 @@ pub mod fake {
     use niri_ipc::{KeyboardLayouts, Workspace};
 
     pub const APPS: [&str; 4] = ["org.gnome.Nautilus", "firefox", "org.gnome.Console", "org.gnome.Calculator"];
+    /// A title for each app's window, in the same order.
+    pub const TITLES: [&str; 4] = [TITLE, "Documentation — Mozilla Firefox", "~/Projects", "Calculator"];
     pub const LAYOUTS: [&str; 4] = ["English (US)", "English (UK)", "French", "German"];
     pub const TITLE: &str = "Documents";
 
@@ -176,7 +178,6 @@ pub mod fake {
         let mut s = NiriState { workspaces: workspaces(4), windows: windows(3), keyboard: keyboard(2), ..Default::default() };
         s.workspaces[0].active_window_id = Some(1);
         s.windows[0].workspace_id = Some(1);
-        s.windows[0].title = Some(TITLE.into());
         s
     }
 
@@ -195,10 +196,16 @@ pub mod fake {
         (1..=count).map(ws).collect()
     }
 
-    /// `n` windows of common apps, the first one focused.
+    /// `n` windows of common apps, with titles, the first one focused.
     pub fn windows(n: usize) -> Vec<Win> {
         (0..n)
-            .map(|i| Win { id: i as u64 + 1, app_id: Some(APPS[i % APPS.len()].into()), is_focused: i == 0, ..Default::default() })
+            .map(|i| Win {
+                id: i as u64 + 1,
+                app_id: Some(APPS[i % APPS.len()].into()),
+                title: Some(TITLES[i % TITLES.len()].into()),
+                is_focused: i == 0,
+                ..Default::default()
+            })
             .collect()
     }
 

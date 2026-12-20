@@ -42,7 +42,7 @@ The change is immediate: the shell does not restart.
 | Dark Style | A Dark Style tile. |
 | Screenshots | A screenshot of a region, the screen or a window, through niri. |
 | Mirror | Shows one output on another, full screen, for presentations. Needs `wl-mirror`, and two outputs. |
-| Power Menu | Lock, suspend, restart, log out and power off. |
+| Power Menu | Lock, suspend, restart, log out and power off. Restart to the firmware setup or another system. |
 
 ![The quick settings: sliders for sound and brightness, and tiles.](../../../assets/shots/quick-settings.png)
 
