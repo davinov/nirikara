@@ -24,7 +24,7 @@ optdepends=(
   'wl-mirror: mirror an output on another one'
   'fprintd: fingerprint unlock'
   'pacman-contrib: the System Updates plugin'
-  'xdg-terminal-exec: the System Updates plugin, to open your terminal'
+  'xdg-terminal-exec: the System Updates and Failed Units plugins, to open your terminal'
   'kdeconnect: the KDE Connect plugin'
 )
 provides=(nirikara)
