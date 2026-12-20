@@ -15,6 +15,7 @@ pub mod events;
 mod gl;
 pub use gl::gpu_name;
 pub mod glow;
+pub mod kbd_backlight;
 pub mod keyboard;
 pub mod launcher;
 pub mod lock;
@@ -84,6 +85,7 @@ pub fn all() -> Vec<Module> {
         bluetooth::MODULE,
         sound::MODULE,
         brightness::MODULE,
+        kbd_backlight::MODULE,
         power_profiles::MODULE,
         dark_style::MODULE,
         night_light::MODULE,
