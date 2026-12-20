@@ -166,10 +166,14 @@ impl Agent {
         if done == Some(true) {
             return self.finish(Ok(()));
         }
+        let checked = v.conv.checked;
         self.view.set(Some(v));
-        if done == Some(false) {
-            // Wrong password (or PAM refused): ask again.
-            self.start_try();
+        match done {
+            // Wrong password: ask again.
+            Some(false) if checked => self.start_try(),
+            // PAM gave up before asking (no helper, account locked): asking again would loop.
+            Some(false) => self.finish(Err("authentication failed")),
+            _ => {}
         }
     }
 

@@ -168,7 +168,13 @@ impl Unlock {
                 this.show();
                 match done {
                     Some(true) => return this.unlock(&lock),
-                    Some(false) => return this.next_try(&lock),
+                    Some(false) => {
+                        // PAM gave up before asking (account locked): wait, so it does not loop.
+                        if !this.conv.borrow().checked {
+                            glib::timeout_future_seconds(1).await;
+                        }
+                        return this.next_try(&lock);
+                    }
                     None => {}
                 }
             }

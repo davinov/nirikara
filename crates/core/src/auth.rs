@@ -23,6 +23,9 @@ pub struct Conversation {
     pub error: String,
     /// An answer is being checked.
     pub busy: bool,
+    /// The try that just ended checked an answer. False when PAM gave up
+    /// before asking (no helper, account locked): trying again at once would loop.
+    pub checked: bool,
 }
 
 impl Conversation {
@@ -38,6 +41,7 @@ impl Conversation {
             Event::Info(text) => self.info = text,
             Event::Error(text) => self.error = text,
             Event::Done(ok) => {
+                self.checked = self.busy;
                 self.prompt = None;
                 self.busy = false;
                 self.info.clear();
@@ -170,8 +174,10 @@ mod tests {
         assert!(c.busy && c.prompt.is_none());
         assert_eq!(c.apply(Event::Done(false)), Some(false));
         assert!(!c.error.is_empty() && c.info.is_empty() && !c.busy);
+        assert!(c.checked, "the user's answer was wrong");
         c.apply(Event::Error("Account locked".into()));
         assert_eq!(c.apply(Event::Done(false)), Some(false));
         assert_eq!(c.error, "Account locked");
+        assert!(!c.checked, "PAM gave up before asking");
     }
 }
