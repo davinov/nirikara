@@ -1,10 +1,12 @@
 //! Network: Wi-Fi, wired and VPN, through NetworkManager.
-//! Status icon, Wi-Fi, hotspot and VPN tiles, and their sub-pages, and the Wi-Fi and VPN password prompt.
+//! Status icon, Wi-Fi, hotspot and VPN tiles, and their sub-pages, the Wi-Fi and VPN password prompt,
+//! and a notification to sign in on a captive portal.
 
 mod agent;
 mod gallery;
 mod hotspot_page;
 mod icons;
+mod portal;
 mod secret_page;
 mod service;
 mod vpn_auth;
@@ -35,6 +37,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         agent::register(&agent);
     }
     reg.modal_page(agent::PAGE, move |_| secret_page::build(&agent));
+    portal::watch(&net);
 
     let n = net.clone();
     reg.status_icon(move |_| {
