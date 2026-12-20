@@ -1,0 +1,91 @@
+//! Low battery notifications, like GNOME: one when the battery is low, an
+//! urgent one when it is critical. UPower picks the levels.
+
+use super::{Battery, BatteryState};
+use crate::power_profiles::PowerProfiles;
+use std::cell::Cell;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Warning {
+    None,
+    Low,
+    Critical,
+}
+
+/// The notification to show, from UPower's warning level.
+fn warning(b: &BatteryState) -> Warning {
+    match b.warning_level {
+        _ if b.charging || !b.present => Warning::None,
+        3 => Warning::Low,
+        4 | 5 => Warning::Critical,
+        _ => Warning::None,
+    }
+}
+
+/// Posts a notification when the level goes down, and closes it when the
+/// charger is plugged in. It does not come back for the same level.
+pub fn watch(battery: &Rc<Battery>, profiles: Rc<PowerProfiles>) {
+    let shown = Rc::new(Cell::new((Warning::None, None::<u32>)));
+    battery.state.subscribe(move |b| {
+        let (old, id) = shown.get();
+        let new = warning(b);
+        if new == old {
+            return;
+        }
+        // The notification goes through the notifications module: none while it is off.
+        let Some(notes) = crate::notifications::current() else { return };
+        if let Some(id) = id.filter(|id| notes.list.get().iter().any(|n| n.id == *id)) {
+            notes.close(id, crate::notifications::DISMISSED);
+        }
+        let percent = b.percent.round();
+        let id = match new {
+            Warning::None => None,
+            Warning::Low => Some(notes.post(
+                false,
+                "Battery",
+                "battery-level-10-symbolic",
+                "Battery Low",
+                &format!("{percent:.0} % left. Plug in the charger."),
+                &[],
+                |_| {},
+            )),
+            Warning::Critical => {
+                // No button without power-profiles-daemon, or when power saver is already on.
+                let saver = profiles.active.get().is_some_and(|p| p != "power-saver");
+                let actions: &[(&str, &str)] = if saver { &[("power-saver", "Power Saver")] } else { &[] };
+                let p = profiles.clone();
+                Some(notes.post(
+                    true,
+                    "Battery",
+                    "battery-level-0-symbolic",
+                    "Battery Critically Low",
+                    &format!("{percent:.0} % left. Plug in the charger now."),
+                    actions,
+                    move |key| {
+                        if key == "power-saver" {
+                            p.set("power-saver");
+                        }
+                    },
+                ))
+            }
+        };
+        shown.set((new, id));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warns_only_on_battery_at_upower_levels() {
+        let b = |warning_level, charging| BatteryState { present: true, percent: 9.0, charging, warning_level, ..Default::default() };
+        assert_eq!(warning(&b(1, false)), Warning::None);
+        assert_eq!(warning(&b(3, false)), Warning::Low);
+        assert_eq!(warning(&b(4, false)), Warning::Critical);
+        assert_eq!(warning(&b(5, false)), Warning::Critical);
+        assert_eq!(warning(&b(4, true)), Warning::None);
+        assert_eq!(warning(&BatteryState { present: false, ..b(3, false) }), Warning::None);
+    }
+}

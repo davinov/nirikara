@@ -1,6 +1,7 @@
 //! Gallery: a battery on fake data, and the battery page's stories.
 
 use super::{Battery, BatteryState, PAGE, Point, icon_name};
+use crate::power_profiles::PowerProfiles;
 use adw::prelude::*;
 use nirikara_core::Registry;
 use nirikara_core::knobs::{Apply, on_enable, on_spin, on_switch, section, spin_row, switch_row};
@@ -18,6 +19,13 @@ fn sample(percent: f64, charging: bool) -> BatteryState {
         time_to_empty: if charging { 0 } else { (percent * 160.0) as i64 },
         time_to_full: if charging { ((100.0 - percent) * 70.0) as i64 } else { 0 },
         capacity: 91.0,
+        // Like UPower's defaults: low at 10 %, critical at 3 %.
+        warning_level: match percent {
+            _ if charging => 1,
+            p if p <= 3.0 => 4,
+            p if p <= 10.0 => 3,
+            _ => 1,
+        },
     }
 }
 
@@ -29,8 +37,9 @@ fn fake_history(percent: f64, charging: bool) -> Vec<Point> {
     vec![at(6.2, 46.0), at(5.5, 34.0), at(4.6, 18.0), at(4.0, 52.0), at(3.4, 86.0), at(3.0, 100.0), at(2.6, 100.0), at(1.4, 88.0), at(0.4, percent + if charging { -8.0 } else { 4.0 })]
 }
 
-/// Gallery: a battery section, and the battery page's stories.
-pub fn add(battery: &Rc<Battery>, reg: &mut Registry) {
+/// Gallery: a battery section, the battery page's stories, and the low battery notifications.
+pub fn add(battery: &Rc<Battery>, profiles: &PowerProfiles, reg: &mut Registry) {
+    profiles.active.set(Some("balanced".into()));
     battery.state.set(sample(72.0, false));
     battery.history.set(fake_history(72.0, false));
     let story = |reg: &mut Registry, name, percent, charging, history: bool| {
@@ -44,6 +53,10 @@ pub fn add(battery: &Rc<Battery>, reg: &mut Registry) {
     story(reg, "Battery", 72.0, false, true);
     story(reg, "Battery: charging", 64.0, true, true);
     story(reg, "Battery: no history", 72.0, false, false);
+    for (name, percent) in [("Island: battery low", 9.0), ("Island: battery critical", 3.0)] {
+        let b = battery.clone();
+        reg.gallery_story(name, move |_| b.state.update(sample(percent, false)));
+    }
 
     let row = section("Battery");
     let level = spin_row("Level %", 100.0, 5.0, 72.0);

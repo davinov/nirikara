@@ -248,9 +248,12 @@ impl Notifications {
     }
 
     /// Shows a notification from the shell itself. A click on a button
-    /// calls `on_action` with its key. Returns the id, to close it later.
+    /// calls `on_action` with its key. A `critical` one stays until closed,
+    /// even with Do Not Disturb. Returns the id, to close it later.
+    #[allow(clippy::too_many_arguments)]
     pub fn post(
         &self,
+        critical: bool,
         app_name: &str,
         icon: &str,
         summary: &str,
@@ -268,7 +271,7 @@ impl Notifications {
             summary: summary.into(),
             body: body.into(),
             actions: actions.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect(),
-            critical: false,
+            critical,
             timeout: None,
             time: glib::DateTime::now_local().expect("local time"),
         };
@@ -395,7 +398,7 @@ mod tests {
         // An unknown id gets a new one.
         assert_ne!(svc.notify(None, &call(999, &[], &[], -1)), Some(999));
         // An app cannot replace the shell's own notification.
-        let own = svc.post("Shell", "", "Update", "", &[], |_| {});
+        let own = svc.post(false, "Shell", "", "Update", "", &[], |_| {});
         assert_ne!(svc.notify(None, &call(own, &[], &[], -1)), Some(own));
     }
 
@@ -443,7 +446,7 @@ mod tests {
         let svc = service();
         let got = Rc::new(RefCell::new(String::new()));
         let g = got.clone();
-        let id = svc.post("Shell", "", "Update", "", &[("now", "Now")], move |k| *g.borrow_mut() = k.into());
+        let id = svc.post(false, "Shell", "", "Update", "", &[("now", "Now")], move |k| *g.borrow_mut() = k.into());
         svc.invoke(id, "now");
         assert_eq!(got.borrow().as_str(), "now");
         assert!(svc.list.get().is_empty());

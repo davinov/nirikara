@@ -71,10 +71,6 @@ pub fn add(shell: &Rc<Shell>, svc: &Rc<Notifications>, reg: &mut Registry) {
         s.add(notification("New message", "Hello from the gallery!", false), false)
     });
     let s = svc.clone();
-    reg.gallery_story("Island: critical notification", move |_| {
-        s.add(notification("Battery low", "10 % left. Plug in the charger.", true), false)
-    });
-    let s = svc.clone();
     reg.gallery_story("Island: notification with reply", move |_| {
         s.add(chat("Dana", "Are you free for a call?"), false)
     });

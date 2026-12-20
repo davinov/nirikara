@@ -27,6 +27,8 @@ pub struct BatteryState {
     pub time_to_full: i64,
     /// Health: the full charge now, as a percent of the design. 0 when unknown.
     pub capacity: f64,
+    /// UPower's warning level: 3 low, 4 critical, 5 action. UPower picks the thresholds.
+    pub warning_level: u32,
 }
 
 /// A level in the history: unix time in seconds and percent.
@@ -65,6 +67,7 @@ impl Battery {
                     time_to_empty: dbus::prop(p, "TimeToEmpty").unwrap_or(0),
                     time_to_full: dbus::prop(p, "TimeToFull").unwrap_or(0),
                     capacity: st.get().capacity,
+                    warning_level: dbus::prop(p, "WarningLevel").unwrap_or(0),
                 });
             };
             read(&proxy);
