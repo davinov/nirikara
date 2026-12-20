@@ -20,6 +20,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         widgets::round_button("camera-photo-symbolic", "Screenshot", move || ctx.show(PAGE)).upcast()
     });
     let sh = Rc::downgrade(shell);
+    reg.find_page("Screenshot", "screen capture print snapshot", "camera-photo-symbolic", PAGE);
     reg.page(PAGE, true, move |ctx| Page { widget: page(&sh, ctx).upcast(), on_show: None, on_hide: None });
     reg.gallery_story("Screenshots", |i| i.show(PAGE));
 }

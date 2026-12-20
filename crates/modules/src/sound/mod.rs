@@ -99,6 +99,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         img.upcast()
     });
 
+    reg.find_quick_page("Sound Devices", "sound audio volume speakers headphones microphone output input", "audio-speakers-symbolic", "sound");
     let au = audio.clone();
     reg.quick_page("sound", move |ctx| {
         crate::with_settings_link(page::page(&au, ctx.quick_page_opener("main")), ctx, "Sound Settings", "sound")

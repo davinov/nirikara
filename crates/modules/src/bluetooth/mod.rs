@@ -59,6 +59,21 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         tile.root.upcast()
     });
 
+    let b = bt.clone();
+    reg.find_toggle(
+        "Bluetooth",
+        "",
+        "bluetooth-symbolic",
+        move || b.state.get().available.then(|| b.state.get().powered),
+        {
+            let bt = bt.clone();
+            move |on| bt.set_powered(on)
+        },
+    );
+    let b = bt.clone();
+    let shown = move || b.state.get().available.then(|| "Connect, pair and forget devices".to_string());
+    reg.find("Bluetooth Devices", "headphones pair connect", "bluetooth-symbolic", shown, |ctx| ctx.quick_page_opener("bluetooth")());
+
     reg.quick_page("bluetooth", move |ctx| {
         // No GNOME Settings link: its Bluetooth panel needs gsd-rfkill, which only gnome-session starts.
         page::page(&bt, ctx.quick_page_opener("main")).upcast()

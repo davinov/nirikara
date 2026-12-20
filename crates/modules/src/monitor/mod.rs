@@ -82,6 +82,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let (o1, o2) = (open.clone(), open.clone());
         Page { widget: root.upcast(), on_show: Some(Box::new(move || o1.set(true))), on_hide: Some(Box::new(move || o2.set(false))) }
     });
+    reg.find_page("System Monitor", "cpu memory ram load processes tasks", "computer-symbolic", PAGE);
     reg.gallery_story("System monitor", |i| i.show(PAGE));
     let sh = Rc::downgrade(shell);
     reg.gallery_story("Monitor alert", move |i| {

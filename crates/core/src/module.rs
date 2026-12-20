@@ -85,6 +85,21 @@ pub(crate) struct PageDef {
     pub make: Rc<dyn Fn(&Ctx) -> Page>,
 }
 
+/// A shell page or action that the launcher finds, like "Bluetooth" or "Suspend".
+#[derive(Clone)]
+pub struct Entry {
+    pub title: &'static str,
+    /// More words that find it, like "wifi wlan". Lowercase.
+    pub keywords: &'static str,
+    /// A symbolic icon name.
+    pub icon: &'static str,
+    /// The second line of the result: what it does, or "On" and "Off" for a toggle.
+    /// `None` hides the entry, for a device that is missing now.
+    pub describe: Rc<dyn Fn() -> Option<String>>,
+    /// Runs it. The launcher has closed the island before.
+    pub run: Rc<dyn Fn(&Ctx)>,
+}
+
 /// A module's style sheet. Make it with [`css!`](crate::css).
 #[derive(Clone, Copy)]
 pub struct Css {
@@ -133,6 +148,8 @@ pub struct Registry {
     pub(crate) pages: Vec<PageDef>,
     /// App actions that run code instead of opening a page (media keys).
     pub(crate) actions: Vec<(&'static str, Run)>,
+    /// Pages and actions the launcher finds.
+    pub(crate) entries: Vec<Entry>,
     pub wings: Vec<(Side, Make)>,
     /// Items in the shared top-left and top-right wings.
     pub(crate) wing_items: Vec<(Side, Make)>,
@@ -162,6 +179,7 @@ impl Registry {
             all.quick_pages.extend(r.quick_pages.iter().cloned());
             all.pages.extend(r.pages.iter().cloned());
             all.actions.extend(r.actions.iter().cloned());
+            all.entries.extend(r.entries.iter().cloned());
             all.wings.extend(r.wings.iter().cloned());
             all.wing_items.extend(r.wing_items.iter().cloned());
             all.screen_windows.extend(r.screen_windows.iter().cloned());
@@ -252,6 +270,53 @@ impl Registry {
     /// An app action for keybinds, run with `gapplication action dev.nirikara.Shell <name>`.
     pub fn action(&mut self, name: &'static str, f: impl Fn() + 'static) {
         self.actions.push((name, Rc::new(f)));
+    }
+
+    /// A launcher result that opens the island page `page`.
+    pub fn find_page(&mut self, title: &'static str, keywords: &'static str, icon: &'static str, page: &'static str) {
+        self.find(title, keywords, icon, || Some("Open".into()), move |ctx| ctx.show(page));
+    }
+
+    /// A launcher result that opens the quick settings sub-page `name`.
+    pub fn find_quick_page(&mut self, title: &'static str, keywords: &'static str, icon: &'static str, name: &'static str) {
+        self.find(title, keywords, icon, || Some("Open".into()), move |ctx| ctx.quick_page_opener(name)());
+    }
+
+    /// A launcher result that turns something on or off. `get` gives the state
+    /// now, or `None` to hide the result.
+    pub fn find_toggle(
+        &mut self,
+        title: &'static str,
+        keywords: &'static str,
+        icon: &'static str,
+        get: impl Fn() -> Option<bool> + 'static,
+        set: impl Fn(bool) + 'static,
+    ) {
+        let get = Rc::new(get);
+        let g = get.clone();
+        let describe = move || g().map(|on| if on { "On" } else { "Off" }.into());
+        self.find(title, keywords, icon, describe, move |_| {
+            if let Some(on) = get() {
+                set(!on);
+            }
+        });
+    }
+
+    /// A launcher result. `describe` gives its second line, or `None` to hide it.
+    pub fn find(
+        &mut self,
+        title: &'static str,
+        keywords: &'static str,
+        icon: &'static str,
+        describe: impl Fn() -> Option<String> + 'static,
+        run: impl Fn(&Ctx) + 'static,
+    ) {
+        self.entries.push(Entry { title, keywords, icon, describe: Rc::new(describe), run: Rc::new(run) });
+    }
+
+    /// The launcher results of the running modules.
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
     }
 
     /// A modal island page: while it shows, every screen is dimmed, a click

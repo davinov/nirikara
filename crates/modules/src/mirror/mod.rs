@@ -95,6 +95,9 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         niri.state.subscribe(move |s| b.set_visible(available() && (outputs(s).len() > 1 || m.active.get().is_some())));
         button.upcast()
     });
+    let (m, niri) = (mirror.clone(), shell.niri.clone());
+    let shown = move || (available() && (outputs(&niri.state.get()).len() > 1 || m.active.get().is_some())).then(|| "Show one screen on another".to_string());
+    reg.find("Mirror Screen", "mirror present projector duplicate display", ICON, shown, |ctx| ctx.show(PAGE));
     // While it mirrors, an icon in the island. A click opens quick settings.
     let m = mirror.clone();
     reg.status_icon(move |_| {

@@ -70,6 +70,16 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         dnd.root.upcast()
     });
 
+    let (s, s2) = (shell.clone(), shell.clone());
+    reg.find_toggle(
+        "Do Not Disturb",
+        "dnd notifications quiet silence",
+        "notifications-disabled-symbolic",
+        move || Some(s.config.get().notifications.do_not_disturb),
+        move |on| s2.edit_config(|c| c.notifications.do_not_disturb = on),
+    );
+    reg.find_page("Calendar", "date notifications events", "x-office-calendar-symbolic", "calendar");
+
     let sh = shell.clone();
     reg.page("calendar", true, move |_| Page { widget: calendar::build(&sh, &svc), on_show: None, on_hide: None });
 }

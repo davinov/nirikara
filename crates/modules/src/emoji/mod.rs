@@ -41,6 +41,7 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let p = picker.clone();
         Page { widget: picker.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())), on_hide: None }
     });
+    reg.find_page("Emoji", "emoticon smiley symbols", "face-smile-symbolic", "emoji");
     reg.gallery_story("Emoji", |i| i.show("emoji"));
     reg.gallery_story("Emoji: nothing found", |i| {
         i.show("emoji");

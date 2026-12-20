@@ -42,6 +42,14 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         }
         schedule(shell);
     }
+    let (s, s2) = (shell.clone(), shell.clone());
+    reg.find_toggle(
+        "Night Light",
+        "warm color temperature blue",
+        "night-light-symbolic",
+        move || Some(s.config.get().night_light.on),
+        move |on| s2.edit_config(|c| c.night_light.on = on),
+    );
     let s = shell.clone();
     reg.quick_tile(move |_| {
         let tile = Tile::new("night-light-symbolic", "Night Light", false);

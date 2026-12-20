@@ -130,6 +130,48 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         vpn.root.upcast()
     });
 
+    let (n, n2) = (net.clone(), net.clone());
+    reg.find_toggle(
+        "Wi-Fi",
+        "wifi wlan wireless internet network",
+        "network-wireless-symbolic",
+        move || {
+            let s = n.state.get();
+            s.wifi_device.then_some(s.wifi_enabled)
+        },
+        move |on| n2.set_wifi_enabled(on),
+    );
+    let (n, n2) = (net.clone(), net.clone());
+    reg.find(
+        "Wi-Fi Networks",
+        "wifi wlan wireless internet network connect",
+        "network-wireless-symbolic",
+        move || n.state.get().wifi_device.then(|| "Pick a network".to_string()),
+        move |ctx| {
+            n2.scan();
+            ctx.quick_page_opener("wifi")();
+        },
+    );
+    let (n, n2) = (net.clone(), net.clone());
+    reg.find_toggle(
+        "Hotspot",
+        "wifi tethering share internet",
+        "network-wireless-hotspot-symbolic",
+        move || {
+            let s = n.state.get();
+            s.hotspot_device.is_some().then_some(s.hotspot.is_some())
+        },
+        move |on| n2.set_hotspot(on),
+    );
+    let n = net.clone();
+    reg.find(
+        "VPN",
+        "vpn wireguard openvpn network",
+        "network-vpn-symbolic",
+        move || (!n.state.get().vpns.is_empty()).then(|| "Connect to a VPN".to_string()),
+        |ctx| ctx.quick_page_opener("vpn")(),
+    );
+
     let n = net.clone();
     reg.quick_page("wifi", move |ctx| {
         crate::with_settings_link(wifi_page::page(&n, ctx.quick_page_opener("main")), ctx, "Wi-Fi Settings", "wifi")
