@@ -31,6 +31,7 @@ Optional:
 | `fprintd` | Fingerprint unlock |
 | `evolution-data-server` | Calendar events |
 | `udisks2` | Removable drives |
+| `bolt` | Asks before a Thunderbolt or USB4 device connects |
 | `pacman-contrib` (Arch) | The System Updates plugin |
 | `xdg-terminal-exec` | The System Updates plugin, to open your default terminal |
 

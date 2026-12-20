@@ -26,6 +26,7 @@ The change is immediate: the shell does not restart.
 | Privacy | An icon after the clock while an app uses the microphone, a camera or a screen share. Point at it to see which apps. |
 | Authentication Agent | Asks for your password in the island when an app needs admin rights. |
 | Removable Drives | When you plug in a USB drive or SD card: a notification to open or eject it. An eject button while one is mounted. Needs UDisks2. |
+| Thunderbolt | When you plug in a new Thunderbolt or USB4 device, like a dock: asks to allow it once or always. Needs `bolt`. |
 
 ![The calendar and notifications page of the island.](../../../assets/shots/calendar.png)
 

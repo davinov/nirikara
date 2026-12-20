@@ -15,7 +15,7 @@ type Row = (&'static str, &'static str, &'static str, gtk::Widget);
 /// The module groups on the Modules page, in order. Inside a group, modules
 /// keep the shell's order. A module missing here goes under "Other".
 const GROUPS: &[(&str, &[&str])] = &[
-    ("Connections", &["network", "bluetooth", "drives"]),
+    ("Connections", &["network", "bluetooth", "drives", "thunderbolt"]),
     ("Sound & Media", &["sound", "media", "screenshots", "mirror", "glow"]),
     ("Display", &["brightness", "dark_style", "night_light", "background"]),
     ("Desktop", &["launcher", "clipboard", "emoji", "monitor", "keyboard", "dock", "window-title", "tray", "workspaces"]),
