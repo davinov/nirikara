@@ -8,6 +8,7 @@ mod service;
 pub use service::*;
 
 use gtk::glib;
+use gtk::prelude::*;
 use nirikara_core::island::Island;
 use nirikara_core::{Module, Observable, Registry, Shell, css};
 use std::cell::{Cell, RefCell};
