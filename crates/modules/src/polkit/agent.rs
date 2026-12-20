@@ -198,6 +198,12 @@ impl Agent {
         }
     }
 
+    /// polkitd stopped: drops every request and closes the prompt.
+    fn withdraw_all(&self) {
+        self.queue.borrow_mut().clear();
+        self.cancel();
+    }
+
     /// polkitd withdrew a request (the app quit, or it timed out).
     fn withdraw(&self, cookie: &str) {
         if self.active.borrow().as_ref().is_some_and(|a| a.req.cookie == cookie) {
@@ -226,30 +232,22 @@ impl Agent {
     }
 }
 
-/// Exports the agent on the system bus and registers it for this session.
+/// Exports the agent on the system bus, and registers it each time polkitd's
+/// name appears: at start (it is started on demand), and again after it
+/// restarts, since it then forgets every agent.
 pub async fn register(agent: Weak<Agent>) -> Result<(), glib::Error> {
     let conn = gio::bus_get_future(gio::BusType::System).await?;
+    let subject = subject(&conn).await?;
     // Only polkitd may start a request: anyone else could fake a prompt to phish a password.
-    let owner = conn
-        .call_future(
-            Some("org.freedesktop.DBus"),
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "GetNameOwner",
-            Some(&(POLKIT,).to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-        )
-        .await?
-        .child_get::<String>(0);
+    let owner: Rc<RefCell<Option<String>>> = Rc::default();
     let info = gio::DBusNodeInfo::for_xml(XML)?
         .lookup_interface("org.freedesktop.PolicyKit1.AuthenticationAgent")
         .expect("in the XML");
+    let (a, o) = (agent.clone(), owner.clone());
     let id = conn
         .register_object(PATH, &info)
         .method_call(move |_, sender, _, _, method, args, call| {
-            let Some(agent) = agent.upgrade().filter(|_| sender == Some(owner.as_str())) else {
+            let Some(agent) = a.upgrade().filter(|_| sender.is_some() && sender == o.borrow().as_deref()) else {
                 return call.return_dbus_error(FAILED, "not allowed");
             };
             match method {
@@ -262,43 +260,50 @@ pub async fn register(agent: Weak<Agent>) -> Result<(), glib::Error> {
             }
         })
         .build()?;
-    let subject = subject(&conn).await?;
     let locale = std::env::var("LANG").unwrap_or_else(|_| "C".into());
-    let authority = |method: &str, args: Variant| {
-        conn.call_future(
-            Some(POLKIT),
-            "/org/freedesktop/PolicyKit1/Authority",
-            "org.freedesktop.PolicyKit1.Authority",
-            method,
-            Some(&args),
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-        )
-    };
-    let args = Variant::tuple_from_iter([subject.clone(), locale.to_variant(), PATH.to_variant()]);
-    if let Err(e) = authority("RegisterAuthenticationAgent", args).await {
-        let _ = conn.unregister_object(id);
-        return Err(e);
-    }
+    let (o, s) = (owner.clone(), subject.clone());
+    let watch = gio::bus_watch_name_on_connection(
+        &conn,
+        POLKIT,
+        gio::BusNameWatcherFlags::AUTO_START,
+        move |conn, _, name_owner| {
+            *o.borrow_mut() = Some(name_owner.to_string());
+            let args = Variant::tuple_from_iter([s.clone(), locale.to_variant(), PATH.to_variant()]);
+            authority(&conn, "RegisterAuthenticationAgent", args, |r| {
+                if let Err(e) = r {
+                    // Most often another agent already runs in this session.
+                    eprintln!("polkit: cannot register the agent: {e}");
+                }
+            });
+        },
+        // Requests from the old polkitd can no longer be answered.
+        move |_, _| {
+            owner.take();
+            agent.upgrade().into_iter().for_each(|a| a.withdraw_all());
+        },
+    );
     // When the module stops: polkit forgets the agent, so another one can take over.
-    let c = conn.clone();
     nirikara_core::on_drop(move || {
-        c.call(
-            Some(POLKIT),
-            "/org/freedesktop/PolicyKit1/Authority",
-            "org.freedesktop.PolicyKit1.Authority",
-            "UnregisterAuthenticationAgent",
-            Some(&Variant::tuple_from_iter([subject, PATH.to_variant()])),
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-            gio::Cancellable::NONE,
-            |_| {},
-        );
-        let _ = c.unregister_object(id);
+        gio::bus_unwatch_name(watch);
+        authority(&conn, "UnregisterAuthenticationAgent", Variant::tuple_from_iter([subject, PATH.to_variant()]), |_| {});
+        let _ = conn.unregister_object(id);
     });
     Ok(())
+}
+
+fn authority(conn: &gio::DBusConnection, method: &str, args: Variant, done: impl FnOnce(Result<Variant, glib::Error>) + 'static) {
+    conn.call(
+        Some(POLKIT),
+        "/org/freedesktop/PolicyKit1/Authority",
+        "org.freedesktop.PolicyKit1.Authority",
+        method,
+        Some(&args),
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+        done,
+    );
 }
 
 fn begin(agent: &Agent, args: &Variant, call: gio::DBusMethodInvocation) {

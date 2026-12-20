@@ -23,8 +23,7 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let weak = Rc::downgrade(&agent);
         nirikara_core::spawn(async move {
             if let Err(e) = agent::register(weak).await {
-                // Most often another agent already runs in this session.
-                eprintln!("polkit: cannot register the agent: {e}");
+                eprintln!("polkit: cannot export the agent: {e}");
             }
         });
     }
