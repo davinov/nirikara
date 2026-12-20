@@ -1,10 +1,12 @@
 //! App launcher: type to filter, Enter or click to start, arrows to move.
-//! Below the apps, search providers add results from other apps.
+//! Below the apps come the open windows, then search providers add results from other apps.
 
 use super::providers::{self, Meta, Provider};
+use crate::dock::Finder;
 use gtk::gio;
 use gtk::prelude::*;
 use nirikara_core::island::Island;
+use nirikara_core::niri::{Niri, NiriAction, Win};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -14,12 +16,14 @@ pub struct Launcher {
     pub root: gtk::Box,
     entry: gtk::SearchEntry,
     list: gtk::ListBox,
+    niri: Rc<Niri>,
+    finder: Rc<Finder>,
     apps: RefCell<Vec<App>>,
     providers: RefCell<Vec<Rc<Provider>>>,
     /// What each row of the list opens, by index.
     shown: RefCell<Vec<Hit>>,
-    /// The apps come first, then the results of each provider, in order.
-    app_count: Cell<usize>,
+    /// The apps and windows come first, then the results of each provider, in order.
+    local_count: Cell<usize>,
     group_sizes: RefCell<Vec<usize>>,
     /// Grows on each query: late answers to an old one are dropped.
     query: Cell<u64>,
@@ -29,6 +33,8 @@ pub struct Launcher {
 #[derive(Clone)]
 enum Hit {
     App(gio::AppInfo),
+    /// An open window, by its niri id.
+    Window(u64),
     /// A provider's result, by its id.
     Result(Rc<Provider>, String),
 }
@@ -100,22 +106,38 @@ fn app_row(app: &gio::AppInfo) -> gtk::ListBoxRow {
     row(app.icon(), &app.display_name(), &app.description().unwrap_or_default())
 }
 
-/// The title of a provider's group: its app's icon and name.
-fn group_header(p: &Provider) -> gtk::Widget {
-    let icon = match &p.icon {
-        Some(i) => gtk::Image::from_gicon(i),
-        None => gtk::Image::from_icon_name("application-x-executable"),
-    };
+/// Lower is better; `None` hides the window. Each term must be in the title or
+/// the app name. A title or name that starts with the first term comes first.
+fn window_score(title: &str, app: &str, terms: &[String]) -> Option<u8> {
+    let first = terms.first()?;
+    if !terms.iter().all(|t| title.contains(t.as_str()) || app.contains(t.as_str())) {
+        return None;
+    }
+    let starts = |s: &str| s.starts_with(first.as_str()) || s.split_whitespace().any(|w| w.starts_with(first.as_str()));
+    Some(if starts(title) || starts(app) { 0 } else { 1 })
+}
+
+/// The title of a group: an icon and a name.
+fn group_header(icon: gtk::Image, name: &str) -> gtk::Widget {
     icon.set_pixel_size(16);
-    let name = gtk::Label::builder().label(&p.name).xalign(0.0).css_classes(["heading"]).build();
+    let name = gtk::Label::builder().label(name).xalign(0.0).css_classes(["heading"]).build();
     let b = gtk::Box::builder().spacing(8).css_classes(["launcher-group"]).build();
     b.append(&icon);
     b.append(&name);
     b.upcast()
 }
 
+/// The title of a provider's group: its app's icon and name.
+fn provider_header(p: &Provider) -> gtk::Widget {
+    let icon = match &p.icon {
+        Some(i) => gtk::Image::from_gicon(i),
+        None => gtk::Image::from_icon_name("application-x-executable"),
+    };
+    group_header(icon, &p.name)
+}
+
 impl Launcher {
-    pub fn new(island: Weak<Island>) -> Rc<Self> {
+    pub fn new(island: Weak<Island>, niri: Rc<Niri>, finder: Rc<Finder>) -> Rc<Self> {
         let entry = gtk::SearchEntry::builder()
             .placeholder_text("Search")
             .search_delay(0)
@@ -140,16 +162,18 @@ impl Launcher {
             root,
             entry: entry.clone(),
             list: list.clone(),
+            niri,
+            finder,
             apps: RefCell::default(),
             providers: RefCell::default(),
             shown: RefCell::default(),
-            app_count: Cell::new(0),
+            local_count: Cell::new(0),
             group_sizes: RefCell::default(),
             query: Cell::new(0),
             terms: RefCell::default(),
         });
 
-        // A header above the first result of each provider.
+        // A header above the first window, and above the first result of each provider.
         let weak = Rc::downgrade(&this);
         list.set_header_func(move |row, _| {
             let Some(this) = weak.upgrade() else { return };
@@ -157,7 +181,9 @@ impl Launcher {
             let i = row.index() as usize;
             let header = match (shown.get(i), i.checked_sub(1).and_then(|p| shown.get(p))) {
                 (Some(Hit::Result(p, _)), Some(Hit::Result(before, _))) if Rc::ptr_eq(p, before) => None,
-                (Some(Hit::Result(p, _)), _) => Some(group_header(p)),
+                (Some(Hit::Result(p, _)), _) => Some(provider_header(p)),
+                (Some(Hit::Window(_)), Some(Hit::Window(_))) => None,
+                (Some(Hit::Window(_)), _) => Some(group_header(gtk::Image::from_icon_name("focus-windows-symbolic"), "Windows")),
                 _ => None,
             };
             row.set_header(header.as_ref());
@@ -180,6 +206,7 @@ impl Launcher {
                 match hit {
                     Hit::App(app) if nirikara_core::is_fake() => eprintln!("fake mode: {} not launched", app.name()),
                     Hit::App(app) => nirikara_plugin::launch::app(&app),
+                    Hit::Window(id) => this.niri.action(NiriAction::FocusWindow { id }),
                     Hit::Result(p, id) => p.activate(&id, &this.terms.borrow()),
                 }
                 if let Some(i) = island.upgrade() {
@@ -195,7 +222,7 @@ impl Launcher {
         this
     }
 
-    /// Shows the apps that match at once, then each provider's results as they come.
+    /// Shows the apps and windows that match at once, then each provider's results as they come.
     fn search(self: &Rc<Self>, text: &str) {
         let query = self.query.get() + 1;
         self.query.set(query);
@@ -213,10 +240,11 @@ impl Launcher {
                 self.list.append(app.row.get_or_init(|| app_row(&app.info)));
             }
         }
-        self.list.select_row(self.list.row_at_index(0).as_ref());
-        self.app_count.set(self.shown.borrow().len());
-
         let terms: Vec<String> = text.split_whitespace().map(String::from).collect();
+        self.add_windows(&terms);
+        self.list.select_row(self.list.row_at_index(0).as_ref());
+        self.local_count.set(self.shown.borrow().len());
+
         let providers = self.providers.borrow().clone();
         self.group_sizes.replace(vec![0; providers.len()]);
         self.terms.replace(terms.clone());
@@ -237,10 +265,34 @@ impl Launcher {
         }
     }
 
-    /// Puts a provider's results at its place, after the apps and the providers before it.
+    /// The open windows whose title or app name has all the terms. None for an empty query.
+    fn add_windows(&self, terms: &[String]) {
+        let lower: Vec<String> = terms.iter().map(|t| t.to_lowercase()).collect();
+        let state = self.niri.state.get();
+        let mut hits: Vec<(u8, &Win, Option<gio::AppInfo>, String)> = state
+            .windows
+            .iter()
+            .filter_map(|w| {
+                let app_id = w.app_id.as_deref().unwrap_or_default();
+                let app = self.finder.find(app_id);
+                let name = app.as_ref().map_or_else(|| app_id.to_string(), |a| a.display_name().to_string());
+                let title = w.title.as_deref().unwrap_or_default();
+                let score = window_score(&title.to_lowercase(), &name.to_lowercase(), &lower)?;
+                Some((score, w, app, name))
+            })
+            .collect();
+        hits.sort_by_key(|h| h.0);
+        for (_, w, app, name) in hits.into_iter().take(providers::MAX_RESULTS) {
+            let title = w.title.as_deref().filter(|t| !t.is_empty()).unwrap_or(&name);
+            self.shown.borrow_mut().push(Hit::Window(w.id));
+            self.list.append(&row(app.and_then(|a| a.icon()), title, &name));
+        }
+    }
+
+    /// Puts a provider's results at its place, after the apps, the windows and the providers before it.
     fn add_group(&self, k: usize, p: &Rc<Provider>, metas: Vec<Meta>) {
         let metas: Vec<Meta> = metas.into_iter().take(providers::MAX_RESULTS).collect();
-        let at = self.app_count.get() + self.group_sizes.borrow()[..k].iter().sum::<usize>();
+        let at = self.local_count.get() + self.group_sizes.borrow()[..k].iter().sum::<usize>();
         self.group_sizes.borrow_mut()[k] = metas.len();
         for (j, m) in metas.into_iter().enumerate() {
             let r = row(m.icon.or_else(|| p.icon.clone()), &m.name, &m.description);
@@ -293,6 +345,19 @@ mod tests {
         assert_eq!(score(&files, "nautilus"), Some(3));
         assert_eq!(score(&files, "organize"), Some(3));
         assert_eq!(score(&files, "music"), None);
+    }
+
+    #[test]
+    fn windows_match_title_and_app_name() {
+        let terms = |q: &str| q.split_whitespace().map(String::from).collect::<Vec<_>>();
+        let (title, app) = ("documentation — mozilla firefox", "firefox");
+        assert_eq!(window_score(title, app, &terms("")), None);
+        assert_eq!(window_score(title, app, &terms("doc")), Some(0));
+        assert_eq!(window_score(title, app, &terms("fire")), Some(0));
+        assert_eq!(window_score(title, app, &terms("zilla")), Some(1));
+        assert_eq!(window_score(title, app, &terms("fire doc")), Some(0));
+        assert_eq!(window_score(title, app, &terms("doc music")), None);
+        assert_eq!(window_score("~/projects", "console", &terms("cons")), Some(0));
     }
 }
 
