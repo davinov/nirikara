@@ -4,10 +4,10 @@
 
 use gtk::{gio, glib};
 use gio::prelude::*;
-use nirikara_core::Observable;
+use nirikara_core::{Observable, Scope};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// What waits for a touch now.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -26,7 +26,8 @@ impl Waiting {
         match kind {
             "GPG" => self.gpg = on,
             "U2F" => self.u2f = on,
-            _ => self.hmac = on,
+            "MAC" => self.hmac = on,
+            _ => {}
         }
     }
 }
@@ -34,6 +35,8 @@ impl Waiting {
 pub struct SecurityKey {
     pub state: Rc<Observable<Waiting>>,
     connected: Cell<bool>,
+    // The module's scope. The listener runs in it, so it stops with the module.
+    scope: Option<Weak<Scope>>,
     // Kept alive: it tells us when the detector makes its socket.
     _monitor: Option<gio::FileMonitor>,
 }
@@ -42,11 +45,12 @@ impl SecurityKey {
     pub fn new() -> Rc<Self> {
         let state = Observable::new(Waiting::default());
         if nirikara_core::is_fake() {
-            return Rc::new(Self { state, connected: Cell::new(false), _monitor: None });
+            return Rc::new(Self { state, connected: Cell::new(false), scope: None, _monitor: None });
         }
         let path = glib::user_runtime_dir().join("yubikey-touch-detector.socket");
         let monitor = gio::File::for_path(&path).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE).ok();
-        let key = Rc::new(Self { state, connected: Cell::new(false), _monitor: monitor.clone() });
+        let scope = Scope::current().as_ref().map(Rc::downgrade);
+        let key = Rc::new(Self { state, connected: Cell::new(false), scope, _monitor: monitor.clone() });
         if let Some(m) = &monitor {
             let (k, p) = (Rc::downgrade(&key), path.clone());
             m.connect_changed(move |_, _, _, event| {
@@ -60,22 +64,36 @@ impl SecurityKey {
     }
 
     /// Connects to the socket, unless we already are, and reads its events.
+    /// The monitor and the timer call us outside the module's scope, so we
+    /// enter it again. When the module has stopped, we do nothing.
     fn connect(self: &Rc<Self>, path: PathBuf) {
+        let scope = match self.scope.as_ref().map(Weak::upgrade) {
+            Some(None) => return,
+            s => s.flatten(),
+        };
         if self.connected.replace(true) {
             return;
         }
         let key = self.clone();
-        glib::spawn_future_local(async move {
+        let listen = async move {
             let read = key.listen(&path).await;
             key.connected.set(false);
             key.state.update(Waiting::default());
             // The detector stopped. If it restarts, its new socket may come
             // before we saw the end of the old one: try once more.
             if read {
-                let k = key.clone();
-                glib::timeout_add_seconds_local_once(2, move || k.connect(path));
+                let k = Rc::downgrade(&key);
+                glib::timeout_add_seconds_local_once(2, move || {
+                    if let Some(k) = k.upgrade() {
+                        k.connect(path);
+                    }
+                });
             }
-        });
+        };
+        match scope {
+            Some(s) => s.run(|| nirikara_core::spawn(listen)),
+            None => nirikara_core::spawn(listen),
+        }
     }
 
     /// Reads events until the detector goes away. False when it never connected.
@@ -98,7 +116,8 @@ impl SecurityKey {
     }
 }
 
-const KINDS: [&str; 3] = ["GPG", "U2F", "HMAC"];
+// The detector calls HMAC waits "MAC", so that each message has 5 bytes.
+const KINDS: [&str; 3] = ["GPG", "U2F", "MAC"];
 
 /// Splits the stream into events. A message may come in pieces.
 #[derive(Default)]
@@ -150,15 +169,15 @@ mod tests {
     fn reads_events() {
         let mut p = Parser::default();
         assert_eq!(p.feed(b"U2F_1GPG_1"), [("U2F", true), ("GPG", true)]);
-        assert_eq!(p.feed(b"HMAC_0U2F_0"), [("HMAC", false), ("U2F", false)]);
+        assert_eq!(p.feed(b"MAC_0U2F_0"), [("MAC", false), ("U2F", false)]);
     }
 
     #[test]
     fn waits_for_cut_messages() {
         let mut p = Parser::default();
-        assert_eq!(p.feed(b"GPG_1HM"), [("GPG", true)]);
-        assert_eq!(p.feed(b"AC"), []);
-        assert_eq!(p.feed(b"_1"), [("HMAC", true)]);
+        assert_eq!(p.feed(b"GPG_1MA"), [("GPG", true)]);
+        assert_eq!(p.feed(b"C"), []);
+        assert_eq!(p.feed(b"_1"), [("MAC", true)]);
         assert_eq!(p.feed(b"U2F_"), []);
         assert_eq!(p.feed(b"0"), [("U2F", false)]);
     }
