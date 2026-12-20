@@ -257,13 +257,17 @@ const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
 
 // A glyph for each state, so color is never the only sign.
-const GLYPH: Record<string, string> = { good: "✓", bad: "✕", warn: "!", stale: "‖", run: "", now: "•", idle: "" };
+const GLYPH: Record<string, string> = { good: "✓", bad: "✕", warn: "!", stale: "", run: "", now: "•", idle: "" };
 
 const BUTTON: Record<string, string> = { "/fix-ci": "Fix", "/fix-review": "Fix", "/fix-conflicts": "Fix", "/approve": "Approve" };
 
 const link = (url: string | undefined, html: string, cls = "") =>
   url ? `<a class="${cls}" href="${esc(url)}" target="_blank">${html}</a>` : `<span class="${cls}">${html}</span>`;
 const icon = (state: string) => `<span class="ico ${state}" aria-hidden="true">${GLYPH[state]}</span>`;
+
+/** An issue's status flow: one dot per status, joined by a line. */
+const flowLine = (steps: Step[]) => `<ol class="flow">${steps.map((s) => `<li class="${s.state}" title="${esc(s.label)}">` +
+  link(s.url, `${icon(s.state)}<span>${esc(s.label)}</span>`) + "</li>").join("")}</ol>`;
 
 function card(e: Entry, bucket: keyof Buckets): string {
   const it = e.item;
@@ -274,9 +278,7 @@ function card(e: Entry, bucket: keyof Buckets): string {
     `<form method="post" action="${path}"${extra}><input type="hidden" name="pr" value="${it.number}">` +
     `<input type="hidden" name="sha" value="${esc(it.headRefOid ?? "")}">` +
     `<button title="${esc(COMMENTS[path] ? `Posts: ${COMMENTS[path]}` : "")}">${text}</button></form>`;
-  const steps = e.kind === "Issue"
-    ? `<ol class="flow">${e.steps.map((s) => `<li class="${s.state}" title="${esc(s.label)}">` +
-      link(s.url, `${icon(s.state)}<span>${esc(s.label)}</span>`) + "</li>").join("")}</ol>`
+  const steps = e.kind === "Issue" ? flowLine(e.steps)
     : e.steps.length
     ? `<div class="steps">${e.steps.map((s) => `<div class="step ${s.state}">${icon(s.state)}<b>${esc(s.name)}</b>` +
       link(s.url, esc(s.label), "label") +
@@ -287,10 +289,10 @@ function card(e: Entry, bucket: keyof Buckets): string {
   let need = "";
   if (bucket === "you" && why !== "Ask for a review") need = `<div class="need ${e.tone}">${esc(why)}</div>`;
   else if (bucket !== "you") need = link(e.run?.url, esc(why), "wait");
-  // The issues this PR closes, with their status.
+  // The issues this PR closes, with their status line. The title only shows when it differs from the PR's.
   const closes = (it.closingIssuesReferences?.nodes ?? []).map((i: Any) =>
-    `<a class="closes" href="${esc(i.url)}" target="_blank"><span class="kind">Issue #${i.number}</span> ` +
-    `${esc(i.title)}${i.status ? ` <span class="draft">${esc(i.status.name)}</span>` : ""}</a>`).join("");
+    `<a class="closes" href="${esc(i.url)}" target="_blank"><span class="kind">Issue #${i.number}</span>` +
+    `${i.title === it.title ? "" : ` ${esc(i.title)}`}</a>` + flowLine(flow(i.status?.name, null))).join("");
   const merge = e.why === "Ready to merge"
     ? form("/merge", "Squash and merge", ` onsubmit="return confirm('Squash and merge #${it.number}?')"`) : "";
   return `<div class="card"><a class="title" href="${esc(it.url)}" target="_blank">` +
@@ -355,7 +357,6 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .card a:hover { text-decoration: underline; }
 .title { font-weight: 600; }
 .closes { display: block; margin-top: 4px; font-size: 13px; color: var(--dim); }
-.closes .draft { margin-left: 4px; white-space: nowrap; }
 .draft { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim);
   font-size: 12px; font-weight: 700; vertical-align: 1px; }
 /* Status icons: a filled disc with a glyph, a spinning ring, or an empty ring. */
@@ -365,7 +366,9 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .ico.bad { background: var(--bad); }
 .ico.warn { background: var(--warn); }
 /* Stale: the result is still there, but for an older commit. Paused, not wrong. */
-.ico.stale { background: var(--dim); font-size: 9px; }
+.ico.stale { background: var(--dim); }
+.ico.stale::before { content: ""; width: 6px; height: 7px; box-sizing: border-box;
+  border-inline: 2px solid var(--card); }
 .ico.now { background: var(--accent); font-size: 16px; }
 .ico.idle { border: 1.5px dashed var(--dim); opacity: 0.6; }
 .ico.run { border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent);
