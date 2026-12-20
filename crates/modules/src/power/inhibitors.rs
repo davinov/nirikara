@@ -43,13 +43,16 @@ pub async fn list() -> Vec<Inhibitor> {
 /// Keeps the blocks on sleep or shutdown. Delays only make logind wait a
 /// little, like the shell's own lock before sleep: they stay out.
 fn blocking(rows: Vec<Row>) -> Vec<Inhibitor> {
-    let mut out: Vec<Inhibitor> = rows
+    let rows = rows
         .into_iter()
-        .filter(|(what, who, _, mode, _, _)| mode == "block" && who != "nirikara" && what.split(':').any(|w| w == "sleep" || w == "shutdown"))
-        .map(|(_, who, why, _, _, pid)| Inhibitor { who, why, pid })
-        .collect();
-    // An app can hold one block for sleep and one for shutdown: show it once.
-    out.dedup_by(|a, b| a.who == b.who && a.why == b.why);
+        .filter(|(what, who, _, mode, _, _)| mode == "block" && who != "nirikara" && what.split(':').any(|w| w == "sleep" || w == "shutdown"));
+    let mut out: Vec<Inhibitor> = Vec::new();
+    for (_, who, why, _, _, pid) in rows {
+        // An app can hold one block for sleep and one for shutdown: show it once.
+        if !out.iter().any(|i| i.who == who && i.why == why) {
+            out.push(Inhibitor { who, why, pid });
+        }
+    }
     out
 }
 
@@ -97,7 +100,8 @@ mod tests {
 
     #[test]
     fn shows_an_app_once() {
-        let rows = vec![row("sleep", "Firefox", "block"), row("shutdown", "Firefox", "block")];
-        assert_eq!(blocking(rows).len(), 1);
+        let rows = vec![row("sleep", "Firefox", "block"), row("sleep", "Updates", "block"), row("shutdown", "Firefox", "block")];
+        let who: Vec<String> = blocking(rows).into_iter().map(|i| i.who).collect();
+        assert_eq!(who, ["Firefox", "Updates"]);
     }
 }
