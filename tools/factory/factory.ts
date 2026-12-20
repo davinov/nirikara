@@ -287,17 +287,17 @@ function card(e: Entry, bucket: keyof Buckets): string {
   // What the card waits for: you, a run, or a bot.
   const why = e.run ? `${e.why} · since ${ago(e.run.startedAt)}` : e.why;
   let need = "";
-  if (bucket === "you" && why !== "Ask for a review") need = `<div class="need ${e.tone}">${esc(why)}</div>`;
+  if (bucket === "you" && why !== "Ask for a review") need = link(it.url, esc(why), `need ${e.tone}`);
   else if (bucket !== "you") need = link(e.run?.url, esc(why), "wait");
-  // The issues this PR closes, with their status line. The title only shows when it differs from the PR's.
+  // The issues this PR closes, below the PR part, with their status line.
   const closes = (it.closingIssuesReferences?.nodes ?? []).map((i: Any) =>
-    `<a class="closes" href="${esc(i.url)}" target="_blank"><span class="kind">Issue #${i.number}</span>` +
-    `${i.title === it.title ? "" : ` ${esc(i.title)}`}</a>` + flowLine(flow(i.status?.name, null))).join("");
+    `<div class="closes"><a class="title" href="${esc(i.url)}" target="_blank"><span class="kind">Issue #${i.number}</span> ` +
+    `${esc(i.title)}</a>${flowLine(flow(i.status?.name, null))}</div>`).join("");
   const merge = e.why === "Ready to merge"
     ? form("/merge", "Squash and merge", ` onsubmit="return confirm('Squash and merge #${it.number}?')"`) : "";
   return `<div class="card"><a class="title" href="${esc(it.url)}" target="_blank">` +
-    `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a>${draft}${closes}${steps}` +
-    `<div class="foot">${need}${merge}</div></div>`;
+    `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a>${draft}${steps}` +
+    `<div class="foot">${need}${merge}</div>${closes}</div>`;
 }
 
 async function page(): Promise<string> {
@@ -356,7 +356,7 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .card a { color: inherit; text-decoration: none; }
 .card a:hover { text-decoration: underline; }
 .title { font-weight: 600; }
-.closes { display: block; margin-top: 4px; font-size: 13px; color: var(--dim); }
+.closes { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .draft { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim);
   font-size: 12px; font-weight: 700; vertical-align: 1px; }
 /* Status icons: a filled disc with a glyph, a spinning ring, or an empty ring. */
@@ -397,7 +397,7 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .flow .now > * > span:last-child, .flow .run > * > span:last-child { color: var(--fg); font-weight: 700; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .foot:empty { display: none; }
-.need { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.card .need { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--accent); }
 .need::before { content: "→ "; }
 .need.warn { color: var(--warn); }
 .need.bad { color: var(--bad); }
