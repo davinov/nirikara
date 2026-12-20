@@ -279,6 +279,23 @@ impl Notifications {
         id
     }
 
+    /// Changes the buttons of a notification, in place: it does not show
+    /// again as a new popup.
+    pub fn set_actions(&self, id: u32, actions: &[(&str, &str)]) {
+        let actions: Vec<(String, String)> = actions.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect();
+        let mut list = self.list.get();
+        let Some(n) = list.iter_mut().find(|n| n.id == id) else { return };
+        if n.actions == actions {
+            return;
+        }
+        n.actions = actions.clone();
+        self.list.set(list);
+        if let Some(mut p) = self.popup.get().filter(|p| p.id == id) {
+            p.actions = actions;
+            self.popup.set(Some(p));
+        }
+    }
+
     /// Shows a notification, and keeps it in the list unless `transient`.
     /// The gallery calls it directly with fake notifications.
     pub fn add(&self, n: Notification, transient: bool) {
@@ -450,6 +467,18 @@ mod tests {
         svc.invoke(id, "now");
         assert_eq!(got.borrow().as_str(), "now");
         assert!(svc.list.get().is_empty());
+    }
+
+    #[test]
+    fn set_actions_changes_the_buttons_in_place() {
+        let svc = service();
+        let id = svc.post(true, "Battery", "", "Low", "", &[], |_| {});
+        let other = svc.post(false, "Shell", "", "Other", "", &[], |_| {});
+        svc.set_actions(id, &[("power-saver", "Power Saver")]);
+        let list = svc.list.get();
+        assert_eq!(list.iter().map(|n| n.id).collect::<Vec<_>>(), [other, id]);
+        assert_eq!(list[1].actions, [("power-saver".to_string(), "Power Saver".to_string())]);
+        assert_eq!(svc.popup.get().map(|n| n.id), Some(other));
     }
 
     #[test]

@@ -23,10 +23,23 @@ fn warning(b: &BatteryState) -> Warning {
     }
 }
 
+/// The button of the critical notification. None without
+/// power-profiles-daemon, or when power saver is already on.
+fn saver_actions(profiles: &PowerProfiles) -> &'static [(&'static str, &'static str)] {
+    if profiles.active.get().is_some_and(|p| p != "power-saver") { &[("power-saver", "Power Saver")] } else { &[] }
+}
+
 /// Posts a notification when the level goes down, and closes it when the
 /// charger is plugged in. It does not come back for the same level.
 pub fn watch(battery: &Rc<Battery>, profiles: Rc<PowerProfiles>) {
     let shown = Rc::new(Cell::new((Warning::None, None::<u32>)));
+    // The two services load apart: update the button when the profile comes or changes.
+    let (sh, p) = (shown.clone(), profiles.clone());
+    profiles.active.subscribe(move |_| {
+        if let ((Warning::Critical, Some(id)), Some(notes)) = (sh.get(), crate::notifications::current()) {
+            notes.set_actions(id, saver_actions(&p));
+        }
+    });
     battery.state.subscribe(move |b| {
         let (old, id) = shown.get();
         let new = warning(b);
@@ -51,9 +64,7 @@ pub fn watch(battery: &Rc<Battery>, profiles: Rc<PowerProfiles>) {
                 |_| {},
             )),
             Warning::Critical => {
-                // No button without power-profiles-daemon, or when power saver is already on.
-                let saver = profiles.active.get().is_some_and(|p| p != "power-saver");
-                let actions: &[(&str, &str)] = if saver { &[("power-saver", "Power Saver")] } else { &[] };
+                let actions = saver_actions(&profiles);
                 let p = profiles.clone();
                 Some(notes.post(
                     true,
