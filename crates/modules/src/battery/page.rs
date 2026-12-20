@@ -1,5 +1,6 @@
 //! Battery sub-page: the level and what it does now, a graph of the last
 //! hours, the power in or out, the battery's health and its charge limit.
+//! Then the wireless devices and their level.
 
 use super::{Battery, BatteryState, HISTORY_SECS, Point};
 use adw::prelude::*;
@@ -38,6 +39,22 @@ pub fn page(battery: &Rc<Battery>, back: impl Fn() + 'static) -> gtk::Box {
         }
     });
     page.append(&list);
+
+    let devices_title = gtk::Label::builder().label("Devices").css_classes(["heading"]).xalign(0.0).margin_top(4).build();
+    let devices = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    page.append(&devices_title);
+    page.append(&devices);
+    battery.peripherals.subscribe(move |list| {
+        devices.remove_all();
+        for d in list {
+            let row = adw::ActionRow::builder().title(gtk::glib::markup_escape_text(&d.name)).build();
+            row.add_prefix(&gtk::Image::from_icon_name(&d.icon));
+            row.add_suffix(&super::level_badge(d.percent));
+            devices.append(&row);
+        }
+        devices_title.set_visible(!list.is_empty());
+        devices.set_visible(!list.is_empty());
+    });
 
     // Read the history each time the page opens: UPower adds a point every few minutes.
     let b = battery.clone();
