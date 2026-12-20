@@ -45,6 +45,9 @@ pub fn sidebar(stage: &Rc<Stage>, first: Option<&str>) -> gtk::Widget {
             nirikara_settings::show_module("plugin.updates");
         }),
     ));
+    // The stripes pattern hides swirl and shows its own row.
+    stories.push(("Settings: Background stripes", Story::Own(|s| stripes(s, false))));
+    stories.push(("Settings: Background stripes across", Story::Own(|s| stripes(s, true))));
     stories.push(("Lock screen", Story::Own(crate::lock::open)));
 
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).width_request(220).build();
@@ -71,4 +74,16 @@ pub fn sidebar(stage: &Rc<Stage>, first: Option<&str>) -> gtk::Widget {
         }
     });
     gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build().upcast()
+}
+
+/// Sets the fake config to the stripes pattern, then opens the Background page.
+fn stripes(stage: &Stage, horizontal: bool) {
+    use nirikara_config::{Mode, Pattern};
+    let mut c = stage.shell.config.get();
+    c.background.mode = Mode::Generative;
+    c.background.generative.pattern = Pattern::Stripes;
+    c.background.generative.horizontal = horizontal;
+    stage.shell.config.update(c);
+    crate::settings::open(stage);
+    nirikara_settings::show_module("background");
 }
