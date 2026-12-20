@@ -1,6 +1,7 @@
 //! Badges and progress that apps send through `com.canonical.Unity.LauncherEntry`
 //! (Firefox downloads, Telegram, Nautilus copies…). Apps broadcast an `Update`
-//! signal on the session bus: the shell only listens, it owns no bus name.
+//! signal on the session bus. Some apps (darktable) send it only to
+//! `com.canonical.Unity`, so the shell also owns that name.
 
 use gtk::glib::Variant;
 use gtk::{gio, glib};
@@ -77,7 +78,14 @@ pub fn listen(badges: &Rc<Observable<Badges>>) {
                 }
             },
         );
-        nirikara_core::on_drop(move || drop((update, gone)));
+        // Signals sent to `com.canonical.Unity` only reach the owner of that name.
+        // Do not take it from another dock that already owns it.
+        let flags = gio::BusNameOwnerFlags::NONE;
+        let owner = gio::bus_own_name_on_connection(&bus, "com.canonical.Unity", flags, |_, _| {}, |_, _| {});
+        nirikara_core::on_drop(move || {
+            drop((update, gone));
+            gio::bus_unown_name(owner);
+        });
     });
 }
 
@@ -99,9 +107,8 @@ fn apply(all: &mut Badges, sender: &str, params: &Variant) -> bool {
     if let Some(on) = props.lookup::<bool>("progress-visible").ok().flatten() {
         badge.progress_visible = on;
     }
-    if badge.count().is_some() || badge.progress().is_some() {
-        all.insert(id.to_string(), badge);
-    }
+    // Keep hidden values too: a later update may only turn them on.
+    all.insert(id.to_string(), badge);
     true
 }
 
@@ -130,10 +137,19 @@ mod tests {
         assert_eq!(all["firefox.desktop"].progress(), Some(0.5));
         update(&mut all, "application://firefox.desktop", &[("count-visible", false.to_variant())]);
         update(&mut all, "application://firefox.desktop", &[("progress-visible", false.to_variant())]);
-        assert!(all.is_empty());
+        assert_eq!(all["firefox.desktop"].count(), None);
+        assert_eq!(all["firefox.desktop"].progress(), None);
+        // The count comes back when the app shows it again.
+        update(&mut all, "application://firefox.desktop", &[("count-visible", true.to_variant())]);
+        assert_eq!(all["firefox.desktop"].count(), Some(3));
+        // The count and its visibility can come in two updates.
+        update(&mut all, "application://telegram.desktop", &[("count", 5i64.to_variant())]);
+        update(&mut all, "application://telegram.desktop", &[("count-visible", true.to_variant())]);
+        assert_eq!(all["telegram.desktop"].count(), Some(5));
         // Not an app.
+        let before = all.clone();
         assert!(!update(&mut all, "file:///tmp/x", &[("count", 1i64.to_variant()), ("count-visible", true.to_variant())]));
-        assert!(all.is_empty());
+        assert_eq!(all, before);
     }
 
     #[test]
