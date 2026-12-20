@@ -504,7 +504,8 @@ impl Page {
 
     /// Types the login of row `index`: the username, Tab, then the password.
     /// Nothing is typed if the page closes (Escape) or opens again before it
-    /// types, or if another window has the focus when it would type.
+    /// types, if the user went to another screen while it read the secrets,
+    /// or if another window has the focus when it would type.
     fn pick(self: &Rc<Self>, index: i32) {
         if self.busy.get() {
             return;
@@ -523,6 +524,14 @@ impl Page {
             let result = match read {
                 Ok(_) if !p.is_shown() || p.opened.get() != opened => return,
                 Ok((username, password)) => {
+                    let root = p.root.upgrade();
+                    let island = root.as_ref().and_then(|r| r.root()).and_downcast::<gtk::Window>();
+                    // The user went to another screen meanwhile: the page action
+                    // works on the focused screen, so it would open the page there.
+                    // Type nothing, and leave this page open.
+                    if !island.as_ref().is_some_and(|w| w.is_active()) {
+                        return;
+                    }
                     // The page closes, and niri gives the keyboard back to the window.
                     toggle_page();
                     // Keys typed while the island closes get lost: wait until the
@@ -530,8 +539,6 @@ impl Page {
                     // niri to settle the window's focus. Under 1 s, the password
                     // got lost after the Tab in 2 of 3 headless runs.
                     // shortcut: polls, then a fixed 1 s; wait on a focus event if the shell gets one.
-                    let root = p.root.upgrade();
-                    let island = root.as_ref().and_then(|r| r.root()).and_downcast::<gtk::Window>();
                     for _ in 0..40 {
                         if !root.as_ref().is_some_and(|r| r.is_mapped()) && !island.as_ref().is_some_and(|w| w.is_active()) {
                             break;
