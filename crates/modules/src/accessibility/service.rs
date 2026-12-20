@@ -93,6 +93,17 @@ impl Accessibility {
                 let o = on.clone();
                 on.update(opt.read(s));
                 s.connect_changed(Some(opt.key()), move |s, _| o.update(opt.read(s)));
+                if opt == Opt::ScreenReader {
+                    // The session starts Orca on this key only under GNOME. Start it here
+                    // too: at login when the key is on, and when it turns on.
+                    // `--replace` keeps one Orca when the session also starts it.
+                    // Orca quits by itself when the key turns off.
+                    on.subscribe(|on| {
+                        if *on && gtk::glib::find_program_in_path("orca").is_some() {
+                            nirikara_core::cmd::spawn(&["orca", "--replace"]);
+                        }
+                    });
+                }
             } else if !nirikara_core::is_fake() {
                 eprintln!("accessibility: schema {} is missing", opt.schema());
             }
@@ -120,11 +131,6 @@ impl Accessibility {
             Some(settings) => opt.write(settings, on),
             None if nirikara_core::is_fake() => s.on.update(on),
             None => {}
-        }
-        // The session starts Orca on this key only under GNOME. Start it here too.
-        // `--replace` keeps one Orca when the session also starts it.
-        if opt == Opt::ScreenReader && on && s.settings.is_some() && gtk::glib::find_program_in_path("orca").is_some() {
-            nirikara_core::cmd::spawn(&["orca", "--replace"]);
         }
     }
 
