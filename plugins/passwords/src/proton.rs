@@ -36,27 +36,41 @@ fn json(text: &str) -> Result<Value, Error> {
 /// usernames and no secrets.
 pub async fn logins() -> Result<Vec<Login>, Error> {
     let vaults = json(&run(&["vault", "list", "--output", "json"]).await?)?;
+    // Each vault takes seconds: read them all at once.
+    let reads: Vec<_> = shares(&vaults)
+        .into_iter()
+        .map(|share| {
+            let share = share.to_string();
+            glib::spawn_future_local(async move {
+                let args = ["item", "list", "--share-id", &share, "--filter-type", "login", "--filter-state", "active", "--output", "json"];
+                Ok::<_, Error>(items(&json(&run(&args).await?)?))
+            })
+        })
+        .collect();
     let mut all = Vec::new();
-    for share in shares(&vaults) {
-        let args = ["item", "list", "--share-id", share, "--filter-type", "login", "--filter-state", "active", "--output", "json"];
-        all.extend(items(&json(&run(&args).await?)?));
+    for read in reads {
+        all.extend(read.await.map_err(|e| Error::Failed(e.to_string()))??);
     }
     Ok(all)
 }
 
-/// One field of a login. pass-cli prints the bare value.
+/// One field of a login. pass-cli prints the bare value, and says an empty
+/// field "does not exist".
 async fn field(login: &Login, name: &str) -> Result<String, Error> {
-    let out = run(&["item", "view", &format!("pass://{}/{}/{name}", login.share, login.id)]).await?;
-    Ok(out.strip_suffix('\n').unwrap_or(&out).to_string())
+    match run(&["item", "view", &format!("pass://{}/{}/{name}", login.share, login.id)]).await {
+        Ok(out) => Ok(out.strip_suffix('\n').unwrap_or(&out).to_string()),
+        Err(Error::Failed(why)) if why.contains("does not exist") => Ok(String::new()),
+        Err(e) => Err(e),
+    }
 }
 
 /// The login's username, else its email (Proton Pass has both), and its
 /// password. They never go through a file or a command line.
 pub async fn secrets(login: &Login) -> Result<(String, String), Error> {
     let password = field(login, "password").await?;
-    let mut username = field(login, "username").await.unwrap_or_default();
+    let mut username = field(login, "username").await?;
     if username.is_empty() {
-        username = field(login, "email").await.unwrap_or_default();
+        username = field(login, "email").await?;
     }
     Ok((username, password))
 }

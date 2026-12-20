@@ -141,8 +141,27 @@ fn toggle_page() {
 thread_local! {
     /// What the gallery's fake password manager answers. The knobs change it.
     static GALLERY: RefCell<Result<Vec<Login>, Error>> = RefCell::new(Ok(gallery_logins()));
-    /// The open pages: the knobs refresh them.
+    /// The pages, one per screen.
     static PAGES: RefCell<Vec<Weak<Page>>> = RefCell::default();
+    /// The last logins read, shared by the pages: reading takes seconds, so a
+    /// page shows them at once, and reads them again meanwhile.
+    static STATE: RefCell<State> = const { RefCell::new(State::Loading) };
+}
+
+/// Reads the logins again, and shows them on every page.
+fn refresh() {
+    glib::spawn_future_local(async {
+        let state = match logins().await {
+            Ok(l) => State::Ready(l),
+            Err(e) => State::Error(e),
+        };
+        set_state(state);
+    });
+}
+
+fn set_state(state: State) {
+    STATE.with(|s| s.replace(state));
+    PAGES.with(|p| p.borrow().iter().filter_map(Weak::upgrade).for_each(|p| p.show()));
 }
 
 fn gallery_logins() -> Vec<Login> {
@@ -160,7 +179,6 @@ struct Page {
     scroll: gtk::ScrolledWindow,
     status: adw::StatusPage,
     spinner: adw::Spinner,
-    state: RefCell<State>,
     window: RefCell<Window>,
     /// The logins shown, by row.
     shown: RefCell<Vec<Login>>,
@@ -200,7 +218,6 @@ impl Page {
             scroll,
             status,
             spinner,
-            state: RefCell::new(State::Loading),
             window: RefCell::default(),
             shown: RefCell::default(),
             opened: Cell::new(0),
@@ -232,25 +249,21 @@ impl Page {
         page
     }
 
-    /// Reads the window and the logins again. The old list shows meanwhile.
+    /// Reads the focused window and the logins again. The last logins show meanwhile.
     fn load(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let window = focused().await;
-            let state = match logins().await {
-                Ok(l) => State::Ready(l),
-                Err(e) => State::Error(e),
-            };
             if let Some(p) = weak.upgrade() {
                 p.window.replace(window);
-                p.state.replace(state);
                 p.show();
             }
         });
+        refresh();
     }
 
     fn show(self: &Rc<Self>) {
-        let state = self.state.borrow().clone();
+        let state = STATE.with(|s| s.borrow().clone());
         self.spinner.set_visible(state == State::Loading || self.busy.get());
         let (logins, error) = match state {
             State::Ready(l) => (l, None),
@@ -358,8 +371,7 @@ impl Page {
             };
             if let Err(e) = result {
                 // Shown now, or the next time the page opens, until it loads again.
-                p.state.replace(State::Error(e));
-                p.show();
+                set_state(State::Error(e));
             }
         });
     }
@@ -419,7 +431,13 @@ mod page_imp {
         type Type = super::PasswordsPage;
     }
 
-    impl ObjectImpl for PasswordsPage {}
+    impl ObjectImpl for PasswordsPage {
+        /// The plugin starts: read the logins now, so the first open is quick.
+        fn constructed(&self) {
+            self.parent_constructed();
+            refresh();
+        }
+    }
 }
 
 glib::wrapper! {
@@ -474,7 +492,7 @@ impl Extension for PasswordsKnobs {
                 _ => Err(Error::Failed("Error: could not reach the Proton servers".into())),
             };
             GALLERY.with(|g| drop(g.replace(state)));
-            PAGES.with(|p| p.borrow().iter().filter_map(Weak::upgrade).for_each(|p| p.load()));
+            refresh();
         });
         row.upcast()
     }
