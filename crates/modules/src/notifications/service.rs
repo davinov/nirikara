@@ -296,8 +296,10 @@ impl Notifications {
             self.list.set(list);
         }
         if self.holding.get() {
-            if !transient {
-                self.held.borrow_mut().push(n.id);
+            // An update keeps the same id: hold it only once.
+            let mut held = self.held.borrow_mut();
+            if !transient && !held.contains(&n.id) {
+                held.push(n.id);
             }
             return;
         }
@@ -535,6 +537,9 @@ mod tests {
         assert!(svc.popup.get().is_none(), "holding hides the popup on screen");
         let id = svc.notify(None, &call(0, &[], &[("urgency", 2u8.to_variant())], -1)).unwrap();
         assert!(svc.popup.get().is_none(), "critical ones wait too");
+        // Updates keep the same id: still one held notification.
+        svc.notify(None, &call(id, &[], &[], -1));
+        svc.notify(None, &call(id, &[], &[], -1));
         assert_eq!(svc.list.get().len(), 2);
         svc.hold(false);
         assert_eq!(svc.popup.get().map(|n| n.id), Some(id), "one notification pops up itself");

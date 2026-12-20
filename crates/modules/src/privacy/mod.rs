@@ -23,8 +23,18 @@ const KINDS: [(&str, &str, Pick); 3] = [
     ("video-display-symbolic", "Screen share", |u| &u.screen),
 ];
 
+thread_local! {
+    static CURRENT: std::cell::RefCell<std::rc::Weak<Privacy>> = Default::default();
+}
+
+/// True while the screen is shared. False while the module is off.
+pub fn sharing() -> bool {
+    CURRENT.with(|c| c.borrow().upgrade()).is_some_and(|p| !p.state.get().screen.is_empty())
+}
+
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let privacy = Privacy::new();
+    CURRENT.with(|c| c.replace(Rc::downgrade(&privacy)));
     if nirikara_core::is_fake() {
         gallery::add(&privacy, reg);
     }
