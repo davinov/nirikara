@@ -48,6 +48,17 @@ impl Slider {
     /// Makes user moves snap to `steps` steps after 0. 0 keeps it smooth.
     pub fn set_steps(&self, steps: u32) {
         self.steps.set(steps);
+        // Arrow keys and Page Up/Down must move by a whole step, else they
+        // snap back to the same level.
+        let adj = self.scale.adjustment();
+        if steps == 0 {
+            adj.set_step_increment(0.01);
+            adj.set_page_increment(0.1);
+        } else {
+            let step = 1.0 / f64::from(steps);
+            adj.set_step_increment(step);
+            adj.set_page_increment(step);
+        }
     }
 
     /// Only user moves: `change-value` is not emitted by `set_value`.
