@@ -54,25 +54,66 @@ pub async fn logins() -> Result<Vec<Login>, Error> {
     Ok(all)
 }
 
-/// One field of a login. pass-cli prints the bare value, and says an empty
-/// field "does not exist".
-async fn field(login: &Login, name: &str) -> Result<String, Error> {
-    match run(&["item", "view", &format!("pass://{}/{}/{name}", login.share, login.id)]).await {
-        Ok(out) => Ok(out.strip_suffix('\n').unwrap_or(&out).to_string()),
-        Err(Error::Failed(why)) if why.contains("does not exist") => Ok(String::new()),
-        Err(e) => Err(e),
-    }
+/// The whole login, from `item view`: `{"item": {"content": {"content": {"Login":
+/// {"username", "email", "password", "totp_uri", …}}, "extra_fields": [{"name",
+/// "content": {"Text" | "Hidden" | "Totp": …}}]}}}`. It holds the secrets: read
+/// it only for the login the user picked.
+async fn item(login: &Login) -> Result<Value, Error> {
+    json(&run(&["item", "view", &format!("pass://{}/{}", login.share, login.id), "--output", "json"]).await?)
 }
 
 /// The login's username, else its email (Proton Pass has both), and its
 /// password. They never go through a file or a command line.
 pub async fn secrets(login: &Login) -> Result<(String, String), Error> {
-    let password = field(login, "password").await?;
-    let mut username = field(login, "username").await?;
-    if username.is_empty() {
-        username = field(login, "email").await?;
+    let item = item(login).await?;
+    let l = &item["item"]["content"]["content"]["Login"];
+    let text = |k: &str| l[k].as_str().unwrap_or_default().to_string();
+    let username = Some(text("username")).filter(|u| !u.is_empty()).unwrap_or_else(|| text("email"));
+    Ok((username, text("password")))
+}
+
+/// The login's fields that have a value, to copy: (name, value). One-time
+/// codes are the current ones.
+pub async fn fields(login: &Login) -> Result<Vec<(String, String)>, Error> {
+    let item = item(login).await?;
+    let codes = match has_codes(&item) {
+        // `{"totp": "123456", "<custom field>": "654321"}`
+        true => json(&run(&["item", "totp", "--share-id", &login.share, "--item-id", &login.id, "--output", "json"]).await?)?,
+        false => Value::Null,
+    };
+    Ok(copyable(&item, &codes))
+}
+
+fn extra(item: &Value) -> &[Value] {
+    item["item"]["content"]["extra_fields"].as_array().map_or(&[], Vec::as_slice)
+}
+
+fn has_codes(item: &Value) -> bool {
+    let login = item["item"]["content"]["content"]["Login"]["totp_uri"].as_str().is_some_and(|t| !t.is_empty());
+    login || extra(item).iter().any(|f| f["content"].get("Totp").is_some())
+}
+
+fn copyable(item: &Value, codes: &Value) -> Vec<(String, String)> {
+    let l = &item["item"]["content"]["content"]["Login"];
+    let mut out: Vec<(String, String)> = [("username", "Username"), ("email", "Email"), ("password", "Password")]
+        .into_iter()
+        .filter_map(|(k, name)| Some((name.to_string(), l[k].as_str().filter(|v| !v.is_empty())?.to_string())))
+        .collect();
+    if let Some(code) = codes["totp"].as_str() {
+        out.push(("One-Time Code".into(), code.into()));
     }
-    Ok((username, password))
+    for f in extra(item) {
+        let Some(name) = f["name"].as_str() else { continue };
+        let c = &f["content"];
+        let value = match c.get("Totp") {
+            Some(_) => codes[name].as_str(),
+            None => c["Text"].as_str().or(c["Hidden"].as_str()),
+        };
+        if let Some(v) = value.filter(|v| !v.is_empty()) {
+            out.push((name.into(), v.into()));
+        }
+    }
+    out
 }
 
 /// The vaults' share ids, from `vault list`: `{"vaults": [{"name", "share_id"}]}`.
@@ -108,5 +149,21 @@ mod tests {
         let found = items(&list);
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].id.as_str(), found[0].share.as_str(), found[0].title.as_str()), ("i1", "s1", "GitHub"));
+    }
+
+    /// The shape of pass-cli's `item view` and `item totp`, with fake values.
+    #[test]
+    fn lists_the_fields_to_copy() {
+        let item = serde_json::json!({ "item": { "id": "i1", "content": { "title": "GitHub", "note": "",
+            "content": { "Login": { "email": "ada@example.com", "username": "", "password": "pw", "totp_uri": "otpauth://x", "urls": [] } },
+            "extra_fields": [
+                { "name": "PIN", "content": { "Hidden": "1234" } },
+                { "name": "Empty", "content": { "Text": "" } },
+                { "name": "Bank code", "content": { "Totp": "otpauth://y" } },
+            ] } } });
+        assert!(has_codes(&item));
+        let codes = serde_json::json!({ "totp": "111111", "Bank code": "222222" });
+        let names: Vec<String> = copyable(&item, &codes).into_iter().map(|(n, v)| format!("{n}={v}")).collect();
+        assert_eq!(names, ["Email=ada@example.com", "Password=pw", "One-Time Code=111111", "PIN=1234", "Bank code=222222"]);
     }
 }

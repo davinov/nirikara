@@ -3,18 +3,21 @@
 //!
 //! Its island page opens with a shortcut (`plugin.passwords`). It lists the
 //! logins, with the ones that fit the focused window first. A pick types the
-//! username, Tab and the password with `wtype`. They are read only then, and go
-//! to `wtype` on its standard input: never through the clipboard or a command line.
+//! username, Tab and the password with `wtype`, on its standard input: never
+//! through the clipboard or a command line. For other forms (a one-time code, a
+//! custom field), each login's menu copies one of its fields instead: the
+//! clipboard marks it secret, and clears it after 30 s. Secrets are read only
+//! for the login picked.
 //!
 //! Proton Pass is the only password manager for now (see `proton.rs`). Another
-//! one would add a module with the same two functions: `logins` and `secrets`.
+//! one would add a module with the same functions: `logins`, `secrets` and `fields`.
 //! In the gallery, nothing runs: the knobs set fake logins and errors.
 
 mod proton;
 
 use adw::prelude::*;
 use gtk::glib::{self, subclass::prelude::*};
-use gtk::gio;
+use gtk::{gdk, gio};
 use nirikara_plugin::{Extension, Point, implement, is_gallery};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -96,6 +99,36 @@ async fn secrets(login: &Login) -> Result<(String, String), Error> {
         return Ok(("ada".into(), "gallery".into()));
     }
     proton::secrets(login).await
+}
+
+async fn fields(login: &Login) -> Result<Vec<(String, String)>, Error> {
+    if is_gallery() {
+        let fake = [("Username", "ada"), ("Password", "gallery"), ("One-Time Code", "123456"), ("Recovery Code", "gallery")];
+        return Ok(fake.map(|(n, v)| (n.to_string(), v.to_string())).to_vec());
+    }
+    proton::fields(login).await
+}
+
+/// Copies a secret. Its hint asks clipboard histories to skip it. It is cleared
+/// after 30 s, unless something else was copied meanwhile.
+fn copy_secret(widget: &impl IsA<gtk::Widget>, text: String) {
+    if is_gallery() {
+        return eprintln!("passwords: copy a field (gallery: nothing copied)");
+    }
+    let bytes = glib::Bytes::from_owned(text);
+    let mut types: Vec<gdk::ContentProvider> =
+        ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"].iter().map(|m| gdk::ContentProvider::for_bytes(m, &bytes)).collect();
+    types.push(gdk::ContentProvider::for_bytes("x-kde-passwordManagerHint", &glib::Bytes::from_static(b"secret")));
+    let provider = gdk::ContentProvider::new_union(&types);
+    let clipboard = widget.clipboard();
+    if let Err(e) = clipboard.set_content(Some(&provider)) {
+        return eprintln!("passwords: copy: {e}");
+    }
+    glib::timeout_add_seconds_local_once(30, move || {
+        if clipboard.content().as_ref() == Some(&provider) {
+            let _ = clipboard.set_content(None::<&gdk::ContentProvider>);
+        }
+    });
 }
 
 /// The focused window, from niri.
@@ -189,6 +222,8 @@ struct Page {
     opened: Cell<u32>,
     /// A pick is reading the secrets: other picks wait for it.
     busy: Cell<bool>,
+    /// The rows' copy menus: Shift+Enter opens the selected one.
+    menus: RefCell<Vec<gtk::MenuButton>>,
 }
 
 impl Page {
@@ -224,6 +259,7 @@ impl Page {
             shown: RefCell::default(),
             opened: Cell::new(0),
             busy: Cell::new(false),
+            menus: RefCell::default(),
         });
         PAGES.with(|p| p.borrow_mut().push(Rc::downgrade(&page)));
 
@@ -233,11 +269,27 @@ impl Page {
         page.search.connect_activate(move |_| {
             let Some(p) = weak.upgrade() else { return };
             let index = p.list.selected_row().map_or(0, |r| r.index());
-            p.pick(index, true);
+            p.pick(index);
         });
         let weak = Rc::downgrade(&page);
-        page.list.connect_row_activated(move |_, r| weak.upgrade().into_iter().for_each(|p| p.pick(r.index(), true)));
+        page.list.connect_row_activated(move |_, r| weak.upgrade().into_iter().for_each(|p| p.pick(r.index())));
         arrow_keys(&page.search, &page.list, &page.scroll);
+        // Shift+Enter opens the selected login's copy menu.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(&page);
+        keys.connect_key_pressed(move |_, key, _, state| {
+            let enter = matches!(key, gdk::Key::Return | gdk::Key::KP_Enter);
+            let (Some(p), true) = (weak.upgrade(), enter && state.contains(gdk::ModifierType::SHIFT_MASK)) else {
+                return glib::Propagation::Proceed;
+            };
+            let index = p.list.selected_row().map_or(0, |r| r.index());
+            if let Some(menu) = usize::try_from(index).ok().and_then(|i| p.menus.borrow().get(i).cloned()) {
+                menu.popup();
+            }
+            glib::Propagation::Stop
+        });
+        page.search.add_controller(keys);
         // Each time the page opens: an empty search, and fresh logins.
         let weak = Rc::downgrade(&page);
         page.root.connect_map(move |_| {
@@ -274,6 +326,7 @@ impl Page {
         };
         let hits: Vec<Login> = ranked(&logins, &self.window.borrow(), &self.search.text()).into_iter().cloned().collect();
         self.list.remove_all();
+        self.menus.borrow_mut().clear();
         for login in &hits {
             self.list.append(&self.row(login));
         }
@@ -295,27 +348,62 @@ impl Page {
         self.shown.replace(hits);
     }
 
-    /// A row: the login's name, and a button to type the password only.
+    /// A row: the login's name, and a menu to copy one of its fields.
     fn row(self: &Rc<Self>, login: &Login) -> adw::ActionRow {
         let row = adw::ActionRow::builder()
             .title(glib::markup_escape_text(&login.title))
             .activatable(true)
             .build();
         row.add_prefix(&gtk::Image::from_icon_name("dialog-password-symbolic"));
-        let only = gtk::Button::builder()
-            .icon_name("input-keyboard-symbolic")
-            .tooltip_text("Type the Password Only")
+        let items = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        let popover = gtk::Popover::builder().child(&items).build();
+        let menu = gtk::MenuButton::builder()
+            .icon_name("edit-copy-symbolic")
+            .tooltip_text("Copy a Field (Shift+Enter)")
             .valign(gtk::Align::Center)
             .css_classes(["flat", "circular"])
+            .popover(&popover)
             .build();
-        only.update_property(&[gtk::accessible::Property::Label("Type the Password Only")]);
-        let (weak, r) = (Rc::downgrade(self), row.downgrade());
-        only.connect_clicked(move |_| {
-            if let (Some(p), Some(r)) = (weak.upgrade(), r.upgrade()) {
-                p.pick(r.index(), false);
-            }
+        menu.update_property(&[gtk::accessible::Property::Label("Copy a Field")]);
+        // The fields are read each time the menu opens, and dropped when it closes.
+        let (login, weak) = (login.clone(), Rc::downgrade(self));
+        popover.connect_show(move |popover| {
+            clear(&items);
+            items.append(&adw::Spinner::builder().height_request(24).margin_top(8).margin_bottom(8).build());
+            let (items, popover, login, weak) = (items.clone(), popover.downgrade(), login.clone(), weak.clone());
+            glib::spawn_future_local(async move {
+                let read = fields(&login).await;
+                clear(&items);
+                let fields = match read {
+                    Ok(f) if f.is_empty() => return items.append(&note("No fields to copy")),
+                    Ok(f) => f,
+                    Err(e) => return items.append(&note(&describe(&e).1)),
+                };
+                for (name, value) in fields {
+                    let button = gtk::Button::builder().label(format!("Copy {name}")).css_classes(["flat"]).build();
+                    // Regular weight and left-aligned, like a GNOME menu.
+                    if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+                        label.set_xalign(0.0);
+                        label.add_css_class("body");
+                    }
+                    let (popover, weak) = (popover.clone(), weak.clone());
+                    button.connect_clicked(move |b| {
+                        copy_secret(b, value.clone());
+                        popover.upgrade().inspect(gtk::Popover::popdown);
+                        if weak.upgrade().is_some_and(|p| p.is_shown()) {
+                            toggle_page();
+                        }
+                    });
+                    items.append(&button);
+                }
+                if let Some(first) = items.first_child() {
+                    first.grab_focus();
+                }
+            });
         });
-        row.add_suffix(&only);
+        popover.connect_closed(|p| p.child().and_downcast::<gtk::Box>().iter().for_each(clear));
+        row.add_suffix(&menu);
+        self.menus.borrow_mut().push(menu);
         row
     }
 
@@ -328,10 +416,9 @@ impl Page {
     }
 
     /// Types the login of row `index`: the username, Tab, then the password.
-    /// With `user` false, the password only. Nothing is typed if the page
-    /// closes (Escape) or opens again before the secrets are read, or if
-    /// another window has the focus when it would type.
-    fn pick(self: &Rc<Self>, index: i32, user: bool) {
+    /// Nothing is typed if the page closes (Escape) or opens again before the
+    /// secrets are read, or if another window has the focus when it would type.
+    fn pick(self: &Rc<Self>, index: i32) {
         if self.busy.get() {
             return;
         }
@@ -373,7 +460,7 @@ impl Page {
                     if target.is_none() || focused().await.id != target {
                         return;
                     }
-                    let text = if user && !username.is_empty() { format!("{username}\t{password}") } else { password };
+                    let text = if !username.is_empty() { format!("{username}	{password}") } else { password };
                     type_text(text).await
                 }
                 Err(e) => Err(e),
@@ -384,6 +471,17 @@ impl Page {
             }
         });
     }
+}
+
+fn clear(items: &gtk::Box) {
+    while let Some(c) = items.first_child() {
+        items.remove(&c);
+    }
+}
+
+/// A line of text in a copy menu.
+fn note(text: &str) -> gtk::Label {
+    gtk::Label::builder().label(text).css_classes(["dim-label"]).wrap(true).max_width_chars(30).margin_top(8).margin_bottom(8).margin_start(8).margin_end(8).build()
 }
 
 /// An error's icon, title and advice.
