@@ -19,6 +19,7 @@ pub struct Config {
     pub launcher: Launcher,
     pub window_title: WindowTitle,
     pub night_light: NightLight,
+    pub accessibility: Accessibility,
     /// Shell action ("launcher", "lock"…) to its niri keys ("Super+Space").
     /// The settings app writes them to `~/.config/niri/nirikara-binds.kdl`.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -168,6 +169,15 @@ pub struct Notifications {
 pub struct Launcher {
     /// A button at the start of the island opens the launcher.
     pub island_button: bool,
+}
+
+/// The Accessibility tile in quick settings.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Accessibility {
+    /// Show the tile even when no option is on. Without it, the tile shows
+    /// only while the screen reader, large text or high contrast is on.
+    pub always_show: bool,
 }
 
 /// The title of the window in view, in the top-left wing.
