@@ -81,6 +81,8 @@ fn hold_popups(shell: &Rc<Shell>, privacy: &Rc<Privacy>) {
     privacy.state.subscribe(move |_| a());
     shell.config.subscribe(move |_| apply());
     nirikara_core::on_drop(|| {
+        // The old registry may keep the service alive a bit longer: forget it now.
+        CURRENT.with(|c| c.replace(Default::default()));
         if let Some(notes) = crate::notifications::current() {
             notes.hold(false);
         }
