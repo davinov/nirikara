@@ -2,8 +2,11 @@
 //! `pactl subscribe` (pipewire-pulse) tells us when to read again.
 
 use super::devices::{self, Devices};
+use super::streams::{self, Stream};
 use nirikara_core::{Observable, cmd};
-use std::rc::Rc;
+use std::cell::Cell;
+use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct AudioState {
@@ -18,7 +21,16 @@ pub struct Audio {
     /// `None` until the first read, or if PipeWire is not there.
     pub state: Rc<Observable<Option<AudioState>>>,
     pub devices: Rc<Observable<Devices>>,
+    /// The apps that play sound.
+    pub streams: Rc<Observable<Vec<Stream>>>,
+    /// A read of the streams waits: their volume changes often.
+    streams_pending: Cell<bool>,
+    /// When the user last moved an app's slider.
+    stream_moved: Cell<Option<Instant>>,
 }
+
+/// Wait this long after a stream changes before we read them again.
+const STREAMS_WAIT: Duration = Duration::from_millis(300);
 
 /// Parses `Volume: 0.45` or `Volume: 0.45 [MUTED]`.
 fn parse(out: &str) -> Option<AudioState> {
@@ -29,13 +41,27 @@ fn parse(out: &str) -> Option<AudioState> {
 
 impl Audio {
     pub fn new() -> Rc<Self> {
-        let this = Rc::new(Self { state: Observable::new(None), devices: Observable::new(Devices::default()) });
+        let this = Rc::new(Self {
+            state: Observable::new(None),
+            devices: Observable::new(Devices::default()),
+            streams: Observable::new(Vec::new()),
+            streams_pending: Cell::new(false),
+            stream_moved: Cell::new(None),
+        });
         this.refresh();
         this.refresh_devices();
+        this.refresh_streams();
         let weak = Rc::downgrade(&this);
         cmd::watch_lines(&["pactl", "subscribe"], move |line| {
             let Some(this) = weak.upgrade() else { return false };
-            // Ignore per-stream events ("sink-input"): they fire all the time.
+            // An app starts or stops playing: read now. Its volume changes: these
+            // events fire all the time, so wait a bit.
+            if line.contains("on sink-input #") {
+                match line.contains("'change'") {
+                    true => Audio::refresh_streams_later(&weak),
+                    false => this.refresh_streams(),
+                }
+            }
             if line.contains("on sink #") || line.contains("on server") {
                 this.refresh();
             }
@@ -67,6 +93,52 @@ impl Audio {
                 devices.update(d);
             }
         });
+    }
+
+    fn refresh_streams(&self) {
+        let streams = self.streams.clone();
+        nirikara_core::spawn(async move {
+            if let Ok(out) = cmd::run(&["pactl", "-f", "json", "list", "sink-inputs"]).await {
+                streams.update(streams::parse(&out));
+            }
+        });
+    }
+
+    /// Reads the streams after a short wait, and not while the user drags a
+    /// slider: the old volume would make it jump back.
+    fn refresh_streams_later(weak: &Weak<Self>) {
+        let Some(this) = weak.upgrade() else { return };
+        if this.streams_pending.replace(true) {
+            return;
+        }
+        let weak = weak.clone();
+        gtk::glib::timeout_add_local_once(STREAMS_WAIT, move || {
+            let Some(this) = weak.upgrade() else { return };
+            this.streams_pending.set(false);
+            match this.stream_moved.get() {
+                Some(t) if t.elapsed() < STREAMS_WAIT * 2 => Audio::refresh_streams_later(&weak),
+                _ => this.refresh_streams(),
+            }
+        });
+    }
+
+    /// One app's volume, capped at 100% like the main volume.
+    pub fn set_stream_volume(&self, index: u32, volume: f64) {
+        let volume = volume.clamp(0.0, 1.0);
+        self.stream_moved.set(Some(Instant::now()));
+        let mut list = self.streams.get();
+        list.iter_mut().filter(|s| s.index == index).for_each(|s| s.volume = volume);
+        self.streams.update(list);
+        let percent = format!("{}%", (volume * 100.0).round());
+        cmd::spawn(&["pactl", "set-sink-input-volume", &index.to_string(), &percent]);
+    }
+
+    /// Mutes or unmutes one app.
+    pub fn toggle_stream_mute(&self, index: u32) {
+        let mut list = self.streams.get();
+        list.iter_mut().filter(|s| s.index == index).for_each(|s| s.muted = !s.muted);
+        self.streams.update(list);
+        cmd::spawn(&["pactl", "set-sink-input-mute", &index.to_string(), "toggle"]);
     }
 
     /// Plays to this output from now on.

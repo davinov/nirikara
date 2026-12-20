@@ -1,6 +1,7 @@
 //! Gallery: a sound section, and the volume OSD story.
 
 use super::devices::{AudioDevice, Card, Devices};
+use super::streams::Stream;
 use super::{Audio, AudioState};
 use adw::prelude::*;
 use nirikara_core::Registry;
@@ -10,6 +11,7 @@ use std::rc::Rc;
 pub fn add(audio: &Rc<Audio>, reg: &mut Registry) {
     audio.state.set(Some(AudioState { volume: 0.6, muted: false }));
     audio.devices.set(sample());
+    audio.streams.set(sample_streams());
     let row = section("Sound");
     let volume = spin_row("Volume", 1.0, 0.05, 0.6);
     let muted = switch_row("Muted", false);
@@ -17,13 +19,15 @@ pub fn add(audio: &Rc<Audio>, reg: &mut Registry) {
     row.add_row(&muted);
     let (r, v, m, st) = (row.clone(), volume.clone(), muted.clone(), audio.state.clone());
     // Like on the real shell, a change shows the volume OSD.
-    let devices = audio.devices.clone();
+    let (devices, streams) = (audio.devices.clone(), audio.streams.clone());
     let apply: Apply = Rc::new(move || {
         st.update(r.enables_expansion().then(|| AudioState { volume: v.value(), muted: m.is_active() }));
         if !r.enables_expansion() {
             devices.update(Devices::default());
+            streams.update(Vec::new());
         } else if devices.get().outputs.is_empty() {
             devices.update(sample());
+            streams.update(sample_streams());
         }
     });
     on_enable(&row, &apply);
@@ -37,6 +41,28 @@ pub fn add(audio: &Rc<Audio>, reg: &mut Registry) {
     });
     reg.gallery_row("hardware", "", &row);
     reg.gallery_story("Island: volume OSD", |i| i.flash_osd("audio-volume-medium-symbolic", 0.6));
+    let st = audio.streams.clone();
+    reg.gallery_story("Sound: apps", move |i| {
+        st.update(sample_streams());
+        i.open_quick("sound");
+    });
+    let st = audio.streams.clone();
+    reg.gallery_story("Sound: no app plays", move |i| {
+        st.update(Vec::new());
+        i.open_quick("sound");
+    });
+}
+
+/// A browser and a music player; the music is muted.
+fn sample_streams() -> Vec<Stream> {
+    let app = |index, name: &str, icon: &str, volume, muted| Stream {
+        index,
+        name: name.into(),
+        icon: icon.into(),
+        volume,
+        muted,
+    };
+    vec![app(41, "Firefox", "web-browser", 0.8, false), app(57, "Music", "multimedia-player", 0.45, true)]
 }
 
 /// Built-in speakers and microphone, a screen, and Bluetooth headphones with codecs.
