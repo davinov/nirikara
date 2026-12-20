@@ -14,6 +14,7 @@ pub const ACTIONS: &[Action] = &[
     ("launcher", "App Launcher", Some("launcher"), "Mod+Space", &["gapplication", "action", "dev.nirikara.Shell", "launcher"]),
     ("clipboard", "Clipboard History", Some("clipboard"), "Mod+V", &["gapplication", "action", "dev.nirikara.Shell", "clipboard"]),
     ("emoji", "Emoji Picker", Some("emoji"), "Mod+Period", &["gapplication", "action", "dev.nirikara.Shell", "emoji"]),
+    ("passwords", "Type a Login", Some("plugin.passwords"), "Mod+P", &["gapplication", "action", "dev.nirikara.Shell", "plugin.passwords"]),
     ("quick-settings", "Quick Settings", None, "Mod+S", &["gapplication", "action", "dev.nirikara.Shell", "quick-settings"]),
     ("calendar", "Calendar and Notifications", Some("notifications"), "Mod+N", &["gapplication", "action", "dev.nirikara.Shell", "calendar"]),
     // niri's own screenshot binds (Print) already cover most of it.
