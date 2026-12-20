@@ -23,7 +23,7 @@ The API is a set of GObject interfaces with a plain C layout. The shell
 registers them when it starts; a plugin finds them by name. So a plugin links
 nothing from the shell, and does not need the shell's compiler or crate versions.
 
-The API version is `1`. A plugin's `.plugin` file says which version it uses; the
+The API version is `2`. A plugin's `.plugin` file says which version it uses; the
 shell skips a plugin made for another version.
 
 ```ini
@@ -32,7 +32,7 @@ Module=updates
 Name=System Updates
 Icon=software-update-available-symbolic
 Description=A badge with the number of pending updates
-X-Niri-Shell-API=1
+X-Niri-Shell-API=2
 ```
 
 `Module` is the library's name: `updates` loads `libupdates.so`, next to the

@@ -1,7 +1,7 @@
 //! The plugin API: GObject interfaces with a C ABI, so a plugin does not need the
 //! shell's compiler or crate versions, only the same [`API`] version.
 //!
-//! A plugin is a libpeas module. Its `.plugin` file says `X-Niri-Shell-API=1`. Its
+//! A plugin is a libpeas module. Its `.plugin` file says `X-Niri-Shell-API=2`. Its
 //! library exports `peas_register_types`, which registers one GObject type per
 //! extension point it implements. The shell creates one object per extension point
 //! while the plugin is on, and drops it when it turns off: an object's life is the
@@ -36,8 +36,9 @@ use std::ffi::{CString, c_void};
 /// The TOML crate that [`options`] uses, so a plugin builds values of the same version.
 pub use toml;
 
-/// Bumped when an interface changes. The shell loads only plugins with its version.
-pub const API: u32 = 1;
+/// Bumped when an interface changes, or how a plugin must behave. The shell loads only plugins with its version.
+/// 2: the gallery is marked by the program name, no longer by `NIRIKARA_GALLERY`.
+pub const API: u32 = 2;
 
 /// The `.plugin` key that holds the API version (`X-Niri-Shell-API`).
 pub const API_KEY: &str = "Niri-Shell-API";
