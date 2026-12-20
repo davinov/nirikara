@@ -4,7 +4,7 @@ use super::prefs::hex;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use nirikara_config::{Generative, Pattern};
-use nirikara_core::prefs::{Edit, set, spin_row};
+use nirikara_core::prefs::{Edit, set, spin_row, switch_row};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -44,6 +44,50 @@ const PRESETS: &[(&str, [&[&str]; 2])] = &[
         [
             &["#b8a6f0", "#8f5bd8", "#dc8add", "#7c6ee6", "#e6dcfa"],
             &["#2e1a6b", "#5b3fd6", "#8f5bd8", "#3a2a9e", "#c061cb"],
+        ],
+    ),
+    // Pride flags. Progress keeps 6 of its 11 colors: the presets have 6 at most.
+    (
+        "Pride",
+        [
+            &["#e40303", "#ff8c00", "#ffed00", "#008026", "#004dff", "#750787"],
+            &["#b00202", "#cc6f00", "#ccbd00", "#006620", "#003ecc", "#5c0569"],
+        ],
+    ),
+    (
+        "Progress",
+        [
+            &["#5bcefa", "#f5a9b8", "#ffffff", "#613915", "#e40303", "#004dff"],
+            &["#3a9cc4", "#c4879a", "#d9d9d9", "#3d220b", "#000000", "#750787"],
+        ],
+    ),
+    // The colors of a few distributions.
+    (
+        "Arch",
+        [
+            &["#1793d1", "#4fb5e6", "#0e6a9c", "#bfe3f5", "#2b6f99"],
+            &["#0b1824", "#1793d1", "#0f4c6e", "#1c2530", "#0e6a9c"],
+        ],
+    ),
+    (
+        "Debian",
+        [
+            &["#d70a53", "#f06292", "#a80030", "#fbd3e1", "#c2185b"],
+            &["#2a000d", "#a80030", "#d70a53", "#1c060c", "#6b0f2e"],
+        ],
+    ),
+    (
+        "Fedora",
+        [
+            &["#51a2da", "#3c6eb4", "#294172", "#b6daf2", "#79b4e3"],
+            &["#0b1730", "#294172", "#3c6eb4", "#51a2da", "#13234a"],
+        ],
+    ),
+    (
+        "Ubuntu",
+        [
+            &["#e95420", "#f6a26b", "#77216f", "#c34113", "#fbd7c4"],
+            &["#2c001e", "#5e2750", "#77216f", "#e95420", "#3b0a2e"],
         ],
     ),
 ];
@@ -156,8 +200,12 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         }
     });
 
-    const PATTERNS: [(Pattern, &str); 3] =
-        [(Pattern::Fold, "Fold"), (Pattern::Glass, "Glass Hexagons"), (Pattern::Custom, "Custom Shader")];
+    const PATTERNS: [(Pattern, &str); 4] = [
+        (Pattern::Fold, "Fold"),
+        (Pattern::Glass, "Glass Hexagons"),
+        (Pattern::Stripes, "Stripes"),
+        (Pattern::Custom, "Custom Shader"),
+    ];
     let pattern = adw::ComboRow::builder()
         .title("Pattern")
         .model(&gtk::StringList::new(&PATTERNS.map(|(_, n)| n)))
@@ -182,15 +230,26 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
     size.set_subtitle("Of the hexagons");
     size.set_digits(1);
 
+    let horizontal = switch_row(
+        "Horizontal",
+        g.horizontal,
+        set(e, |c, on: bool| c.background.generative.horizontal = on),
+    );
+    horizontal.set_subtitle("The stripes go across");
+
     let shader = shader_row(&g.shader, e);
 
-    // The glass rows show only with glass, and swirl says what it bends.
+    // Each pattern shows only its own rows. Stripes stay straight, so they have
+    // no swirl. Swirl says what it bends.
     let show_pattern = {
-        let (swirl, hexagons, size, shader) = (swirl.clone(), hexagons.clone(), size.clone(), shader.clone());
+        let (swirl, hexagons, size, horizontal, shader) =
+            (swirl.clone(), hexagons.clone(), size.clone(), horizontal.clone(), shader.clone());
         move |p: Pattern| {
             let glass = p == Pattern::Glass;
             hexagons.set_visible(glass);
             size.set_visible(glass);
+            horizontal.set_visible(p == Pattern::Stripes);
+            swirl.set_visible(p != Pattern::Stripes);
             shader.set_visible(p == Pattern::Custom);
             swirl.set_subtitle(if glass {
                 "How much the colors behind the glass bend; 0 is flat"
@@ -208,7 +267,7 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
 
     let group = adw::PreferencesGroup::builder()
         .title("Generative")
-        .description("Soft colors that drift slowly, with a fold or glass hexagons over them")
+        .description("Soft colors that drift slowly, with a fold, glass hexagons or stripes over them")
         .build();
     for w in [
         pattern.upcast_ref::<gtk::Widget>(),
@@ -220,6 +279,7 @@ pub fn group(g: &Generative, e: &Edit) -> adw::PreferencesGroup {
         swirl.upcast_ref(),
         hexagons.upcast_ref(),
         size.upcast_ref(),
+        horizontal.upcast_ref(),
     ] {
         group.add(w);
     }

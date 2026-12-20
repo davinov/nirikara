@@ -1,6 +1,6 @@
 // The generative background: color blobs mixed in OKLab, bent by waves. Over
-// them, either a soft fold with a light shadow, like GNOME's "amber" wallpaper,
-// or glass hexagons. The CPU sends the moving parts for the current time.
+// them, a soft fold with a light shadow, like GNOME's "amber" wallpaper, glass
+// hexagons, or glass stripes. The CPU sends the moving parts for the current time.
 
 uniform vec2 u_size;       // framebuffer size, in pixels
 uniform int u_count;       // number of colors, 2 to 6
@@ -12,6 +12,8 @@ uniform vec4 u_phase;      // the waves' phases
 uniform float u_wave;      // the fold's phase
 uniform int u_glass;       // 0: the fold; otherwise how many glass hexagons
 uniform vec4 u_hex[7];     // hexagons, back to front: center (x scaled by aspect), radius, angle
+uniform int u_stripes;     // 0: no stripes; 1: up and down; 2: across
+uniform vec3 u_drift;      // how far each layer of stripes drifted, in stripes, 0 to 256
 
 out vec4 frag;
 
@@ -137,9 +139,42 @@ vec3 glass(vec2 p, vec2 w, float aspect) {
     return lab;
 }
 
+float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+
+// Glass stripes of random width over the soft colors, like GNOME 3's "Stripes".
+// No waves: the stripes stay straight. Three layers at different scales drift
+// at their own speed, like panes at different depths. Each stripe is lighter
+// at one edge, and the screen is brighter in the middle.
+vec3 stripes(vec2 p, float aspect) {
+    vec3 lab = field_top(p, aspect);
+    float x = u_stripes == 2 ? p.y : p.x;
+    float px = 1.0 / u_size.y;
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float fq = 7.0 * pow(2.1, fi); // stripes per screen height
+        float xx = x * fq + u_drift[i] + fi * 13.0;
+        float f = fract(xx);
+        // The pattern repeats every 256 stripes, so the drift can wrap there.
+        float c = mod(floor(xx), 256.0);
+        float wd = 0.25 + 0.7 * hash(c + fi * 31.0);
+        float soft = px * fq * 1.5 + 0.03;
+        float bar = smoothstep(0.0, soft, f) * (1.0 - smoothstep(wd - soft, wd, f));
+        float tone = hash(c * 1.7 + fi * 7.0) * 2.0 - 0.7; // some lighter, some darker
+        float sheen = exp(-f / (0.15 * wd));                // the bright edge
+        lab.x += bar * (0.07 / (1.0 + 0.5 * fi) * tone + 0.05 * sheen);
+    }
+    vec2 q = (p - vec2(0.5 * aspect, 0.5)) / vec2(aspect, 1.0);
+    lab.x += 0.10 * exp(-dot(q, q) / 0.08) - 0.32 * dot(q, q);
+    return lab;
+}
+
 void main() {
     float aspect = u_size.x / u_size.y;
     vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
+    if (u_stripes > 0) {
+        frag = vec4(srgb_from_linear(linear_from_oklab(stripes(p, aspect))), 1.0);
+        return;
+    }
     float s = u_swirl;
     // Waves bend the space, so the blobs and the fold look like cloth.
     vec2 w = vec2(

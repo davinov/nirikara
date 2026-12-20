@@ -150,6 +150,9 @@ impl Background {
             let colors = if self.dark.get() { &g.colors_dark } else { &g.colors };
             let hexagons = if g.pattern == Pattern::Glass { g.hexagons } else { 0 };
             let mut params = Params::new(colors, g.swirl, g.speed, hexagons, g.size);
+            if g.pattern == Pattern::Stripes {
+                params.stripes = if g.horizontal { 2 } else { 1 };
+            }
             if g.pattern == Pattern::Custom {
                 params.shader = generative::read_shader(&g.shader)
                     .inspect_err(|e| eprintln!("background: cannot read the shader {}: {e}", g.shader))
