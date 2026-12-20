@@ -1,6 +1,8 @@
 //! Power: the power menu page (suspend, log out, restart, power off),
-//! and the Lock and Power buttons in quick settings.
+//! and the Lock and Power buttons in quick settings. The menu also lists
+//! the apps that block suspend or shutdown.
 
+mod inhibitors;
 mod page;
 mod session;
 
@@ -49,12 +51,23 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         let ctx = ctx.clone();
         widgets::round_button("system-shutdown-symbolic", "Power", move || ctx.show(PAGE)).upcast()
     });
-    reg.page(PAGE, true, |ctx| {
-        let power = page::Power::new(&ctx.shell, ctx.island.clone());
+    let fake: page::Fake = Rc::default();
+    let f = fake.clone();
+    reg.page(PAGE, true, move |ctx| {
+        let power = page::Power::new(&ctx.shell, ctx.island.clone(), f.clone());
         let p = power.clone();
         Page { widget: power.root.clone().upcast(), on_show: Some(Box::new(move || p.reset())), on_hide: None }
     });
-    reg.gallery_story("Power menu", |i| i.show(PAGE));
+    let f = fake.clone();
+    reg.gallery_story("Power menu", move |i| {
+        f.replace(None);
+        i.show(PAGE);
+    });
+    reg.gallery_story("Power menu: apps block suspend", move |i| {
+        let block = |who: &str, why: &str| inhibitors::Inhibitor { who: who.into(), why: why.into(), pid: 0 };
+        fake.replace(Some(vec![block("Firefox", "Playing a video"), block("GNOME Software", "Installing updates"), block("backup.sh", "Copying files to the server")]));
+        i.show(PAGE);
+    });
 }
 
 fn prefs(_: &mut Prefs) {}

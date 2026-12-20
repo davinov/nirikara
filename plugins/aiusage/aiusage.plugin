@@ -3,4 +3,4 @@ Module=aiusage
 Name=AI Usage
 Icon=ai-slop-symbolic
 Description=How much of your AI plans is left (Claude, Codex, Copilot, Cursor and more), from ai-usagebar's config. A hover or a click shows each limit and when it resets
-X-Niri-Shell-API=1
+X-Niri-Shell-API=2
