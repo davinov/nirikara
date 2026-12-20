@@ -6,7 +6,6 @@ edition.workspace = true
 [dependencies]
 gtk.workspace = true
 adw.workspace = true
-nirikara-config.workspace = true
 nirikara-core.workspace = true
 nirikara-modules.workspace = true
 nirikara-settings.workspace = true
