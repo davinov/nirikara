@@ -38,6 +38,11 @@ impl KbdBacklight {
         this
     }
 
+    /// The number of steps after 0. 0 until UPower answers.
+    pub fn steps(&self) -> u32 {
+        self.max.get().max(0) as u32
+    }
+
     /// Sets the level, rounded to the nearest step. 0 turns the light off.
     pub fn set(&self, fraction: f64) {
         if nirikara_core::is_fake() {

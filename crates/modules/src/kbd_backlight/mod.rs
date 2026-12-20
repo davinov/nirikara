@@ -38,7 +38,10 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let b = backlight.clone();
         slider.on_change(move |v| b.set(v));
         let s = slider.clone();
+        let b = backlight.clone();
         backlight.level.subscribe(move |level| {
+            // UPower gives the steps with the first level.
+            s.set_steps(b.steps());
             s.root.set_visible(level.is_some());
             s.set(level.unwrap_or(0.0));
         });
