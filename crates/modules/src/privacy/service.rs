@@ -1,8 +1,11 @@
 //! Which apps use the microphone, a camera or a screen share, from the PipeWire
 //! graph. `pw-dump --monitor` prints each change as a JSON array of objects.
 //! Each link from a source node to an app tells who uses what.
+//! Location comes from geoclue's `InUse` property. It does not say which app:
+//! only geoclue's agent (GNOME Shell) learns that.
 
-use nirikara_core::{Observable, cmd};
+use gtk::gio;
+use nirikara_core::{Observable, cmd, dbus};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,10 +17,14 @@ pub struct InUse {
     pub mic: Vec<String>,
     pub camera: Vec<String>,
     pub screen: Vec<String>,
+    /// An app uses the location, through geoclue.
+    pub location: bool,
 }
 
 pub struct Privacy {
     pub state: Rc<Observable<InUse>>,
+    /// Kept alive to get geoclue's changes.
+    geoclue: RefCell<Option<gio::DBusProxy>>,
 }
 
 impl Privacy {
@@ -43,11 +50,48 @@ impl Privacy {
                     false => objects.insert(id, o),
                 };
             }
-            st.update(in_use(&objects));
+            let used = InUse { location: st.get().location, ..in_use(&objects) };
+            st.update(used);
             true
         });
-        Rc::new(Self { state })
+        let this = Rc::new(Self { state, geoclue: RefCell::new(None) });
+        watch_geoclue(&this);
+        this
     }
+}
+
+/// Follows geoclue's `InUse`. geoclue starts when an app asks for the location
+/// and stops a while after, so do not start it, and follow its owner.
+fn watch_geoclue(this: &Rc<Privacy>) {
+    if nirikara_core::is_fake() {
+        return;
+    }
+    let weak = Rc::downgrade(this);
+    nirikara_core::spawn(async move {
+        let proxy = match gio::DBusProxy::for_bus_future(
+            gio::BusType::System,
+            gio::DBusProxyFlags::DO_NOT_AUTO_START,
+            None,
+            "org.freedesktop.GeoClue2",
+            "/org/freedesktop/GeoClue2/Manager",
+            "org.freedesktop.GeoClue2.Manager",
+        )
+        .await
+        {
+            Ok(p) => p,
+            Err(e) => return eprintln!("privacy: geoclue: {e}"),
+        };
+        let Some(this) = weak.upgrade() else { return };
+        let st = this.state.clone();
+        let read = move |p: &gio::DBusProxy| {
+            let location = dbus::prop(p, "InUse").unwrap_or(false);
+            st.update(InUse { location, ..st.get() });
+        };
+        read(&proxy);
+        // Also called when geoclue stops: its properties are then gone.
+        dbus::on_props_changed(&proxy, read);
+        this.geoclue.replace(Some(proxy));
+    });
 }
 
 /// The apps linked to a microphone, a camera or a screen cast node.
