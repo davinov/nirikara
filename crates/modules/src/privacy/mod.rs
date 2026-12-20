@@ -1,12 +1,12 @@
 //! Privacy: an icon in the island, right after the clock, while an app uses
 //! the microphone, a camera or a screen share. Its tooltip names the apps.
 
+mod gallery;
 mod service;
 
 pub use service::*;
 
 use adw::prelude::*;
-use nirikara_core::knobs::{Apply, on_enable, on_switch, section, switch_row};
 use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
@@ -23,7 +23,7 @@ const KINDS: [(&str, &str, Pick); 3] = [
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let privacy = Privacy::new();
     if nirikara_core::is_fake() {
-        gallery(&privacy, reg);
+        gallery::add(&privacy, reg);
     }
     // One zone for the three icons, hidden while nothing is in use.
     reg.status_zone(None, move |_| {
@@ -44,21 +44,4 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
         privacy.state.subscribe(move |u| z.set_visible(u != &InUse::default()));
         zone.upcast()
     });
-}
-
-/// Gallery: a privacy section, one switch per kind.
-fn gallery(privacy: &Rc<Privacy>, reg: &mut Registry) {
-    let row = section("Privacy");
-    let switches: Vec<adw::SwitchRow> = KINDS.iter().map(|(_, label, _)| switch_row(label, *label == "Microphone")).collect();
-    switches.iter().for_each(|s| row.add_row(s));
-    let (r, st) = (row.clone(), privacy.state.clone());
-    let s = switches.clone();
-    let apply: Apply = Rc::new(move || {
-        let on = |i: usize, app: &str| if r.enables_expansion() && s[i].is_active() { vec![app.to_string()] } else { vec![] };
-        st.update(InUse { mic: on(0, "Firefox"), camera: on(1, "Zoom"), screen: on(2, "OBS Studio") });
-    });
-    on_enable(&row, &apply);
-    switches.iter().for_each(|s| on_switch(s, &apply));
-    apply();
-    reg.gallery_row("hardware", "", &row);
 }

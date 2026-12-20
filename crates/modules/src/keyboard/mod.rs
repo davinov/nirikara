@@ -1,9 +1,10 @@
 //! Keyboard layout: a short label in the island, like "EN". A click switches
 //! to the next layout. niri owns the layouts: the shell only reads them.
 
+mod gallery;
+
 use gtk::prelude::*;
-use niri_ipc::{Action, KeyboardLayouts, LayoutSwitchTarget};
-use nirikara_core::knobs::spin;
+use niri_ipc::{Action, LayoutSwitchTarget};
 use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
 
@@ -11,7 +12,7 @@ pub const MODULE: Module = Module { id: "keyboard", title: "Keyboard Layout", ic
 
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     if nirikara_core::is_fake() {
-        gallery(shell, reg);
+        gallery::add(shell, reg);
     }
     // Its own click zone: a click switches the layout, it does not open quick settings.
     reg.status_zone(None, |ctx| {
@@ -58,20 +59,6 @@ fn label(name: &str, names: &[String]) -> String {
 /// The first two letters, in upper case.
 fn short(name: &str) -> String {
     name.chars().filter(|c| c.is_alphabetic()).take(2).collect::<String>().to_uppercase()
-}
-
-/// Gallery: a number of fake layouts. One layout hides the label.
-fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
-    const NAMES: [&str; 4] = ["English (US)", "English (UK)", "French", "German"];
-    let niri = shell.niri.state.clone();
-    let set = move |n: usize| {
-        let mut s = niri.get();
-        s.keyboard = (n > 0).then(|| KeyboardLayouts { names: NAMES[..n].iter().map(|n| n.to_string()).collect(), current_idx: 0 });
-        niri.update(s);
-    };
-    set(2);
-    let row = spin("Keyboard Layouts", 0.0, NAMES.len() as f64, 1.0, 2.0, move |v| set(v as usize));
-    reg.gallery_row("hardware", "", &row);
 }
 
 #[cfg(test)]

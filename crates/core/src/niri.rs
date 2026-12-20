@@ -77,10 +77,10 @@ pub struct Niri {
 
 impl Niri {
     pub fn new() -> Rc<Self> {
-        let state = Observable::new(NiriState::default());
         if crate::is_fake() {
-            return Rc::new(Self { state });
+            return Rc::new(Self { state: Observable::new(fake::state()) });
         }
+        let state = Observable::new(NiriState::default());
         let (tx, rx) = async_channel::unbounded();
         // The event stream blocks, so it gets its own thread.
         std::thread::spawn(move || {
@@ -158,5 +158,52 @@ mod tests {
         s.workspaces[0].active_window_id = Some(7);
         s.overview = true;
         assert!(!s.fullscreen("eDP-1", (1645, 1028)));
+    }
+}
+
+/// Gallery: the fake niri state. Each module's knobs change only their own part
+/// of it, so the order of the modules does not matter.
+pub mod fake {
+    use super::{NiriState, Win};
+    use niri_ipc::{KeyboardLayouts, Workspace};
+
+    pub const APPS: [&str; 4] = ["org.gnome.Nautilus", "firefox", "org.gnome.Console", "org.gnome.Calculator"];
+    pub const LAYOUTS: [&str; 4] = ["English (US)", "English (UK)", "French", "German"];
+    pub const TITLE: &str = "Documents";
+
+    /// 4 workspaces, 3 windows and 2 keyboard layouts. The first window is in view.
+    pub fn state() -> NiriState {
+        let mut s = NiriState { workspaces: workspaces(4), windows: windows(3), keyboard: keyboard(2), ..Default::default() };
+        s.workspaces[0].active_window_id = Some(1);
+        s.windows[0].workspace_id = Some(1);
+        s.windows[0].title = Some(TITLE.into());
+        s
+    }
+
+    /// `count` workspaces on the gallery's screen (no connector), the first one active.
+    pub fn workspaces(count: u8) -> Vec<Workspace> {
+        let ws = |idx: u8| Workspace {
+            id: idx.into(),
+            idx,
+            name: None,
+            output: None,
+            is_urgent: false,
+            is_active: idx == 1,
+            is_focused: idx == 1,
+            active_window_id: None,
+        };
+        (1..=count).map(ws).collect()
+    }
+
+    /// `n` windows of common apps, the first one focused.
+    pub fn windows(n: usize) -> Vec<Win> {
+        (0..n)
+            .map(|i| Win { id: i as u64 + 1, app_id: Some(APPS[i % APPS.len()].into()), is_focused: i == 0, ..Default::default() })
+            .collect()
+    }
+
+    /// The first `n` layouts. None with no layout.
+    pub fn keyboard(n: usize) -> Option<KeyboardLayouts> {
+        (n > 0).then(|| KeyboardLayouts { names: LAYOUTS[..n].iter().map(|n| n.to_string()).collect(), current_idx: 0 })
     }
 }

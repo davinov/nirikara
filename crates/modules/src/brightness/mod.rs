@@ -1,12 +1,12 @@
 //! Screen brightness, through the backlight in sysfs.
 //! Slider in quick settings, and the OSD on each change.
 
+mod gallery;
 mod service;
 
 pub use service::*;
 
 use adw::prelude::*;
-use nirikara_core::knobs::{Apply, on_enable, on_spin, section, spin_row};
 use nirikara_core::widgets::slider::Slider;
 use nirikara_core::{Module, Registry, Shell};
 use std::cell::Cell;
@@ -19,7 +19,7 @@ pub const ICON: &str = "display-brightness-symbolic";
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     let brightness = Brightness::new();
     if nirikara_core::is_fake() {
-        gallery(&brightness, reg);
+        gallery::add(&brightness, reg);
     }
 
     let started = Cell::new(false);
@@ -48,22 +48,4 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         });
         slider.root.upcast()
     });
-}
-
-/// Gallery: a backlight section.
-fn gallery(brightness: &Rc<Brightness>, reg: &mut Registry) {
-    brightness.level.set(Some(0.8));
-    let row = section("Backlight");
-    let level = spin_row("Brightness", 1.0, 0.05, 0.8);
-    row.add_row(&level);
-    let (r, l, st) = (row.clone(), level.clone(), brightness.level.clone());
-    let apply: Apply = Rc::new(move || st.update(r.enables_expansion().then(|| l.value())));
-    on_enable(&row, &apply);
-    on_spin(&level, &apply);
-    brightness.level.subscribe(move |v| {
-        if let Some(v) = v {
-            level.set_value(*v);
-        }
-    });
-    reg.gallery_row("hardware", "", &row);
 }

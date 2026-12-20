@@ -1,6 +1,7 @@
 //! Calendar events: the selected day's events under the month grid of the
 //! calendar page, and a mark on each day that has some.
 
+mod gallery;
 mod ics;
 mod service;
 
@@ -10,7 +11,6 @@ pub use service::*;
 use crate::notifications::{UNDER_CALENDAR, UnderCalendar};
 use adw::prelude::*;
 use gtk::glib::DateTime;
-use nirikara_core::knobs::{Apply, on_enable, section};
 use nirikara_core::{Module, Registry, Shell, widgets};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -27,7 +27,7 @@ pub const MODULE: Module = Module {
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let events = Events::new();
     if nirikara_core::is_fake() {
-        gallery(&events, reg);
+        gallery::add(&events, reg);
     }
     let under: UnderCalendar = Rc::new(move |cal| list(&events, cal));
     UNDER_CALENDAR.with(|u| u.set(Some(under)));
@@ -109,34 +109,4 @@ fn list(events: &Rc<Events>, cal: &gtk::Calendar) -> gtk::Widget {
     let c = cal.clone();
     events.changed.subscribe(move |_| load(&c));
     rows.upcast()
-}
-
-/// Gallery: a few events around today.
-fn gallery(events: &Rc<Events>, reg: &mut Registry) {
-    let row = section("Calendar Events");
-    let (r, ev) = (row.clone(), events.clone());
-    let apply: Apply = Rc::new(move || {
-        ev.fake.replace(if r.enables_expansion() { samples() } else { Vec::new() });
-        ev.changed.update(ev.changed.get() + 1);
-    });
-    on_enable(&row, &apply);
-    apply();
-    reg.gallery_row("shell", "Notifications", &row);
-}
-
-fn samples() -> Vec<Event> {
-    let now = DateTime::now_local().unwrap();
-    let today = DateTime::from_local(now.year(), now.month(), now.day_of_month(), 0, 0, 0.0).unwrap();
-    let at = |days: i32, h: i32, m: i32, mins: i32, title: &str| {
-        let start = today.add_days(days).unwrap().add_hours(h).unwrap().add_minutes(m).unwrap();
-        Event { title: title.into(), end: start.add_minutes(mins).unwrap(), start, all_day: mins == 0 }
-    };
-    let mut all_day = at(1, 0, 0, 0, "Release day");
-    all_day.end = all_day.start.add_days(1).unwrap();
-    vec![
-        at(0, 9, 30, 15, "Stand-up"),
-        at(0, 14, 0, 60, "Design review with the whole team about the new dock"),
-        all_day,
-        at(3, 12, 0, 90, "Lunch"),
-    ]
 }

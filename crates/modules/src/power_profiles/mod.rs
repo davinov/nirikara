@@ -1,13 +1,13 @@
 //! Power profiles (power-profiles-daemon): a tile that cycles them, and a
 //! page to pick one.
 
+mod gallery;
 mod page;
 mod service;
 
 pub use service::*;
 
 use adw::prelude::*;
-use nirikara_core::knobs::{Apply, on_enable, section};
 use nirikara_core::widgets::tile::Tile;
 use nirikara_core::{Module, Registry, Shell};
 use std::rc::Rc;
@@ -32,7 +32,7 @@ pub(crate) fn label(profile: &str) -> &'static str {
 fn start(_: &Rc<Shell>, reg: &mut Registry) {
     let pp = PowerProfiles::new();
     if nirikara_core::is_fake() {
-        gallery(&pp, reg);
+        gallery::add(&pp, reg);
     }
 
     let p = pp.clone();
@@ -56,30 +56,4 @@ fn start(_: &Rc<Shell>, reg: &mut Registry) {
     });
 
     reg.quick_page(PAGE, move |ctx| page::page(&pp, ctx.quick_page_opener("main")).upcast());
-}
-
-/// Gallery: a power profiles section.
-fn gallery(pp: &Rc<PowerProfiles>, reg: &mut Registry) {
-    pp.active.set(Some("balanced".into()));
-    let p = pp.clone();
-    reg.gallery_story("Power mode", move |i| {
-        p.active.update(Some("power-saver".into()));
-        i.open_quick(PAGE);
-    });
-    let row = section("Power Profiles");
-    let profile = adw::ComboRow::builder().title("Profile").model(&gtk::StringList::new(&PROFILES)).selected(1).build();
-    row.add_row(&profile);
-    let (r, p, st) = (row.clone(), profile.clone(), pp.active.clone());
-    let apply: Apply =
-        Rc::new(move || st.update(r.enables_expansion().then(|| PROFILES[p.selected() as usize].to_string())));
-    on_enable(&row, &apply);
-    let a = apply.clone();
-    profile.connect_selected_notify(move |_| a());
-    // The Power Mode tile and page change the profile.
-    pp.active.subscribe(move |v| {
-        if let Some(i) = v.as_deref().and_then(|v| PROFILES.iter().position(|p| *p == v)) {
-            profile.set_selected(i as u32);
-        }
-    });
-    reg.gallery_row("hardware", "", &row);
 }

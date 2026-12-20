@@ -2,12 +2,13 @@
 //! One dot per workspace of the screen; the active one is taller.
 //! It hides like the dock: past the left edge, while a window has the focus.
 
+mod gallery;
+
 use adw::prelude::*;
 use gtk::glib;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use niri_ipc::{Action, Workspace, WorkspaceReferenceArg};
 use nirikara_core::autohide::{self, EdgeStrip, Parker};
-use nirikara_core::knobs::spin;
 use nirikara_core::layer::{self, Side};
 use nirikara_core::niri::NiriState;
 use nirikara_core::prefs::{Prefs, switch_row};
@@ -22,7 +23,7 @@ pub const MODULE: Module = Module { id: "workspaces", title: "Workspaces", icon:
 fn start(shell: &Rc<Shell>, reg: &mut Registry) {
     reg.css(css!("workspaces/style.css"));
     if nirikara_core::is_fake() {
-        gallery(shell, reg);
+        gallery::add(shell, reg);
     }
     // Each screen's left-edge strip, made before its wing.
     let edges: Rc<RefCell<HashMap<String, EdgeStrip>>> = Rc::default();
@@ -258,31 +259,4 @@ fn dot(niri: &Rc<nirikara_core::niri::Niri>, ws: &Workspace) -> gtk::Button {
     let (niri, id) = (niri.clone(), ws.id);
     b.connect_clicked(move |_| niri.action(Action::FocusWorkspace { reference: WorkspaceReferenceArg::Id(id) }));
     b
-}
-
-/// Gallery: `count` workspaces on the gallery's screen (no connector), the first one active.
-fn workspaces(count: u8) -> NiriState {
-    let ws = |idx: u8| Workspace {
-        id: idx.into(),
-        idx,
-        name: None,
-        output: None,
-        is_urgent: false,
-        is_active: idx == 1,
-        is_focused: idx == 1,
-        active_window_id: None,
-    };
-    NiriState { workspaces: (1..=count).map(ws).collect(), ..Default::default() }
-}
-
-fn gallery(shell: &Rc<Shell>, reg: &mut Registry) {
-    shell.niri.state.set(workspaces(4));
-    let niri = shell.niri.state.clone();
-    // Only the workspaces: other modules fake the rest of the state (the dock's windows).
-    let row = spin("Workspaces", 0.0, 9.0, 1.0, 4.0, move |v| {
-        let mut s = niri.get();
-        s.workspaces = workspaces(v as u8).workspaces;
-        niri.update(s);
-    });
-    reg.gallery_row("shell", "Wings", &row);
 }
