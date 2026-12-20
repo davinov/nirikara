@@ -1,6 +1,7 @@
 //! Battery through UPower: the display device for the level and the power,
 //! and the batteries themselves for their health and their history.
 //! With several batteries, all values are for all of them together.
+//! Also the battery of wireless devices, like a mouse with a USB receiver.
 
 use gtk::gio;
 use gtk::prelude::*;
@@ -35,6 +36,20 @@ pub struct BatteryState {
     pub charge_limit: bool,
 }
 
+/// A wireless device with a battery, like a mouse or a keyboard.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Peripheral {
+    /// UPower's object path.
+    pub path: String,
+    pub name: String,
+    /// Symbolic icon of the device, not of its battery.
+    pub icon: String,
+    pub percent: f64,
+}
+
+/// The level at or below which a device is low, like Bluetooth devices.
+pub const LOW_PERIPHERAL: f64 = crate::bluetooth::LOW_BATTERY as f64;
+
 /// A level in the history: unix time in seconds and percent.
 pub type Point = (i64, f64);
 
@@ -42,6 +57,8 @@ pub struct Battery {
     pub state: Rc<Observable<BatteryState>>,
     /// The level over the last [`HISTORY_SECS`], oldest first.
     pub history: Rc<Observable<Vec<Point>>>,
+    /// Wireless devices that Bluetooth does not show already.
+    pub peripherals: Rc<Observable<Vec<Peripheral>>>,
     /// The battery, when there is only one: the display device has no history.
     device: Rc<RefCell<Option<gio::DBusProxy>>>,
     /// The batteries that power the computer.
@@ -52,9 +69,11 @@ impl Battery {
     pub fn new() -> Rc<Self> {
         let state = Observable::new(BatteryState::default());
         let history = Observable::new(Vec::new());
+        let peripherals = Observable::new(Vec::new());
         let device = Rc::new(RefCell::new(None));
         let batteries: Rc<RefCell<Vec<gio::DBusProxy>>> = Rc::default();
         let (s, d, h, list) = (state.clone(), device.clone(), history.clone(), batteries.clone());
+        let (per, per_list) = (peripherals.clone(), Rc::<RefCell<Vec<gio::DBusProxy>>>::default());
         nirikara_core::spawn(async move {
             let proxy = match upower_device("/org/freedesktop/UPower/devices/DisplayDevice").await {
                 Ok(p) => p,
@@ -84,14 +103,14 @@ impl Battery {
             let Ok(upower) = dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower").await else { return };
             // A battery can be plugged in or pulled out while the shell runs.
             let u = upower.clone(); // lives as long as the shell, like the display device
-            let refresh = Rc::new(move || nirikara_core::spawn(watch_batteries(u.clone(), list.clone(), s.clone(), d.clone(), h.clone())));
+            let refresh = Rc::new(move || nirikara_core::spawn(watch_devices(u.clone(), list.clone(), s.clone(), d.clone(), h.clone(), per_list.clone(), per.clone())));
             refresh();
             for signal in ["DeviceAdded", "DeviceRemoved"] {
                 let r = refresh.clone();
                 dbus::on_signal(&upower, signal, move |_| r());
             }
         });
-        Rc::new(Self { state, history, device, batteries })
+        Rc::new(Self { state, history, peripherals, device, batteries })
     }
 
     /// Turns the charge limit on or off, on each battery that supports it.
@@ -141,10 +160,24 @@ fn load_history(device: gio::DBusProxy, history: Rc<Observable<Vec<Point>>>) {
     });
 }
 
-/// Finds the batteries again, and follows their health. Keeps a history only
-/// with one battery.
-async fn watch_batteries(upower: gio::DBusProxy, list: Rc<RefCell<Vec<gio::DBusProxy>>>, state: Rc<Observable<BatteryState>>, device: Rc<RefCell<Option<gio::DBusProxy>>>, history: Rc<Observable<Vec<Point>>>) {
-    let found = find_batteries(&upower).await;
+/// Finds the batteries and the wireless devices again, and follows them.
+/// Keeps a history only with one battery.
+async fn watch_devices(
+    upower: gio::DBusProxy,
+    list: Rc<RefCell<Vec<gio::DBusProxy>>>,
+    state: Rc<Observable<BatteryState>>,
+    device: Rc<RefCell<Option<gio::DBusProxy>>>,
+    history: Rc<Observable<Vec<Point>>>,
+    per_list: Rc<RefCell<Vec<gio::DBusProxy>>>,
+    peripherals: Rc<Observable<Vec<Peripheral>>>,
+) {
+    let (found, others) = find_devices(&upower).await;
+    for p in &others {
+        let (l, out) = (per_list.clone(), peripherals.clone());
+        dbus::on_props_changed(p, move |_| out.update(read_peripherals(&l.borrow())));
+    }
+    peripherals.update(read_peripherals(&others));
+    per_list.replace(others);
     for p in &found {
         // The handler reads the shared list: an old proxy that is dropped takes its handler with it.
         let (l, st) = (list.clone(), state.clone());
@@ -169,23 +202,92 @@ fn read_health(batteries: &[gio::DBusProxy], state: &Observable<BatteryState>) {
     state.update(b);
 }
 
+fn read_peripherals(proxies: &[gio::DBusProxy]) -> Vec<Peripheral> {
+    proxies
+        .iter()
+        .filter(|p| dbus::prop(p, "IsPresent").unwrap_or(false))
+        .filter_map(|p| {
+            let kind: u32 = dbus::prop(p, "Type")?;
+            let model: String = dbus::prop(p, "Model").unwrap_or_default();
+            Some(Peripheral {
+                path: p.object_path().to_string(),
+                name: if model.trim().is_empty() { kind_name(kind).into() } else { model.trim().into() },
+                icon: kind_icon(kind).into(),
+                percent: dbus::prop(p, "Percentage").unwrap_or(0.0),
+            })
+        })
+        .collect()
+}
+
 async fn upower_device(path: &str) -> Result<gio::DBusProxy, gtk::glib::Error> {
     dbus::proxy(gio::BusType::System, "org.freedesktop.UPower", path, "org.freedesktop.UPower.Device").await
 }
 
-/// The batteries that power the computer (not a mouse or a phone).
-async fn find_batteries(upower: &gio::DBusProxy) -> Vec<gio::DBusProxy> {
-    let mut out = Vec::new();
-    let Ok(reply) = upower.call_future("EnumerateDevices", None, gio::DBusCallFlags::NONE, -1).await else { return out };
-    let Some((paths,)) = reply.get::<(Vec<gtk::glib::variant::ObjectPath>,)>() else { return out };
+/// The batteries that power the computer, and the wireless devices.
+async fn find_devices(upower: &gio::DBusProxy) -> (Vec<gio::DBusProxy>, Vec<gio::DBusProxy>) {
+    let (mut batteries, mut others) = (Vec::new(), Vec::new());
+    let Ok(reply) = upower.call_future("EnumerateDevices", None, gio::DBusCallFlags::NONE, -1).await else { return (batteries, others) };
+    let Some((paths,)) = reply.get::<(Vec<gtk::glib::variant::ObjectPath>,)>() else { return (batteries, others) };
     for path in paths {
         let Ok(p) = upower_device(path.as_str()).await else { continue };
+        let kind = dbus::prop::<u32>(&p, "Type").unwrap_or(0);
+        let power_supply = dbus::prop(&p, "PowerSupply").unwrap_or(false);
         // Type 2 is a battery.
-        if dbus::prop::<u32>(&p, "Type") == Some(2) && dbus::prop(&p, "PowerSupply").unwrap_or(false) {
-            out.push(p);
+        if kind == 2 && power_supply {
+            batteries.push(p);
+        } else if is_peripheral(kind, power_supply, &dbus::prop::<String>(&p, "NativePath").unwrap_or_default()) {
+            others.push(p);
         }
     }
-    out
+    (batteries, others)
+}
+
+/// A wireless device to show: an input or audio device with its own battery.
+/// Not a phone, not the charger. Bluetooth already shows the devices that
+/// UPower gets from BlueZ.
+fn is_peripheral(kind: u32, power_supply: bool, native_path: &str) -> bool {
+    !power_supply && !native_path.starts_with("/org/bluez/") && !kind_icon(kind).is_empty()
+}
+
+/// The icon of a UPower device type, empty for the types we do not show.
+fn kind_icon(kind: u32) -> &'static str {
+    match kind {
+        5 => "input-mouse-symbolic",
+        6 => "input-keyboard-symbolic",
+        10 | 13 => "input-tablet-symbolic",
+        12 => "input-gaming-symbolic",
+        14 => "input-touchpad-symbolic",
+        17 => "audio-headset-symbolic",
+        19 => "audio-headphones-symbolic",
+        22 => "input-gaming-symbolic",
+        _ => "",
+    }
+}
+
+/// A name for a device that has no model name.
+fn kind_name(kind: u32) -> &'static str {
+    match kind {
+        5 => "Mouse",
+        6 => "Keyboard",
+        10 => "Tablet",
+        12 => "Game Controller",
+        13 => "Pen",
+        14 => "Touchpad",
+        17 => "Headset",
+        19 => "Headphones",
+        22 => "Remote Control",
+        _ => "Device",
+    }
+}
+
+/// The devices that just got low: each one once, and again only after it
+/// charged above the level or came back.
+pub fn newly_low<'a>(devices: &'a [Peripheral], notified: &mut Vec<String>) -> Vec<&'a Peripheral> {
+    let low = |d: &Peripheral| d.percent > 0.0 && d.percent <= LOW_PERIPHERAL;
+    notified.retain(|p| devices.iter().any(|d| &d.path == p && low(d)));
+    let new: Vec<_> = devices.iter().filter(|d| low(d) && !notified.contains(&d.path)).collect();
+    notified.extend(new.iter().map(|d| d.path.clone()));
+    new
 }
 
 /// Health of all batteries together: their full energy now, as a percent of
@@ -219,6 +321,35 @@ mod tests {
     fn history_is_oldest_first_without_unknown_points() {
         let raw = vec![(300, 70.0, 2), (200, 0.0, 0), (100, 80.0, 2), (150, 75.0, 0)];
         assert_eq!(clean(raw), vec![(100, 80.0), (300, 70.0)]);
+    }
+
+    #[test]
+    fn peripherals_are_wireless_devices_not_from_bluetooth() {
+        // A mouse with a USB receiver.
+        assert!(is_peripheral(5, false, "hidpp_battery_0"));
+        assert!(is_peripheral(6, false, "hidpp_battery_1"));
+        // The same mouse through BlueZ: the Bluetooth page shows it.
+        assert!(!is_peripheral(5, false, "/org/bluez/hci0/dev_00_11_22_33_44_55"));
+        // The laptop's battery, the charger and a phone.
+        assert!(!is_peripheral(2, true, "BAT0"));
+        assert!(!is_peripheral(1, true, "AC"));
+        assert!(!is_peripheral(8, false, "phone"));
+    }
+
+    #[test]
+    fn low_peripheral_once() {
+        let mouse = |percent| vec![Peripheral { path: "/mouse".into(), name: "Mouse".into(), icon: String::new(), percent }];
+        let mut seen = Vec::new();
+        let count = |d: &[Peripheral], seen: &mut Vec<String>| newly_low(d, seen).len();
+        assert_eq!(count(&mouse(50.0), &mut seen), 0);
+        assert_eq!(count(&mouse(20.0), &mut seen), 1);
+        assert_eq!(count(&mouse(15.0), &mut seen), 0);
+        // Charged again: the next discharge notifies again.
+        assert_eq!(count(&mouse(60.0), &mut seen), 0);
+        assert_eq!(count(&mouse(10.0), &mut seen), 1);
+        // Gone, then back: a new notification.
+        assert_eq!(count(&[], &mut seen), 0);
+        assert_eq!(count(&mouse(10.0), &mut seen), 1);
     }
 
     #[test]

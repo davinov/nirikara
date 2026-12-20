@@ -1,6 +1,6 @@
 //! Gallery: a battery on fake data, and the battery page's stories.
 
-use super::{Battery, BatteryState, PAGE, Point, icon_name};
+use super::{Battery, BatteryState, PAGE, Peripheral, Point, icon_name};
 use crate::power_profiles::PowerProfiles;
 use adw::prelude::*;
 use nirikara_core::Registry;
@@ -39,6 +39,15 @@ fn fake_history(percent: f64, charging: bool) -> Vec<Point> {
     vec![at(6.2, 46.0), at(5.5, 34.0), at(4.6, 18.0), at(4.0, 52.0), at(3.4, 86.0), at(3.0, 100.0), at(2.6, 100.0), at(1.4, 88.0), at(0.4, percent + if charging { -8.0 } else { 4.0 })]
 }
 
+/// Gallery: a mouse and a keyboard with a USB receiver, the keyboard low.
+fn fake_peripherals() -> Vec<Peripheral> {
+    let device = |path: &str, name: &str, icon: &str, percent| Peripheral { path: path.into(), name: name.into(), icon: icon.into(), percent };
+    vec![
+        device("/mouse", "MX Master 3S", "input-mouse-symbolic", 85.0),
+        device("/keyboard", "MX Keys Mini", "input-keyboard-symbolic", 15.0),
+    ]
+}
+
 /// Gallery: a battery section, the battery page's stories, and the low battery notifications.
 pub fn add(battery: &Rc<Battery>, profiles: &PowerProfiles, reg: &mut Registry) {
     profiles.active.set(Some("balanced".into()));
@@ -49,12 +58,27 @@ pub fn add(battery: &Rc<Battery>, profiles: &PowerProfiles, reg: &mut Registry) 
         reg.gallery_story(name, move |i| {
             b.state.update(sample(percent, charging));
             b.history.update(if history { fake_history(percent, charging) } else { Vec::new() });
+            b.peripherals.update(Vec::new());
             i.open_quick(PAGE);
         });
     };
     story(reg, "Battery", 72.0, false, true);
     story(reg, "Battery: charging", 64.0, true, true);
     story(reg, "Battery: no history", 72.0, false, false);
+    let b = battery.clone();
+    reg.gallery_story("Battery: wireless devices", move |i| {
+        b.state.update(sample(72.0, false));
+        b.history.update(fake_history(72.0, false));
+        b.peripherals.update(fake_peripherals());
+        i.open_quick(PAGE);
+    });
+    let b = battery.clone();
+    reg.gallery_story("Battery: devices only", move |i| {
+        b.state.update(BatteryState::default());
+        b.history.update(Vec::new());
+        b.peripherals.update(fake_peripherals());
+        i.open_quick(PAGE);
+    });
     for (name, percent) in [("Island: battery low", 9.0), ("Island: battery critical", 3.0)] {
         let b = battery.clone();
         reg.gallery_story(name, move |_| b.state.update(sample(percent, false)));
@@ -64,6 +88,7 @@ pub fn add(battery: &Rc<Battery>, profiles: &PowerProfiles, reg: &mut Registry) 
         reg.gallery_story(name, move |i| {
             b.state.update(BatteryState { charge_limit_supported: true, charge_limit: on, ..sample(72.0, false) });
             b.history.update(fake_history(72.0, false));
+            b.peripherals.update(Vec::new());
             i.open_quick(PAGE);
         });
     }
