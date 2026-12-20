@@ -89,6 +89,11 @@ fn start(shell: &Rc<Shell>, reg: &mut Registry) {
         let a = Alert { key: "app:Firefox".into(), title: "Firefox is very busy".into(), body: "95% of a core for 2 minutes".into(), icon: app.icon, pids: app.pids };
         i.show_popup(&card(&a, &sh), 0);
     });
+    let sh = Rc::downgrade(shell);
+    reg.gallery_story("Monitor disk alert", move |i| {
+        let a = Alert { key: "disk:/".into(), title: "Disk almost full".into(), body: "1.3 GB left on /".into(), icon: None, pids: Vec::new() };
+        i.show_popup(&card(&a, &sh), 0);
+    });
 }
 
 /// Reads, checks the alerts, and waits: 1 s while the page shows, else 5 s.
