@@ -48,8 +48,9 @@ test("sort puts each item in the right bucket", () => {
     for (const e of es) {
       where[e.item.title] = [k, e.why];
       steps[e.item.title] = e.steps.map((s: Step) => `${s.name}: ${s.state} ${s.label}`);
-      if (e.ask) ask.add(e.item.title);
-      if (e.askTest) askTest.add(e.item.title);
+      // The ask buttons show only on cards that need you.
+      if (k === "you" && e.steps.some((s: Step) => s.ask === "/ask-codex")) ask.add(e.item.title);
+      if (k === "you" && e.steps.some((s: Step) => s.ask === "/ask-test")) askTest.add(e.item.title);
     }
   }
   expect(where.busy).toEqual(["running", "Implement"]);
@@ -62,19 +63,19 @@ test("sort puts each item in the right bucket", () => {
   expect(where.answered[0]).toBe("you");
   expect(ask).toEqual(new Set(["no codex", "old"])); // Codex's review of "old" is for an older commit
   // The tester runs once per PR: a commit after its report makes it stale, and you ask again.
-  expect(steps.pushed[3]).toBe("Test: warn Stale: older commit");
-  expect(steps.ready[3]).toBe("Test: good Passed");
+  expect(steps.pushed[2]).toBe("Test: warn Stale: older commit");
+  expect(steps.ready[2]).toBe("Test: good Passed");
   expect(askTest).toEqual(new Set(["no codex", "answered", "old", "pushed"]));
   expect(where.ci).toEqual(["bots", "CI is running"]);
   expect(where.x).toBeUndefined(); // the newer run passed
 
-  // Each PR shows the same four steps, in the same order, even before they happen.
-  expect(steps.ready).toEqual(["Agent: idle Idle", "CI: good Passed", "Review: good Passed", "Test: good Passed"]);
-  expect(steps["no codex"]).toEqual(["Agent: idle Idle", "CI: good Passed", "Review: idle Not asked",
+  // Each PR shows the same three checks, in the same order, even before they happen.
+  expect(steps.ready).toEqual(["CI: good Passed", "Review: good Passed", "Test: good Passed"]);
+  expect(steps["no codex"]).toEqual(["CI: good Passed", "Review: idle Not asked",
     "Test: idle No test yet"]);
-  expect(steps.ci[1]).toBe("CI: run Running");
-  expect(steps.asked[2]).toBe("Review: run In progress");
-  expect(steps.old[2]).toBe("Review: warn Stale: older commit");
+  expect(steps.ci[0]).toBe("CI: run Running");
+  expect(steps.asked[1]).toBe("Review: run In progress");
+  expect(steps.old[1]).toBe("Review: warn Stale: older commit");
   // Issues show where they are in the status flow.
   expect(steps.busy).toEqual(["Draft: good Draft", "Backlog: good Backlog", "Todo: run Todo",
     "In progress: idle In progress", "In review: idle In review"]);
@@ -86,9 +87,12 @@ test("PR steps show failures and link to their source", () => {
   (p.reviewThreads.nodes as any[]).push({ isResolved: false,
     comments: { nodes: [{ author: { login: CODEX }, url: "thread" }] } });
   const runs = [{ workflowName: "Agent", status: "completed", conclusion: "failure", displayTitle: "broken", url: "run" }];
-  const e = sort([], [p], runs).you.find((e) => e.kind === "PR")!;
+  const you = sort([], [p], runs).you;
+  const e = you.find((e) => e.kind === "PR")!;
   const by = Object.fromEntries(e.steps.map((s: Step) => [s.name, s]));
-  expect(by.Agent).toEqual({ name: "Agent", state: "bad", label: "Last run failed", url: "run" });
+  // The agent is not a check: a failed run gets its own card.
+  expect(by.Agent).toBeUndefined();
+  expect(you.find((e) => e.kind === "Run")!.item.url).toBe("run");
   expect(by.CI.state).toBe("bad");
   expect(by.Review).toMatchObject({ state: "warn", label: "Changes requested", url: "thread" });
   expect(by.Test).toMatchObject({ state: "bad", label: "Failed", url: "t" });

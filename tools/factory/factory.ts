@@ -38,9 +38,9 @@ query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) 
 // GitHub's JSON, as it comes.
 type Any = any;
 // One step of a card, always in the same slot. State is "good", "bad", "warn", "run", "now" or "idle".
-export type Step = { name: string; state: string; label: string; url?: string };
-type Entry = { kind: string; item: Any; why: string; tone: string; run: Any; steps: Step[]; ask: boolean;
-  askTest: boolean };
+// ask: the path of the button that asks for this step again, shown on cards that need you.
+export type Step = { name: string; state: string; label: string; url?: string; ask?: string };
+type Entry = { kind: string; item: Any; why: string; tone: string; run: Any; steps: Step[] };
 type Buckets = Record<"you" | "running" | "bots", Entry[]>;
 
 async function gh(...args: string[]): Promise<Any> {
@@ -110,13 +110,9 @@ const FAILED = ["failure", "timed_out", "startup_failure"];
 // The issue status flow, as the project board has it.
 const FLOW = ["Draft", "Backlog", "Todo", "In progress", "In review"];
 
-/** The four steps of a PR: agent, CI, review and test. */
-function prSteps(pr: Any, agentRun: Any, ci: string | undefined, codex: Any, asked: boolean, old: boolean,
+/** The three checks of a PR: CI, review and test. The agent is not a check: its runs show on the card's last line. */
+function prSteps(pr: Any, ci: string | undefined, codex: Any, asked: boolean, old: boolean,
   test: string | null, testUrl: string | null, stale = false): Step[] {
-  const agent: Step = !agentRun ? { name: "Agent", state: "idle", label: "Idle" }
-    : agentRun.status !== "completed" ? { name: "Agent", state: "run", label: "Running", url: agentRun.url }
-    : FAILED.includes(agentRun.conclusion) ? { name: "Agent", state: "bad", label: "Last run failed", url: agentRun.url }
-    : { name: "Agent", state: "idle", label: "Idle", url: agentRun.url };
   const checks = `${pr.url}/checks`;
   const ciStep: Step = ci === "PENDING" || ci === "EXPECTED" ? { name: "CI", state: "run", label: "Running", url: checks }
     : ci === "SUCCESS" ? { name: "CI", state: "good", label: "Passed", url: checks }
@@ -124,17 +120,19 @@ function prSteps(pr: Any, agentRun: Any, ci: string | undefined, codex: Any, ask
     : { name: "CI", state: "idle", label: "No checks" };
   const review: Step = asked || (codex && codex.status !== "completed")
     ? { name: "Review", state: "run", label: "In progress", url: codex?.url }
-    : !codex ? { name: "Review", state: "idle", label: "Not asked" }
-    : old ? { name: "Review", state: "warn", label: "Stale: older commit", url: codex.url }
+    : !codex ? { name: "Review", state: "idle", label: "Not asked", ask: "/ask-codex" }
+    : old ? { name: "Review", state: "warn", label: "Stale: older commit", url: codex.url, ask: "/ask-codex" }
     : codex.has_unresolved_findings
     ? { name: "Review", state: "warn", label: "Changes requested", url: openThread(pr) ?? codex.url }
     : { name: "Review", state: "good", label: "Passed", url: codex.url };
-  const testStep: Step = test && stale ? { name: "Test", state: "warn", label: "Stale: older commit", url: testUrl! }
+  // The tester runs once per PR. After that, you ask for a new test.
+  const testStep: Step = test && stale
+    ? { name: "Test", state: "warn", label: "Stale: older commit", url: testUrl!, ask: "/ask-test" }
     : test === "pass" ? { name: "Test", state: "good", label: "Passed", url: testUrl! }
     : test === "fail" ? { name: "Test", state: "bad", label: "Failed", url: testUrl! }
     : test ? { name: "Test", state: "warn", label: "No result", url: testUrl! }
-    : { name: "Test", state: "idle", label: "No test yet" };
-  return [agent, ciStep, review, testStep];
+    : { name: "Test", state: "idle", label: "No test yet", ask: "/ask-test" };
+  return [ciStep, review, testStep];
 }
 
 /** The issue's place in the status flow: done steps, the current one, and the ones to come. */
@@ -154,8 +152,8 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
   }
   const buckets: Buckets = { you: [], running: [], bots: [] };
   const add = (bucket: keyof Buckets, kind: string, item: Any, why: string,
-    { tone = "", run = null as Any, steps = [] as Step[], ask = false, askTest = false } = {}) => {
-    buckets[bucket].push({ kind, item, why, tone, run, steps, ask, askTest });
+    { tone = "", run = null as Any, steps = [] as Step[] } = {}) => {
+    buckets[bucket].push({ kind, item, why, tone, run, steps });
   };
 
   const inPr = new Set<number>();
@@ -171,11 +169,7 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
     // Codex reviews your pushes on its own, but not the agent's.
     const old = !!codex && !pr.headRefOid.startsWith(codex.commit_sha || "-");
     const [test, testUrl, stale] = testResult(pr);
-    const agentRun = runs.find((r) => r.workflowName === "Agent" && r.conclusion !== "skipped" &&
-      titles.includes(r.displayTitle));
-    const steps = prSteps(pr, agentRun, ci.state, codex, asked, old, test, testUrl, stale);
-    // The tester runs once per PR. After that, you ask for a new test.
-    const askTest = !test || stale;
+    const steps = prSteps(pr, ci.state, codex, asked, old, test, testUrl, stale);
     if (run) {
       add("running", "PR", pr, run.workflowName, { run, steps });
     } else if (["PENDING", "EXPECTED"].includes(ci.state)) {
@@ -183,9 +177,9 @@ export function sort(issues: Any[], prs: Any[], runs: Any[]): Buckets {
     } else if (asked || (codex && codex.status !== "completed")) {
       add("bots", "PR", pr, "Review in progress", { steps });
     } else if (!codex) {
-      add("you", "PR", pr, "Ask for a review", { tone: "warn", ask: true, askTest, steps });
+      add("you", "PR", pr, "Ask for a review", { tone: "warn", steps });
     } else {
-      add("you", "PR", pr, "Review and merge", { steps, ask: old, askTest });
+      add("you", "PR", pr, "Review and merge", { steps });
     }
   }
 
@@ -249,18 +243,16 @@ function card(e: Entry, bucket: keyof Buckets): string {
   const num = it.number ? `#${it.number} ` : "";
   const draft = it.isDraft ? '<span class="draft">Draft</span>' : "";
   // The PR steps are rows, like GitHub's checks. The issue steps are a progress line.
+  const form = (path: string, text: string) =>
+    `<form method="post" action="${path}"><input type="hidden" name="pr" value="${it.number}">` +
+    `<button>${text}</button></form>`;
   const steps = e.kind === "Issue"
     ? `<ol class="flow">${e.steps.map((s) => `<li class="${s.state}" title="${esc(s.label)}">` +
       link(s.url, `${icon(s.state)}<span>${esc(s.label)}</span>`) + "</li>").join("")}</ol>`
     : e.steps.length
-    ? `<div class="steps">${e.steps.map((s) => link(s.url,
-      `${icon(s.state)}<b>${esc(s.name)}</b><span>${esc(s.label)}</span>`, `step ${s.state}`)).join("")}</div>`
+    ? `<div class="steps">${e.steps.map((s) => `<div class="step ${s.state}">${icon(s.state)}<b>${esc(s.name)}</b>` +
+      link(s.url, esc(s.label), "label") + (s.ask && bucket === "you" ? form(s.ask, "Ask") : "") + "</div>").join("")}</div>`
     : "";
-  const form = (path: string, text: string) =>
-    `<form method="post" action="${path}"><input type="hidden" name="pr" value="${it.number}">` +
-    `<button>${text}</button></form>`;
-  const forms = (e.ask ? form("/ask-codex", "Ask for a review") : "") + (e.askTest ? form("/ask-test", "Ask for a test") : "");
-  const ask = forms && `<div class="asks">${forms}</div>`;
   // What the card waits for: you, a run, or a bot.
   const why = e.run ? `${e.why} · since ${ago(e.run.startedAt)}` : e.why;
   let need = "";
@@ -268,7 +260,7 @@ function card(e: Entry, bucket: keyof Buckets): string {
   else if (bucket !== "you") need = link(e.run?.url, esc(why), "wait");
   return `<div class="card"><a class="title" href="${esc(it.url)}" target="_blank">` +
     `<span class="kind">${e.kind} ${num}</span>${esc(it.title)}</a>${draft}${steps}` +
-    `<div class="foot">${need}${ask}</div></div>`;
+    `<div class="foot">${need}</div></div>`;
 }
 
 async function page(): Promise<string> {
@@ -341,14 +333,14 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 @keyframes spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .ico.run { animation: none; } }
 .steps { display: grid; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
-.step { display: grid; grid-template-columns: 16px 52px 1fr; align-items: center; gap: 8px; padding: 3px 0;
+.step { display: grid; grid-template-columns: 16px 52px 1fr auto; align-items: center; gap: 8px; padding: 3px 0;
   font-size: 13px; }
 .step b { font-weight: 600; }
-.step span:last-child { color: var(--dim); }
-.step.good span:last-child { color: var(--good); }
-.step.bad span:last-child { color: var(--bad); }
-.step.warn span:last-child { color: var(--warn); }
-.step.run span:last-child { color: var(--accent); }
+.step .label { color: var(--dim); }
+.step.good .label { color: var(--good); }
+.step.bad .label { color: var(--bad); }
+.step.warn .label { color: var(--warn); }
+.step.run .label { color: var(--accent); }
 .step.idle { color: var(--dim); }
 /* The issue flow: one dot per status, joined by a line. */
 .flow { display: grid; grid-template-columns: repeat(5, 1fr); list-style: none; margin: 12px 0 0; padding: 0;
@@ -362,7 +354,6 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 .flow .now > * > span:last-child, .flow .run > * > span:last-child { color: var(--fg); font-weight: 700; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .foot:empty { display: none; }
-.asks { display: flex; flex-wrap: wrap; gap: 8px; }
 .need { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--accent); }
 .need::before { content: "→ "; }
 .need.warn { color: var(--warn); }
@@ -372,6 +363,7 @@ h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight:
 button { margin-top: 10px; font: inherit; font-weight: 700; border: 0; border-radius: 99px; padding: 6px 16px;
   background: var(--accent-bg); color: #fff; cursor: pointer; }
 button:hover { filter: brightness(1.08); }
+.step button { margin: 0; padding: 1px 12px; font-size: 12px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kind { color: var(--dim); font-size: 13px; font-weight: 400; }
 .pill { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 99px; padding: 2px 10px; margin: 8px 6px 0 0;
