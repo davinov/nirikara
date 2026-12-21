@@ -21,7 +21,7 @@ optdepends=(
   'bluez: Bluetooth'
   'power-profiles-daemon: power modes'
   'wl-clipboard: clipboard history, emoji picker'
-  'wtype: the emoji picker types the emoji, not only copies it'
+  'wtype: the emoji picker types the emoji, the Password Manager plugin types logins'
   'wl-mirror: mirror an output on another one'
   'fprintd: fingerprint unlock'
   'bolt: asks before a Thunderbolt or USB4 device connects'

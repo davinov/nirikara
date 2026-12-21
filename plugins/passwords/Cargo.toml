@@ -1,0 +1,16 @@
+[package]
+name = "nirikara-plugin-passwords"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "nirikara plugin: types a login from your password manager in the focused app"
+
+[lib]
+name = "passwords"
+crate-type = ["cdylib"]
+
+[dependencies]
+gtk.workspace = true
+adw.workspace = true
+serde_json.workspace = true
+nirikara-plugin.workspace = true

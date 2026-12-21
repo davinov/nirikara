@@ -3078,6 +3078,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nirikara-plugin-passwords"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "libadwaita",
+ "nirikara-plugin",
+ "serde_json",
+]
+
+[[package]]
 name = "nirikara-plugin-updates"
 version = "0.1.0"
 dependencies = [
