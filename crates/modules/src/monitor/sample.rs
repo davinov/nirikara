@@ -2,7 +2,7 @@
 //! keeps the last counters, so each reading holds rates since the one before.
 
 use gtk::gio::{self, prelude::*};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
 use std::time::Instant;
 
@@ -16,6 +16,10 @@ pub struct Reading {
     pub mem_total: u64,
     /// The CPU package, in °C. None when no sensor is known.
     pub temp: Option<f64>,
+    /// The CPU slows down to cool off. None when the system does not tell
+    /// (most AMD CPUs), or cannot tell yet (Intel, near TjMax, see
+    /// `throttle_step`): then only the temperature counts.
+    pub throttled: Option<bool>,
     /// Bytes per second, all interfaces but loopback.
     pub net_down: f64,
     pub net_up: f64,
@@ -47,6 +51,10 @@ pub struct Sampler {
     cpu: (u64, u64),
     procs: HashMap<i32, u64>,
     net: (u64, u64),
+    /// Intel's thermal throttle counters, at the last reading.
+    throttles: Option<Throttles>,
+    /// The counters that throttle now, and those that may.
+    throttle_state: ThrottleState,
     at: Instant,
     uid: u32,
     /// Executable name to (app name, icon), from the installed .desktop files.
@@ -56,7 +64,7 @@ pub struct Sampler {
 impl Sampler {
     pub fn new() -> Self {
         let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
-        let mut this = Self { cpu: (0, 0), procs: HashMap::new(), net: (0, 0), at: Instant::now(), uid, apps: desktop_apps() };
+        let mut this = Self { cpu: (0, 0), procs: HashMap::new(), net: (0, 0), throttles: None, throttle_state: ThrottleState::default(), at: Instant::now(), uid, apps: desktop_apps() };
         // A first reading sets the counters; rates start with the next one.
         this.read();
         this
@@ -80,6 +88,17 @@ impl Sampler {
             r.mem_used = total.saturating_sub(available);
         }
         r.temp = cpu_temp();
+        let counts = throttle_counts();
+        r.throttled = match &counts {
+            Some(now) => {
+                // With no package sensor, the one CPU temperature counts.
+                let offset = tcc_offset();
+                let near_crit = package_near_crit(offset).unwrap_or_else(|| r.temp.is_none_or(|t| t >= CRIT - offset - COOL));
+                throttle_step(self.throttles.as_ref(), now, &mut self.throttle_state, near_crit)
+            }
+            None => cooling_on(&cpu_cooling()),
+        };
+        self.throttles = counts;
 
         let (rx, tx) = read("/proc/net/dev").as_deref().map(net_bytes).unwrap_or_default();
         if self.net != (0, 0) {
@@ -242,6 +261,147 @@ fn cpu_temp() -> Option<f64> {
     None
 }
 
+/// Degrees below TjMax at which an Intel CPU starts to throttle (the TCC
+/// offset). The firmware or thermald may set it. From the processor
+/// thermal driver; 0 when it is not loaded. The driver may load after the
+/// shell starts, so the path is kept only once found.
+fn tcc_offset() -> f64 {
+    static PATH: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+    let mut path = PATH.lock().unwrap_or_else(|e| e.into_inner());
+    if path.as_ref().is_none_or(|p| !p.exists()) {
+        *path = ["/sys/bus/pci/devices", "/sys/bus/platform/devices"]
+            .iter()
+            .flat_map(|bus| std::fs::read_dir(bus).into_iter().flatten().flatten())
+            .map(|e| e.path().join("tcc_offset_degree_celsius"))
+            .find(|p| p.exists());
+    }
+    path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| s.trim().parse().ok()).unwrap_or(0.0)
+}
+
+/// True when an Intel CPU package (socket or die) is near the temperature
+/// at which it throttles: TjMax minus the TCC `offset`. From coretemp: the
+/// "Package id N" sensors, each with its own TjMax. None when there is no
+/// such sensor.
+fn package_near_crit(offset: f64) -> Option<bool> {
+    let mut found = None;
+    for entry in std::fs::read_dir("/sys/class/hwmon").into_iter().flatten().flatten() {
+        let dir = entry.path();
+        let get = |f: &str| std::fs::read_to_string(dir.join(f)).ok().map(|s| s.trim().to_string());
+        if get("name").as_deref() != Some("coretemp") || !get("temp1_label").is_some_and(|l| l.starts_with("Package id ")) {
+            continue;
+        }
+        let Some(temp) = get("temp1_input").and_then(|s| s.parse::<f64>().ok()) else { continue };
+        let crit = get("temp1_crit").and_then(|s| s.parse::<f64>().ok()).map_or(CRIT, |c| c / 1000.0);
+        *found.get_or_insert(false) |= temp / 1000.0 >= crit - offset - COOL;
+    }
+    found
+}
+
+/// Intel's thermal throttle counters, per CPU, for the core and the package:
+/// (throttles started, total throttle time in ms). None on other CPUs.
+type Throttles = HashMap<String, (u64, u64)>;
+
+fn throttle_counts() -> Option<Throttles> {
+    let mut map = HashMap::new();
+    for entry in std::fs::read_dir("/sys/devices/system/cpu").ok()?.flatten() {
+        let read = |f: &str| std::fs::read_to_string(entry.path().join(f)).ok().and_then(|s| s.trim().parse::<u64>().ok());
+        for kind in ["core", "package"] {
+            if let Some(count) = read(&format!("thermal_throttle/{kind}_throttle_count")) {
+                let ms = read(&format!("thermal_throttle/{kind}_throttle_total_time_ms")).unwrap_or(0);
+                map.insert(format!("{}/{kind}", entry.file_name().to_string_lossy()), (count, ms));
+            }
+        }
+    }
+    (!map.is_empty()).then_some(map)
+}
+
+/// Intel counts a throttle when it starts, and adds its time when it ends.
+/// So a counter throttles from a new start until its time grows. A throttle
+/// that starts and ends between two readings counts for one reading only.
+/// A counter is unknown when it may throttle but the counters cannot tell:
+/// at the start, when its CPU comes online, or when the count and the time
+/// both grow and it is not clear that the last start ended (it was not off,
+/// or it started more than once). An unknown counter is known again with
+/// its next start or its next time growth alone.
+/// The kernel does not time the throttles that start far below TjMax, so
+/// all throttles end when `near_crit` is false: every package is more than
+/// [`COOL`] degrees below the temperature at which it throttles. Packages are not matched to CPUs: their sensor
+/// ids are not the ids in /sys/devices/system/cpu. A CPU that goes offline
+/// ends its throttles. Returns None when no counter throttles and one is
+/// unknown: then the temperature limit counts.
+fn throttle_step(before: Option<&Throttles>, now: &Throttles, state: &mut ThrottleState, near_crit: bool) -> Option<bool> {
+    let ThrottleState { ongoing, unknown } = state;
+    let mut started = false;
+    for (key, &(count, ms)) in now {
+        let Some(&(count0, ms0)) = before.and_then(|b| b.get(key)) else {
+            ongoing.remove(key);
+            unknown.insert(key.clone());
+            continue;
+        };
+        let (start, end) = (count > count0, ms > ms0);
+        started |= start;
+        if start && end && (ongoing.contains(key) || unknown.contains(key) || count - count0 > 1) {
+            ongoing.remove(key);
+            unknown.insert(key.clone());
+        } else if start && !end {
+            ongoing.insert(key.clone());
+            unknown.remove(key);
+        } else if end {
+            ongoing.remove(key);
+            unknown.remove(key);
+        }
+    }
+    ongoing.retain(|key| near_crit && now.contains_key(key));
+    unknown.retain(|key| near_crit && now.contains_key(key));
+    if started || !ongoing.is_empty() {
+        Some(true)
+    } else if !unknown.is_empty() {
+        None
+    } else {
+        Some(false)
+    }
+}
+
+/// The Intel counters that throttle now, and those that may.
+#[derive(Default)]
+struct ThrottleState {
+    /// They started and did not end yet.
+    ongoing: HashSet<String>,
+    /// The counters cannot tell, see [`throttle_step`].
+    unknown: HashSet<String>,
+}
+
+/// Degrees below the throttle temperature (TjMax minus the TCC offset) that
+/// mean an untimed throttle is over. The kernel does not time throttles that
+/// start more than 10 °C below TjMax.
+const COOL: f64 = 15.0;
+
+/// TjMax when coretemp does not tell. Most Intel CPUs use 100 °C.
+const CRIT: f64 = 100.0;
+
+/// (type, cur_state) of each thermal cooling device that slows a CPU down.
+/// ARM boards have one per CPU cluster ("cpufreq-cpu0").
+fn cpu_cooling() -> Vec<(String, u64)> {
+    let mut list = Vec::new();
+    for entry in std::fs::read_dir("/sys/class/thermal").into_iter().flatten().flatten() {
+        let dir = entry.path();
+        let kind = std::fs::read_to_string(dir.join("type")).unwrap_or_default();
+        let state = std::fs::read_to_string(dir.join("cur_state")).ok().and_then(|s| s.trim().parse().ok());
+        if let Some(state) = state {
+            list.push((kind.trim().to_string(), state));
+        }
+    }
+    list
+}
+
+/// True while one CPU cooling device is on. None when there is none. Only
+/// "cpufreq-*" counts: x86 also lists "Processor" devices, but the firmware
+/// throttles there without telling them.
+fn cooling_on(devices: &[(String, u64)]) -> Option<bool> {
+    let cpu: Vec<u64> = devices.iter().filter(|(kind, _)| kind.starts_with("cpufreq-")).map(|(_, s)| *s).collect();
+    (!cpu.is_empty()).then(|| cpu.iter().any(|s| *s > 0))
+}
+
 /// (watts, hours left) while a battery discharges.
 fn battery() -> (Option<f64>, Option<f64>) {
     for entry in std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten() {
@@ -299,6 +459,75 @@ mod tests {
         assert_eq!(src("/homework"), Some("/dev/nvme0n1p2"));
         assert_eq!(src("/data disk/x"), Some("/dev/sda1"));
         assert_eq!(src("/tmp/x"), None);
+    }
+
+    #[test]
+    fn only_cpu_cooling_devices_tell_about_throttling() {
+        let d = |kind: &str, state| (kind.to_string(), state);
+        assert_eq!(cooling_on(&[d("Processor", 2), d("Fan", 1)]), None);
+        assert_eq!(cooling_on(&[d("cpufreq-cpu0", 0), d("cpufreq-cpu4", 0)]), Some(false));
+        assert_eq!(cooling_on(&[d("cpufreq-cpu0", 0), d("cpufreq-cpu4", 3)]), Some(true));
+    }
+
+    #[test]
+    fn a_throttle_lasts_until_its_time_is_counted() {
+        let t = |list: &[(&str, u64, u64)]| list.iter().map(|&(k, c, ms)| (k.to_string(), (c, ms))).collect::<Throttles>();
+        let mut s = ThrottleState::default();
+        let mut step = |a: Option<&Throttles>, b: &Throttles, near_crit: bool| throttle_step(a, b, &mut s, near_crit);
+        let idle = t(&[("cpu0/core", 3, 500), ("cpu0/package", 1, 200)]);
+        assert_eq!(step(None, &idle, true), None, "at the start, a throttle may go on");
+        assert_eq!(step(Some(&idle), &idle, true), None);
+        assert_eq!(step(Some(&idle), &idle, false), Some(false), "far below TjMax, nothing throttles");
+        // It starts, and lasts with no new count.
+        let hot = t(&[("cpu0/core", 4, 500), ("cpu0/package", 1, 200)]);
+        assert_eq!(step(Some(&idle), &hot, true), Some(true));
+        assert_eq!(step(Some(&hot), &hot, true), Some(true), "still on");
+        // Its time grows: it is over.
+        let done = t(&[("cpu0/core", 4, 900), ("cpu0/package", 1, 200)]);
+        assert_eq!(step(Some(&hot), &done, true), Some(false));
+        // A short one between two readings: on for this reading only.
+        let short = t(&[("cpu0/core", 5, 950), ("cpu0/package", 1, 200)]);
+        assert_eq!(step(Some(&done), &short, true), Some(true));
+        assert_eq!(step(Some(&short), &short, true), Some(false));
+        // One counter ends while another goes on.
+        let both = t(&[("cpu0/core", 6, 950), ("cpu0/package", 2, 200)]);
+        assert_eq!(step(Some(&short), &both, true), Some(true));
+        let core_done = t(&[("cpu0/core", 6, 999), ("cpu0/package", 2, 200)]);
+        assert_eq!(step(Some(&both), &core_done, true), Some(true), "the package still throttles");
+        // A throttle the kernel does not time ends when every package is far below TjMax.
+        assert_eq!(step(Some(&core_done), &core_done, false), Some(false));
+    }
+
+    #[test]
+    fn the_counters_cannot_always_tell() {
+        let t = |c, ms| HashMap::from([("cpu0/core".to_string(), (c, ms))]);
+        let mut s = ThrottleState::default();
+        assert_eq!(throttle_step(Some(&t(10, 500)), &t(11, 500), &mut s, true), Some(true));
+        // The first one ends and a second one may start between two readings.
+        assert_eq!(throttle_step(Some(&t(11, 500)), &t(12, 550), &mut s, true), Some(true));
+        assert_eq!(throttle_step(Some(&t(12, 550)), &t(12, 550), &mut s, true), None, "the temperature counts");
+        // Its time grows alone: it is over.
+        assert_eq!(throttle_step(Some(&t(12, 550)), &t(12, 600), &mut s, true), Some(false));
+        // Two start and the time grows: both may be over, or one may go on.
+        assert_eq!(throttle_step(Some(&t(12, 600)), &t(14, 650), &mut s, true), Some(true));
+        assert_eq!(throttle_step(Some(&t(14, 650)), &t(14, 650), &mut s, true), None);
+        // A new start alone: it throttles again.
+        assert_eq!(throttle_step(Some(&t(14, 650)), &t(15, 650), &mut s, true), Some(true));
+        assert_eq!(throttle_step(Some(&t(15, 650)), &t(15, 650), &mut s, true), Some(true));
+    }
+
+    #[test]
+    fn a_cpu_that_comes_and_goes() {
+        let mut s = ThrottleState::default();
+        let one = |c| HashMap::from([("cpu0/core".to_string(), (0, 0)), ("cpu1/core".to_string(), (c, 0))]);
+        let cpu0 = HashMap::from([("cpu0/core".to_string(), (0, 0))]);
+        assert_eq!(throttle_step(Some(&one(1)), &one(2), &mut s, true), Some(true));
+        // cpu1 goes offline: its counters are gone.
+        assert_eq!(throttle_step(Some(&one(2)), &cpu0, &mut s, true), Some(false));
+        // It comes back: it may already throttle, so the temperature counts.
+        assert_eq!(throttle_step(Some(&cpu0), &one(2), &mut s, true), None);
+        assert_eq!(throttle_step(Some(&one(2)), &one(2), &mut s, true), None);
+        assert_eq!(throttle_step(Some(&one(2)), &one(3), &mut s, true), Some(true));
     }
 
     #[test]
