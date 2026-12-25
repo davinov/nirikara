@@ -90,6 +90,10 @@ fn lock(app: &adw::Application, demo: bool, shots: shots::Shots, background: Rc<
     read_notifications(&unlock);
     unlock.next_try(&lock);
     unlock.next_side_try(&lock);
+    // A demo or nested lock shares logind with the real session.
+    if !demo && !nirikara_modules::lock::nested() {
+        glib::spawn_future_local(on_logind_unlock(unlock.clone(), lock.clone()));
+    }
     let a = app.clone();
     // Each shot once: a screen that comes back while locked must not show it again.
     let shots = RefCell::new(shots);
@@ -153,7 +157,22 @@ fn read_notifications(unlock: &Rc<Unlock>) {
             unlock.views.borrow().iter().for_each(|v| v.set_notifications(notes.0, &notes.1));
             unlock.notes.replace(notes);
         }
+        // The shell is gone (a restart, a crash): it can no longer ask to fade back.
+        unlock.views.borrow().iter().for_each(|v| v.fade_to_black(false));
     });
+}
+
+/// Unlocks on logind's `Unlock` signal (`loginctl unlock-session <id>`), to get out
+/// from another terminal. logind allows it only to the session's user and to admins.
+async fn on_logind_unlock(unlock: Rc<Unlock>, lock: Instance) {
+    match nirikara_modules::lock::logind_session().await {
+        Ok(session) => {
+            nirikara_core::dbus::on_signal(&session, "Unlock", move |_| unlock.unlock(&lock));
+            // Keeps the proxy, and so its signal, until the lock exits.
+            std::mem::forget(session);
+        }
+        Err(e) => eprintln!("lock: logind session: {e}"),
+    }
 }
 
 impl Unlock {

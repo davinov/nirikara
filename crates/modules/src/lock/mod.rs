@@ -166,18 +166,11 @@ impl Pending {
 
 /// Locks on logind's `Lock` signal, and before sleep.
 async fn logind(locker: Rc<Locker>) {
-    let bus = gio::BusType::System;
-    let manager =
-        dbus::proxy(bus, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await;
-    let manager = match manager {
+    let manager = match logind_manager().await {
         Ok(m) => m,
         Err(e) => return eprintln!("lock: logind: {e}"),
     };
-    let session = match session_path(&manager).await {
-        Ok(path) => dbus::proxy(bus, "org.freedesktop.login1", &path, "org.freedesktop.login1.Session").await,
-        Err(e) => Err(e),
-    };
-    let session = match session {
+    let session = match logind_session().await {
         Ok(s) => s,
         Err(e) => return eprintln!("lock: logind session: {e}"),
     };
@@ -202,6 +195,16 @@ async fn logind(locker: Rc<Locker>) {
     });
     // Keeps the proxies, and so their signals, for the shell's lifetime.
     std::mem::forget((session, manager));
+}
+
+async fn logind_manager() -> Result<gio::DBusProxy, glib::Error> {
+    dbus::proxy(gio::BusType::System, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await
+}
+
+/// This session in logind, for its `Lock` and `Unlock` signals.
+pub async fn logind_session() -> Result<gio::DBusProxy, glib::Error> {
+    let path = session_path(&logind_manager().await?).await?;
+    dbus::proxy(gio::BusType::System, "org.freedesktop.login1", &path, "org.freedesktop.login1.Session").await
 }
 
 /// The session's real object path. logind answers calls on `session/auto`, but
