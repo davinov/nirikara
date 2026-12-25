@@ -195,8 +195,10 @@ window.shell.catcher {
   background: rgba(0, 0, 0, 0.01);
   transition: opacity 200ms ease-in;
 }
+/* Not 0: GTK does not draw a window at 0, so the hidden catcher would keep its full
+   size, and niri would keep blurring the wallpaper behind the modal shade. */
 window.shell.catcher.leaving {
-  opacity: 0;
+  opacity: 0.01;
 }
 /* A modal page shows: the screens behind it are dimmed (and blurred by niri). */
 window.shell.catcher.modal {
