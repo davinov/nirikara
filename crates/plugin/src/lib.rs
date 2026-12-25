@@ -420,6 +420,19 @@ mod tests {
         assert_eq!(super::launch::unit("my app+x", 1), "app-nirikara-my_app_x-1.scope");
     }
 
+    /// The shell skips a plugin with another version, with only a line in the log.
+    #[test]
+    fn bundled_plugins_use_this_api() {
+        let line = format!("X-{}={}", super::API_KEY, super::API);
+        let plugins = concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins");
+        for dir in std::fs::read_dir(plugins).unwrap() {
+            let dir = dir.unwrap().path();
+            let file = dir.join(dir.file_name().unwrap()).with_extension("plugin");
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(text.lines().any(|l| l == line), "{} needs {line}", file.display());
+        }
+    }
+
     #[test]
     fn options_keep_the_rest_of_the_config() {
         let dir = std::env::temp_dir().join(format!("nirikara-plugin-test-{}", std::process::id()));
