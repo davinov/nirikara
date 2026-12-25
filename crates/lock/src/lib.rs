@@ -146,6 +146,8 @@ impl View {
         let v = Rc::downgrade(&view);
         keys.connect_key_pressed(move |_, key, _, _| {
             let Some(v) = v.upgrade() else { return glib::Propagation::Proceed };
+            // The shell also asks for it, but it may be gone.
+            v.fade_to_black(false);
             if key != gdk::Key::Escape {
                 v.wake();
                 return glib::Propagation::Proceed;
@@ -163,6 +165,7 @@ impl View {
         let v = Rc::downgrade(&view);
         click.connect_pressed(move |_, _, _, _| {
             if let Some(v) = v.upgrade() {
+                v.fade_to_black(false);
                 v.wake();
                 v.entry.grab_focus();
             }
