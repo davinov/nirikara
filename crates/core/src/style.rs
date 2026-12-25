@@ -1,9 +1,10 @@
 //! CSS: the core sheet, one sheet per module, and a small generated one
-//! for the opacity setting.
+//! for the appearance settings.
 
 use crate::module::Css;
 use gtk::prelude::*;
 use gtk::{gdk, gio};
+use nirikara_config::Appearance;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -68,29 +69,39 @@ impl Style {
         }
     }
 
-    /// `idle` for every glass pane, `open` for the island while it shows something.
-    /// `dark`: the shell stays dark in light style too. `light`: the glass light.
-    pub fn set_appearance(&self, idle: f64, open: f64, dark: bool, light: bool, ears: bool) {
+    pub fn set_appearance(&self, a: &Appearance) {
         let pct = |o: f64| (o.clamp(0.0, 1.0) * 100.0).round();
-        let (idle, open) = (pct(idle), pct(open.max(idle)));
+        let (idle, open) = (pct(a.opacity), pct(a.opacity_open.max(a.opacity)));
         let mix = |p| format!("color-mix(in srgb, var(--window-bg-color) {p}%, transparent)");
+        let (idle, open) = (mix(idle), mix(open));
+        let colors = if a.black {
+            let rim = if a.glass_light { "alpha(white, 0.14)" } else { "transparent" };
+            format!(
+                ":root, .shell-pane {{ --glass-bg-color: black; --glass-open-color: {open}; --glass-rim-color: {rim}; }}
+                 .ears-bottom, .lock {{ --glass-bg-color: {idle}; }}"
+            )
+        } else {
+            format!(
+                ":root, .shell-pane {{ --glass-bg-color: {idle}; }}
+                 .island-open {{ --glass-bg-color: {open}; }}"
+            )
+        };
         self.dynamic.load_from_string(&format!(
-            ":root, .shell-pane {{ --glass-bg-color: {}; }}
-             .island-open {{ --glass-bg-color: {}; }}
+            "{colors}
              .glass {{ background-color: var(--glass-bg-color); }}
              {}
+             {}
              {}",
-            mix(idle),
-            mix(open),
-            if light { "" } else { include_str!("flat.css") },
+            if a.glass_light { "" } else { include_str!("flat.css") },
+            if a.black { include_str!("black.css") } else { "" },
             // This sheet's priority beats the ears' sizes: the ears shrink to nothing.
-            if ears { "" } else { ".ear, .ear-row { min-width: 0; min-height: 0; }" }
+            if a.ears { "" } else { ".ear, .ear-row { min-width: 0; min-height: 0; }" }
         ));
-        // Like GNOME Shell, the shell stays dark in light style too: this process only
+        // Like GNOME Shell, the shell can stay dark in light style too: this process only
         // has shell widgets. The wallpaper reads the system style itself (Appearance).
         // The gallery sets the scheme from its knobs.
         if !crate::is_fake() {
-            let scheme = if dark { adw::ColorScheme::ForceDark } else { adw::ColorScheme::Default };
+            let scheme = if a.stays_dark() { adw::ColorScheme::ForceDark } else { adw::ColorScheme::Default };
             adw::StyleManager::default().set_color_scheme(scheme);
         }
     }

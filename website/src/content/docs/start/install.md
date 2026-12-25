@@ -99,7 +99,7 @@ include optional=true "nirikara.kdl"
 include optional=true "nirikara-binds.kdl"
 ```
 
-The first file blurs the glass and keeps the wallpaper in the overview. The
+The first file sets how the glass blurs and keeps the wallpaper in the overview. The
 second one holds the shell's shortcuts. The settings app writes it.
 
 **3. Stop what nirikara replaces.** Remove their `spawn-at-startup` lines from

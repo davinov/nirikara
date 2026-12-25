@@ -245,8 +245,7 @@ impl Shell {
         let weak = Rc::downgrade(&this);
         this.config.subscribe(move |c| {
             if let Some(this) = weak.upgrade() {
-                let a = &c.appearance;
-                this.style.set_appearance(a.opacity, a.opacity_open, a.always_dark, a.glass_light, a.ears);
+                this.style.set_appearance(&c.appearance);
             }
         });
         let (scope, mut reg) = (Scope::new(), Registry::default());

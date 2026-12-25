@@ -1,0 +1,38 @@
+/* "Solid Black" on (style.rs loads this then): the panes look like a part of the
+   screen's frame. No blur, no sheen and no rim. The dock stays glass, and so do
+   the lock screen's panes: they float far from the frame. */
+:not(.ears-bottom) > .glass.wing,
+.glass.osd-pane,
+.glass.island {
+  backdrop-filter: none;
+  background-image: none;
+  box-shadow: none;
+}
+.ears:not(.ears-bottom) .ear-row {
+  backdrop-filter: none;
+}
+/* The island is black as high as it is when closed (34px), then fades to glass.
+   The fade is always there: a closed island is too short to show it, so nothing
+   flashes while it opens or closes. */
+.glass.island {
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, black 34px, var(--glass-open-color) 74px);
+  /* The blur leaves only once the island is closed, and comes at once when it opens. */
+  transition: border-radius 150ms ease-out, box-shadow 150ms ease-out, backdrop-filter 0ms 200ms;
+}
+.island-open .glass.island {
+  transition: border-radius 150ms ease-out, box-shadow 150ms ease-out;
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 -1px var(--glass-rim-color);
+}
+.ears.attached-top.osd-shown .glass.island {
+  box-shadow: none;
+}
+/* The OSD continues the island's bottom: glass under an open island. */
+.osd-ears.island-open {
+  --glass-bg-color: var(--glass-open-color);
+}
+.osd-ears.island-open > .glass,
+.osd-ears.island-open .ear-row {
+  backdrop-filter: blur(16px);
+}

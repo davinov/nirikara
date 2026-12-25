@@ -204,6 +204,7 @@ impl Island {
         // so the island keeps its content (and the pointer its target).
         let osd = osd::Osd::new();
         let osd_ears = layer::with_ears(&osd.root, layer::Side::Top);
+        osd_ears.add_css_class("osd-ears");
         let osd_reveal = gtk::Revealer::builder()
             .child(&osd_ears)
             .transition_type(gtk::RevealerTransitionType::SlideDown)

@@ -12,7 +12,7 @@ fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {
     let scheme = {
         let (dark, config) = (shell.appearance.dark.clone(), shell.config.clone());
         move || {
-            let on = dark.get() || config.get().appearance.always_dark;
+            let on = dark.get() || config.get().appearance.stays_dark();
             adw::StyleManager::default().set_color_scheme(if on {
                 adw::ColorScheme::ForceDark
             } else {
@@ -28,6 +28,14 @@ fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {
     // Follow the tile in quick settings too. Setting the same value again does nothing.
     let row = dark.clone();
     shell.appearance.dark.subscribe(move |on| row.set_active(*on));
+    let config = shell.config.clone();
+    let black = switch("Solid Black", config.get().appearance.black, move |on| {
+        let mut c = config.get();
+        c.appearance.black = on;
+        config.update(c);
+    });
+    let row = black.clone();
+    shell.config.subscribe(move |c| row.set_active(c.appearance.black));
     let config = shell.config.clone();
     let opacity = spin("Glass Opacity", 0.0, 1.0, 0.05, config.get().appearance.opacity, move |v| {
         let mut c = config.get();
@@ -53,6 +61,7 @@ fn appearance(shell: &Rc<Shell>) -> adw::PreferencesGroup {
     shell.config.subscribe(move |c| row.set_active(c.appearance.attached));
     let g = adw::PreferencesGroup::builder().title("Appearance").build();
     g.add(&dark);
+    g.add(&black);
     g.add(&opacity);
     g.add(&open);
     g.add(&attached);

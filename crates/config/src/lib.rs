@@ -46,6 +46,9 @@ pub struct Modules {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Appearance {
+    /// Solid black panes, like the islands of phones and laptops. The dock and the
+    /// lower part of the open island stay glass. `always_dark` has no effect then.
+    pub black: bool,
     /// Background opacity of the glass panes, 0.0 to 1.0. Lower shows more blur.
     pub opacity: f64,
     /// The island's opacity while it shows something (panels, OSD, notifications),
@@ -358,9 +361,17 @@ impl Default for Clock {
     }
 }
 
+impl Appearance {
+    /// The shell is dark in light style too. Black panes always need light text.
+    pub fn stays_dark(&self) -> bool {
+        self.black || self.always_dark
+    }
+}
+
 impl Default for Appearance {
     fn default() -> Self {
         Self {
+            black: false,
             opacity: 0.35,
             opacity_open: 0.6,
             attached: false,
@@ -448,6 +459,7 @@ mod tests {
     #[test]
     fn roundtrip() {
         let mut c = Config::default();
+        c.appearance.black = true;
         c.appearance.opacity = 0.3;
         c.appearance.opacity_open = 0.9;
         c.appearance.always_dark = false;

@@ -24,11 +24,12 @@ screens_off_after = 330
 lock_grace = 5               # seconds of dimmed screen before the idle lock; input cancels it, 0 locks at once
 
 [appearance]
+black = false                # solid black panes; the dock and the open island keep some glass
 opacity = 0.35               # glass opacity at rest
-opacity_open = 0.6           # glass opacity when the island is open
+opacity_open = 0.6           # the same, when the island is open
 attached = false             # attach the panes to the screen edges
 ears = true                  # curved corners where attached panes meet the edge
-always_dark = true           # keep the shell dark in the light style, like GNOME
+always_dark = true           # stay dark in the light style, like GNOME; black panes always do
 glass_light = true           # a faint light and rim on the glass
 fullscreen_reveal = true     # over a fullscreen window, the screen edges show the panes
 

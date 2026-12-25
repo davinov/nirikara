@@ -14,7 +14,7 @@ want a shell you can shape at will, other niri shells will suit you better.
   the calendar, the launcher, the clipboard, media, the system monitor and the power menu.
 - **Wings**: workspaces on the left edge, the system tray in the top-right corner.
 - **Dock**: pinned and running apps. It hides when a window has the focus.
-- **Glass**: blurred panes that float, or attach to the screen edges.
+- **Glass**: blurred panes, or solid black ones. They float, or attach to the screen edges.
 - **Background**: an image, or an animated background drawn on the GPU.
 - **Lock screen**, with fingerprint support and notifications.
 - **Polkit agent**, screen and sound recording, sound glow, and more.

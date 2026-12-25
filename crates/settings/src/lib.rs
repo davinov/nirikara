@@ -123,10 +123,12 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
         });
         appearance.push(dark.upcast());
     }
+    let black = switch_row("Solid Black", c.appearance.black, set(e, |c, on: bool| c.appearance.black = on));
+    black.set_subtitle("Like the islands of phones and laptops. The dock and the open island keep some glass");
     // Two linked values: Open never goes below Idle. Moving one past the other pushes it.
     let opacity =
         spin_row("Glass Opacity", 0.0, 1.0, 0.05, c.appearance.opacity, set(e, |c, v: f64| c.appearance.opacity = v));
-    opacity.set_subtitle("The island and wings at rest. Lower values show more of the blur");
+    opacity.set_subtitle("The panes at rest. Lower values show more of the blur");
     opacity.set_digits(2);
     let open = spin_row(
         "Glass Opacity When Open",
@@ -150,23 +152,26 @@ pub fn content(backend: Backend, in_window: bool) -> adw::NavigationSplitView {
             i.set_value(open.value());
         }
     });
+    appearance.push(black.clone().upcast());
     appearance.push(opacity.upcast());
     appearance.push(open.upcast());
     let attached =
         switch_row("Attached to Screen Edges", c.appearance.attached, set(e, |c, on: bool| c.appearance.attached = on));
     attached.set_subtitle("The island and wings touch the edge instead of floating");
     let ears = switch_row("Curved Corners", c.appearance.ears, set(e, |c, on: bool| c.appearance.ears = on));
-    ears.set_subtitle("When attached, the glass curves into the screen edge");
+    ears.set_subtitle("When attached, the panes curve into the screen edge");
     attached.bind_property("active", &ears, "sensitive").sync_create().build();
     appearance.push(attached.upcast());
     appearance.push(ears.upcast());
     let dark = switch_row("Always Dark", c.appearance.always_dark, set(e, |c, on: bool| c.appearance.always_dark = on));
     dark.set_subtitle("Like GNOME, the shell stays dark in light style too");
-    appearance.push(dark.upcast());
+    appearance.push(dark.clone().upcast());
     let light =
         switch_row("Glass Light", c.appearance.glass_light, set(e, |c, on: bool| c.appearance.glass_light = on));
     light.set_subtitle("A faint light and a light rim on the glass");
     appearance.push(light.upcast());
+    // Black panes are always dark.
+    black.bind_property("active", &dark, "visible").invert_boolean().sync_create().build();
     let full = switch_row(
         "Reveal in Fullscreen",
         c.appearance.fullscreen_reveal,
