@@ -33,15 +33,23 @@ want a shell you can shape at will, other niri shells will suit you better.
 
 ## Install
 
-On Arch Linux (not on the AUR yet), add this repository to `/etc/paru.conf`:
+On Arch Linux (x86_64), trust the key of nirikara's package repository:
+
+```sh
+curl -fLO https://github.com/davinov/nirikara/releases/download/repo/nirikara.asc
+sudo pacman-key --add nirikara.asc
+sudo pacman-key --lsign-key 3D94A0BC860ACEF49380612D6853C3DB3BA42AEF
+```
+
+Add the repository at the end of `/etc/pacman.conf`:
 
 ```ini
 [nirikara]
-Url = https://github.com/davinov/nirikara
-Path = contrib/arch
+SigLevel = Required
+Server = https://github.com/davinov/nirikara/releases/download/repo
 ```
 
-Then run `paru -Sy --pkgbuilds` (review and accept the PKGBUILD) and `paru -S nirikara-git`. Or build the package from a clone:
+Then run `sudo pacman -Syu nirikara-git`. Or build the package from a clone:
 
 ```sh
 cd contrib/arch

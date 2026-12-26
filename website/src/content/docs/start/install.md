@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-On Arch Linux, build the `nirikara-git` package. Elsewhere, the install script
+On Arch Linux, install the `nirikara-git` package. Elsewhere, the install script
 builds nirikara for your user, in `~/.local`: it never needs sudo, and you can
 remove it in one minute.
 
@@ -15,7 +15,7 @@ remove it in one minute.
 | --- | --- |
 | niri 26.04 or newer | Everything |
 | GTK 4.22+, libadwaita 1.9+, gtk4-layer-shell 1.3+ | Everything |
-| A Rust toolchain | Building nirikara |
+| A Rust toolchain | Building nirikara. The Arch package does not need it |
 | NetworkManager | Wi-Fi, VPN |
 | PipeWire with its PulseAudio server, WirePlumber | Sound, media, the sound glow |
 | UPower | Battery |
@@ -36,7 +36,7 @@ Optional:
 | `xdg-terminal-exec` | The System Updates, Failed Units and Containers plugins, to open your default terminal |
 | `docker` or `podman` | The Containers plugin. For Podman, run `systemctl --user enable --now podman.socket` |
 
-On Arch Linux:
+To build from source on Arch Linux:
 
 ```sh
 sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager dnsmasq \
@@ -45,23 +45,33 @@ sudo pacman -S --needed rust gtk4 libadwaita gtk4-layer-shell networkmanager dns
 
 ## Arch Linux
 
-nirikara is not on the AUR yet, but paru can install its package straight
-from GitHub. Add this to `/etc/paru.conf`:
+nirikara has its own pacman repository, for x86_64. Its packages are signed.
+First, trust the key:
+
+```sh
+curl -fLO https://github.com/davinov/nirikara/releases/download/repo/nirikara.asc
+sudo pacman-key --add nirikara.asc
+sudo pacman-key --lsign-key 3D94A0BC860ACEF49380612D6853C3DB3BA42AEF
+```
+
+Add the repository at the end of `/etc/pacman.conf`:
 
 ```ini
 [nirikara]
-Url = https://github.com/davinov/nirikara
-Path = contrib/arch
+SigLevel = Required
+Server = https://github.com/davinov/nirikara/releases/download/repo
 ```
 
-Then install it (it builds the latest main branch):
+Then install nirikara:
 
 ```sh
-paru -Sy --pkgbuilds
-paru -S nirikara-git
+sudo pacman -Syu nirikara-git
 ```
 
-Without paru, build the package from a clone of the repository:
+The package follows the main branch. It updates with the rest of your system.
+
+To build the package yourself, or on aarch64, run this from a clone of the
+repository:
 
 ```sh
 cd contrib/arch
@@ -77,7 +87,7 @@ include "/usr/share/nirikara/niri.kdl"
 include optional=true "nirikara-binds.kdl"
 ```
 
-and follow steps 3 and 4 below. To update, run `paru -Syu --devel`, or `makepkg -si` again. For fingerprint unlock, see [below](#lock-screen-and-fingerprint).
+and follow steps 3 and 4 below. For fingerprint unlock, see [below](#lock-screen-and-fingerprint).
 
 ## Quick start
 

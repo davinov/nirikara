@@ -1,9 +1,8 @@
 name: Check
 
 on:
-  push:
-    branches: [main]
-    paths: [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, scripts/**, .github/workflows/check.yml]
+  # On main, arch.yml runs it before it publishes the package.
+  workflow_call:
   # Every PR, even with no code change: main requires this check.
   pull_request:
   workflow_dispatch:

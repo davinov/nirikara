@@ -1,13 +1,22 @@
 name: Arch package
 
 on:
-  # Only what the package build reads.
+  # Only what the checks and the package build read.
   push:
     branches: [main]
-    paths: [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, .github/workflows/arch.yml]
+    paths: [Cargo.toml, Cargo.lock, crates/**, plugins/**, contrib/**, scripts/**, .github/workflows/arch.yml, .github/workflows/check.yml]
   workflow_dispatch:
 
+# One run at a time, so an old build never replaces a newer one.
+concurrency: arch-${{ github.ref }}
+
+permissions:
+  contents: read
+
 jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
   makepkg:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
@@ -34,3 +43,48 @@ jobs:
           name: nirikara-arch-package
           path: /tmp/arch/*.pkg.tar.zst
           if-no-files-found: error
+
+  # Sign the package and put it in the "repo" release, which pacman reads as a repository.
+  # It is a separate job: the build runs code from every dependency, and must not see the key.
+  publish:
+    needs: [check, makepkg]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    environment: arch-repo
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: pacman -Syu --noconfirm --needed github-cli
+      - uses: actions/download-artifact@v8
+        with:
+          name: nirikara-arch-package
+      - name: Sign
+        env:
+          ARCH_REPO_KEY: ${{ secrets.ARCH_REPO_KEY }}
+        run: |
+          gpg --batch --import <<< "$ARCH_REPO_KEY"
+          gpg --batch --detach-sign *.pkg.tar.zst
+          gpg --armor --export > nirikara.asc
+          repo-add --sign nirikara.db.tar.gz *.pkg.tar.zst
+      - name: Publish
+        run: |
+          gh release view repo > /dev/null || gh release create repo --prerelease --target "$GITHUB_SHA" \
+            --title 'Arch Linux repository' \
+            --notes 'The latest build of main, for pacman. See https://github.com/davinov/nirikara#install'
+          # The database goes last: it must never name a package that is not there yet.
+          gh release upload repo --clobber nirikara.asc *.pkg.tar.zst *.pkg.tar.zst.sig
+          gh release upload repo --clobber nirikara.db nirikara.db.sig nirikara.files nirikara.files.sig
+          # Remove the older packages.
+          package=$(echo *.pkg.tar.zst)
+          gh release view repo --json assets --jq '.assets[].name' |
+            { grep -F .pkg.tar.zst || true; } |
+            while read -r name; do
+              case $name in "$package" | "$package.sig") ;; *) gh release delete-asset repo "$name" --yes ;; esac
+            done

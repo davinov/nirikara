@@ -2,16 +2,7 @@
 
 `PKGBUILD` builds `nirikara-git` from the repository's main branch.
 
-paru can install it straight from GitHub. Add this to `/etc/paru.conf`:
-
-```ini
-[nirikara]
-Url = https://github.com/davinov/nirikara
-Path = contrib/arch
-```
-
-Then `paru -Sy --pkgbuilds`, and `paru -S nirikara-git`. Update with `paru -Syu --devel`.
-
+To install it from our pacman repository, see [the README](../../README.md#install).
 Or build and install it from a clone:
 
 ```sh
@@ -19,27 +10,16 @@ cd contrib/arch
 makepkg -si
 ```
 
-The CI job in `.github/workflows/arch.yml` builds it in an Arch container on each
-push that touches the build, and checks it with namcap.
+## The pacman repository
 
-## Publish to the AUR
+`.github/workflows/arch.yml` runs on each push to main that touches the code. It
+builds the package in an Arch container and checks it with namcap. When the checks
+pass too, it signs the package and puts it in the `repo` release on GitHub. pacman
+reads this release as a repository. It only keeps the last package.
 
-Once, with an AUR account and its SSH key:
+The job reads the private key from the `ARCH_REPO_KEY` secret, in the `arch-repo`
+environment. Only the main branch may use this environment. The key has no
+passphrase, and signs nothing else. To replace it, change the secret, and the
+fingerprint in the README and in the install page.
 
-```sh
-git clone ssh://aur@aur.archlinux.org/nirikara-git.git aur
-```
-
-Then, each time the PKGBUILD changes (not for each commit: a -git package
-updates its version when users build it):
-
-```sh
-cp PKGBUILD nirikara.install aur/
-cd aur
-makepkg --printsrcinfo > .SRCINFO
-git add PKGBUILD nirikara.install .SRCINFO
-git commit -m "Update"
-git push
-```
-
-Keep `.SRCINFO` here in sync too: `makepkg --printsrcinfo > .SRCINFO`.
+Each time the PKGBUILD changes, update `.SRCINFO`: `makepkg --printsrcinfo > .SRCINFO`.
