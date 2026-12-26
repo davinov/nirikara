@@ -11,7 +11,7 @@ pub use apps::Finder;
 use apps::Item;
 use launcher::Badges;
 use gtk::{gdk, gio, glib};
-use gtk4_layer_shell::{Edge, Layer, LayerShell};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use nirikara_core::autohide::{self, EdgeStrip, Parker};
 use niri_ipc::Action;
 use nirikara_core::layer::{self, Side};
@@ -180,6 +180,13 @@ impl Dock {
                 d.inside.set(true);
             }
         });
+        // GTK sends no enter when it wrongly believes the pointer never left (see `draw`).
+        let d = Rc::downgrade(&dock);
+        motion.connect_motion(move |_, _, _| {
+            if let Some(d) = d.upgrade() {
+                d.inside.set(true);
+            }
+        });
         let d = Rc::downgrade(&dock);
         motion.connect_leave(move |_| {
             if let Some(d) = d.upgrade() {
@@ -241,13 +248,22 @@ impl Dock {
         });
     }
 
+    /// The menu or the drag is over: draws what changed meanwhile, then may hide.
+    fn free(self: &Rc<Self>) {
+        self.busy.set(false);
+        self.refresh();
+        self.hide_later(400);
+    }
+
     fn refresh(self: &Rc<Self>) {
         let state = self.shell.niri.state.get();
         let config = self.shell.config.get();
         let cfg = config.dock;
         let items = apps::items(&self.pins.list.get(), &state.windows, &self.finder);
         let look = (cfg.icon_size, items.iter().map(Item::look).collect::<Vec<_>>());
-        if *self.look.borrow() != look {
+        // Not under an open menu or a drag: without its icon, it would never tell its end,
+        // and the dock would stay shown.
+        if !self.busy.get() && *self.look.borrow() != look {
             self.draw(&items, cfg.icon_size);
             self.look.replace(look);
         }
@@ -271,7 +287,8 @@ impl Dock {
                 _ => self.covered(&state, &items, cfg.icon_size),
             };
         self.items.replace(items);
-        let focused = self.window().is_some_and(|w| w.is_active());
+        // Not is_active: GTK keeps it on after the right-click menu closes.
+        let focused = self.window().is_some_and(|w| w.keyboard_mode() == KeyboardMode::Exclusive);
         let shown = !hides || state.overview || self.revealed.get() || self.inside.get() || self.busy.get() || focused;
         self.glass.set_visible(any && (shown || self.connector.is_some()));
         // While the dock would hide, the strip stays: the pointer resting on the edge keeps it shown.
@@ -321,12 +338,15 @@ impl Dock {
 
     fn draw(self: &Rc<Self>, items: &[Item], size: u32) {
         self.hide_label();
+        // New icons make GTK guess where the pointer is, from its last place on the dock.
+        let inside = self.inside.get();
         widgets::clear(&self.glass);
         self.marks.borrow_mut().clear();
         for item in items {
             self.glass.append(&self.icon(item, size));
         }
         self.paint_marks(&self.badges.get());
+        self.inside.set(inside);
     }
 
     /// Shows each app's count and progress, or hides them.
@@ -434,10 +454,9 @@ impl Dock {
         });
         let d = Rc::downgrade(self);
         source.connect_drag_end(move |_, _, _| {
-            if let Some(d) = d.upgrade() {
-                d.busy.set(false);
-                d.hide_later(400);
-            }
+            // Once the drag is over: the redraw removes its icon.
+            let d = d.clone();
+            glib::idle_add_local_once(move || d.upgrade().iter().for_each(Dock::free));
         });
         button.add_controller(source);
         let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
@@ -554,12 +573,11 @@ impl Dock {
         let d = Rc::downgrade(self);
         popover.connect_closed(move |p| {
             // Unparent after the click that closed it is handled.
-            let p = p.clone();
-            glib::idle_add_local_once(move || p.unparent());
-            if let Some(d) = d.upgrade() {
-                d.busy.set(false);
-                d.hide_later(400);
-            }
+            let (p, d) = (p.clone(), d.clone());
+            glib::idle_add_local_once(move || {
+                p.unparent();
+                d.upgrade().iter().for_each(Dock::free);
+            });
         });
         popover.popup();
     }
