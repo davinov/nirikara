@@ -1,8 +1,8 @@
 //! OpenGL for the shaders (background, sound glow): loading the functions,
 //! and building a program that draws one full-screen triangle.
 
-use std::ffi::{CString, c_char, c_void};
 use gtk::prelude::*;
+use std::ffi::{CString, c_char, c_void};
 use std::sync::OnceLock;
 
 const VERTEX: &str = "void main() {
@@ -12,7 +12,7 @@ const VERTEX: &str = "void main() {
 }";
 
 /// The `#version` line for the current context. GTK may pick desktop GL or GLES:
-/// NVIDIA drivers, for example, give GLES only. GLES also needs a precision.
+/// on NVIDIA, a GL context fails when GTK draws with GLES. GLES also needs a precision.
 fn header() -> &'static str {
     let es = gtk::gdk::GLContext::current().is_some_and(|c| c.api() == gtk::gdk::GLAPI::GLES);
     if es { "#version 300 es\nprecision highp float;\nprecision highp int;\n" } else { "#version 330 core\n" }

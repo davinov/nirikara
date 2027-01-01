@@ -104,7 +104,7 @@ The shader draws every pixel of the screen. Some rules:
 
 - Leave out the `#version` line. The shell adds `330 core` or `300 es`,
   whichever the GPU uses. Write code that works in both: on NVIDIA, for
-  example, only `300 es` works.
+  example, the shell uses `300 es`.
 - Write the color to an `out vec4`, in sRGB.
 - The shell reads the file again when the config changes, not when the file
   changes. To see an edit, choose the file again in the settings app.
