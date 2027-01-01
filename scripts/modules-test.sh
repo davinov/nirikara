@@ -22,7 +22,13 @@ layers >"$dir/start"
 modules '"dock", "background", "clipboard"'
 layers >"$dir/off"
 modules ''
-layers >"$dir/end"
+# A window fades out before it goes. niri sends few frames to a window it does not
+# show (the overview backdrop), so on a slow machine this can take a few seconds.
+for _ in \$(seq 15); do
+    layers >"$dir/end"
+    ! cmp -s "$dir/start" "$dir/end" || break
+    sleep 1
+done
 echo "modules-test: layer windows at start, with modules off, at end: \$(wc -l <"$dir/start") \$(wc -l <"$dir/off") \$(wc -l <"$dir/end")"
 [ -s "$dir/end" ] || { echo "modules-test: the shell stopped: a panic or a GTK critical" >&2; exit 1; }
 ! cmp -s "$dir/start" "$dir/off" || { echo "modules-test: no window went away" >&2; exit 1; }
