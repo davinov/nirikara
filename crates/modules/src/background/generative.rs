@@ -51,13 +51,14 @@ impl Params {
     }
 }
 
-/// Reads a custom fragment shader. It may leave out `#version`: then it is GLSL 330 core.
+/// Reads a custom fragment shader. It may leave out `#version`: then it gets
+/// `330 core` or `300 es`, whichever the GPU context uses (see `gl::program`).
 pub fn read_shader(path: &str) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     if text.contains('\0') {
         return Err("the file has a NUL byte".into());
     }
-    Ok(if text.trim_start().starts_with("#version") { text } else { format!("#version 330 core\n{text}") })
+    Ok(text)
 }
 
 /// The moving parts at one moment.
@@ -179,14 +180,14 @@ mod tests {
     }
 
     #[test]
-    fn custom_shaders_get_a_version() {
+    fn custom_shaders_are_read() {
         let dir = std::env::temp_dir().join(format!("nirikara-shader-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (bare, versioned, nul) = (dir.join("a.frag"), dir.join("b.frag"), dir.join("c.frag"));
         std::fs::write(&bare, "void main() {}").unwrap();
         std::fs::write(&versioned, "#version 300 es\nvoid main() {}").unwrap();
         std::fs::write(&nul, "void\0").unwrap();
-        assert!(read_shader(bare.to_str().unwrap()).unwrap().starts_with("#version 330 core\n"));
+        assert_eq!(read_shader(bare.to_str().unwrap()).unwrap(), "void main() {}");
         assert!(read_shader(versioned.to_str().unwrap()).unwrap().starts_with("#version 300 es"));
         assert!(read_shader(nul.to_str().unwrap()).is_err());
         assert!(read_shader(dir.join("none").to_str().unwrap()).is_err());

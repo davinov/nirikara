@@ -2,14 +2,36 @@
 //! and building a program that draws one full-screen triangle.
 
 use std::ffi::{CString, c_char, c_void};
+use gtk::prelude::*;
 use std::sync::OnceLock;
 
-const VERTEX: &str = "#version 330 core
-void main() {
+const VERTEX: &str = "void main() {
     // One triangle that covers the whole area.
     vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
     gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }";
+
+/// The `#version` line for the current context. GTK may pick desktop GL or GLES:
+/// NVIDIA drivers, for example, give GLES only. GLES also needs a precision.
+fn header() -> &'static str {
+    let es = gtk::gdk::GLContext::current().is_some_and(|c| c.api() == gtk::gdk::GLAPI::GLES);
+    if es { "#version 300 es\nprecision highp float;\nprecision highp int;\n" } else { "#version 330 core\n" }
+}
+
+/// Adds the `#version` line for the current context, if the source has none.
+fn versioned(source: &str) -> String {
+    if source.trim_start().starts_with("#version") { source.to_string() } else { format!("{}{source}", header()) }
+}
+
+/// Checks that a realized context can run the shaders: GL 3.3, or GLES 3.0.
+pub fn check_version(context: &gtk::gdk::GLContext) -> Result<(), String> {
+    let (es, version) = (context.api() == gtk::gdk::GLAPI::GLES, context.version());
+    let (name, needed) = if es { ("GLES", (3, 0)) } else { ("GL", (3, 3)) };
+    if version < needed {
+        return Err(format!("{name} {}.{} is too old, {}.{} is needed", version.0, version.1, needed.0, needed.1));
+    }
+    Ok(())
+}
 
 /// GTK draws with EGL on Wayland, so EGL gives the GL functions. Loaded once.
 pub fn load() -> bool {
@@ -38,7 +60,6 @@ pub fn gpu_name(surface: &gtk::gdk::Surface) -> Option<String> {
     if !load() {
         return None;
     }
-    use gtk::prelude::*;
     let context = surface.create_gl_context().ok()?;
     context.realize().ok()?;
     context.make_current();
@@ -52,11 +73,12 @@ pub fn gpu_name(surface: &gtk::gdk::Surface) -> Option<String> {
 }
 
 /// Builds a program from a fragment shader: (program, vertex array).
+/// Without a `#version` line, the shader gets the one that fits the context.
 /// SAFETY: a GL context is current.
 pub unsafe fn program(fragment: &str) -> Result<(u32, u32), String> {
     unsafe {
-        let vs = compile(gl::VERTEX_SHADER, VERTEX)?;
-        let fs = compile(gl::FRAGMENT_SHADER, fragment)?;
+        let vs = compile(gl::VERTEX_SHADER, &versioned(VERTEX))?;
+        let fs = compile(gl::FRAGMENT_SHADER, &versioned(fragment))?;
         let id = gl::CreateProgram();
         gl::AttachShader(id, vs);
         gl::AttachShader(id, fs);
@@ -69,7 +91,7 @@ pub unsafe fn program(fragment: &str) -> Result<(u32, u32), String> {
             gl::DeleteProgram(id);
             return Err("cannot link the shader".into());
         }
-        // The core profile needs a vertex array, even an empty one.
+        // The core profile and GLES need a vertex array, even an empty one.
         let mut vao = 0;
         gl::GenVertexArrays(1, &mut vao);
         Ok((id, vao))
@@ -99,5 +121,15 @@ unsafe fn compile(kind: u32, source: &str) -> Result<u32, String> {
         gl::GetShaderInfoLog(s, log.len() as i32, &mut len, log.as_mut_ptr().cast());
         gl::DeleteShader(s);
         Err(String::from_utf8_lossy(&log[..len.max(0) as usize]).into_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_version_line_is_kept() {
+        assert_eq!(super::versioned("#version 300 es\nvoid main() {}"), "#version 300 es\nvoid main() {}");
+        // No context is current in tests: desktop GL.
+        assert_eq!(super::versioned("void main() {}"), "#version 330 core\nvoid main() {}");
     }
 }

@@ -25,7 +25,7 @@ const HEIGHT: f64 = 0.25;
 /// The shader draws at 1/2 of the resolution, a quarter of the pixels. The glow
 /// is soft, so the GPU's smooth upscale does not show.
 const DOWNSCALE: i32 = 2;
-const FRAGMENT: &str = concat!("#version 330 core\n", include_str!("glow.frag"));
+const FRAGMENT: &str = include_str!("glow.frag");
 
 /// A built program: (program, vertex array, uniforms).
 type Program = (u32, u32, [i32; 4]);
@@ -109,7 +109,6 @@ fn window(
     levels: &Rc<crate::sound::levels::Levels>,
 ) -> gtk::Window {
     let area = gtk::GLArea::builder().hexpand(true).vexpand(true).can_target(false).build();
-    area.set_allowed_apis(gdk::GLAPI::GL);
     let w = gtk::Window::builder().application(app).css_classes(["shell"]).child(&area).build();
     w.init_layer_shell();
     w.set_namespace(Some(NAMESPACE));
@@ -135,6 +134,7 @@ fn window(
         a.make_current();
         let built = match a.error() {
             Some(e) => Err(e.to_string()),
+            None if let Some(Err(e)) = a.context().map(|c| crate::gl::check_version(&c)) => Err(e),
             None if !crate::gl::load() => Err("cannot load libEGL".into()),
             // SAFETY: the context was just made current.
             None => unsafe { crate::gl::program(FRAGMENT) }.map(|(id, vao)| {

@@ -105,9 +105,9 @@ impl Renderer {
     fn new(widget: &gtk::Picture, (w, h): (i32, i32)) -> Result<Self, String> {
         let surface = widget.native().and_then(|n| n.surface()).ok_or("no surface")?;
         let context = surface.create_gl_context().map_err(|e| e.to_string())?;
-        context.set_allowed_apis(gdk::GLAPI::GL);
-        context.set_required_version(3, 3);
+        // Any API: GTK picks the one its own drawing uses, and the shaders fit both.
         context.realize().map_err(|e| e.to_string())?;
+        crate::gl::check_version(&context)?;
         context.make_current();
         if !crate::gl::load() {
             return Err("cannot load the GL functions".into());
@@ -129,7 +129,8 @@ impl Renderer {
                 if (ext.export_query)(display, image, &mut fourcc, &mut n, &mut modifier) == 0 || n != 1 {
                     return Err(format!("cannot export the texture: {n} planes, modifier {modifier:#x}"));
                 }
-                if (ext.export)(display, image, &mut fd, &mut stride, &mut offset) == 0 {
+                // Software Mesa says yes, but gives no fd.
+                if (ext.export)(display, image, &mut fd, &mut stride, &mut offset) == 0 || fd < 0 {
                     return Err("cannot export the texture as a dmabuf".into());
                 }
                 // The dmabuf keeps the memory; the image is not needed anymore.
