@@ -5,6 +5,8 @@ use gtk::{gdk, glib};
 pub use gtk4_layer_shell::Edge;
 use gtk4_layer_shell::{KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
 
 /// Namespace matched by the niri `layer-rule` that adds blur. Attached glass panes
 /// keep it too, so the switch can animate (a new namespace means a new window).
@@ -23,6 +25,8 @@ const MOVE_US: f64 = 150_000.0;
 const INTRO_US: f64 = 650_000.0;
 /// Length of a glass pane's slide out, and of a window's fade.
 const OUT_US: f64 = 220_000.0;
+/// An animation with no frames jumps to its end this long after it should be over.
+const LATE: Duration = Duration::from_secs(1);
 
 /// The gap to `edge`: none when attached.
 fn margin(edge: Edge, attached: bool) -> i32 {
@@ -176,20 +180,34 @@ fn animate(
         done(window);
         return None;
     }
-    let (start, done) = (Cell::new(None), RefCell::new(Some(done)));
+    let (start, end) = (Cell::new(None), Rc::new((step, RefCell::new(Some(done)))));
+    // niri sends no frames to a window it does not show, like the backdrop outside
+    // the overview. A timer then jumps to the end. It does nothing once the
+    // callback below is gone: finished, or removed by the caller.
+    let (w, late) = (window.downgrade(), Rc::downgrade(&end));
+    glib::timeout_add_local_once(Duration::from_micros(us as u64) + LATE, move || {
+        let (Some(w), Some(end)) = (w.upgrade(), late.upgrade()) else { return };
+        if slide.is_none_or(latest)
+            && let Some(f) = end.1.take()
+        {
+            (end.0)(&w, 1.0);
+            f(&w);
+        }
+    });
     Some(window.add_tick_callback(move |w, clock| {
-        if slide.is_some_and(|id| !latest(id)) {
+        // The timer ended it, or a newer slide took over.
+        if end.1.borrow().is_none() || slide.is_some_and(|id| !latest(id)) {
             return glib::ControlFlow::Break;
         }
         let now = clock.frame_time();
         let first = *start.get().get_or_insert(now);
         start.set(Some(first));
         let t = ((now - first) as f64 / us).min(1.0);
-        step(w, t);
+        (end.0)(w, t);
         if t < 1.0 {
             return glib::ControlFlow::Continue;
         }
-        if let Some(f) = done.take() {
+        if let Some(f) = end.1.take() {
             f(w);
         }
         glib::ControlFlow::Break
