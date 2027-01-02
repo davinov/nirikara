@@ -2,7 +2,7 @@
 
 use super::generative::{self, Params};
 use gtk::prelude::*;
-use gtk::{gdk, glib};
+use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -10,7 +10,7 @@ use std::time::Duration;
 /// The motion is slow: 15 frames a second look smooth and save power.
 const FRAME: Duration = Duration::from_millis(66);
 
-const FRAGMENT: &str = concat!("#version 330 core\n", include_str!("generative.frag"));
+const FRAGMENT: &str = include_str!("generative.frag");
 
 pub(super) struct Program {
     id: u32,
@@ -80,7 +80,6 @@ impl Program {
 /// and `moving()` says so. Without GL it hides itself, and the background color shows.
 pub fn area(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + 'static) -> gtk::GLArea {
     let area = gtk::GLArea::builder().hexpand(true).vexpand(true).can_target(false).build();
-    area.set_allowed_apis(gdk::GLAPI::GL);
     let program: Rc<RefCell<Option<Program>>> = Rc::default();
 
     let prog = program.clone();
@@ -88,6 +87,7 @@ pub fn area(params: Rc<RefCell<Option<Params>>>, moving: impl Fn() -> bool + 'st
         a.make_current();
         let result = match a.error() {
             Some(e) => Err(e.to_string()),
+            None if let Some(Err(e)) = a.context().map(|c| crate::gl::check_version(&c)) => Err(e),
             None if !crate::gl::load() => Err("cannot load libEGL".into()),
             // SAFETY: the context was just made current.
             None => unsafe { Program::new(None) },
